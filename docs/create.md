@@ -366,6 +366,11 @@ Delivery is unknown when:
   such as a dialog or an error. herdr-draft did not type the prompt again,
   because the agent may be holding the first copy behind what it shows. Once
   the box is back, check it: if the prompt is there, press Enter in the pane.
+- a stall, and the agent's input box held more than the screen showed
+  without showing the prompt's end, or without room above for its start.
+  herdr-draft pressed nothing and typed nothing, because the box may hold
+  only part of the prompt. Read the pane, and press Enter there only once
+  you have seen the whole prompt in the box.
 - the send went out, and the pane afterwards showed a dialog with none of the
   prompt on it, or stopped answering, which usually means the agent exited.
 - herdr failed the send partway through, and cannot say how much it typed.

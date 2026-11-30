@@ -827,6 +827,14 @@ prompt again then: the agent may be holding the first copy behind what it
 shows. Read the pane. Once its input box is back, if the prompt is in it,
 `herdr pane send-keys <pane_id> Enter` submits it.
 
+It also covers a stall that left more in the input box than the screen
+shows, when what the screen shows is not the prompt's end. A long prompt
+scrolls the box, and herdr-draft presses Enter on one that shows the
+prompt's end. When it does not, the box may hold only part of the prompt,
+so herdr-draft presses nothing and types nothing. Read the pane. Press
+Enter there only if you can see that the box holds the whole prompt;
+otherwise hand it to the user.
+
 And it covers herdr failing the send itself, with its code
 "agent_prompt_failed" in `error`. herdr gives that code both when it typed
 nothing and when the pane failed partway through the text, so the input box

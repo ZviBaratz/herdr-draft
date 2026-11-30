@@ -88,6 +88,16 @@ for why a heading here may read `unreleased`.
   still in the box and to press Enter there, instead of offering it back to
   paste. The spawn skill and `docs/create.md` describe this `unconfirmed`
   case too.
+- **A long prompt left in Claude Code's input box after a stall is now
+  submitted** (#380). Claude Code shows a long prompt in an input box that
+  scrolls, with the prompt's start above the screen, and the stall retry
+  took that for no input box at all. It typed nothing and reported the
+  prompt unconfirmed, although one Enter would have sent it. The retry now
+  recognises the scrolled box and presses Enter when the box shows the
+  prompt's end, with room above it for the prompt's start. A scrolled box
+  that does not show the prompt that way gets nothing pressed or typed, and
+  the run says to read the pane first, because the box may hold only part
+  of the prompt.
 - **A failure or a warning after a create no longer waits out of sight**
   (#375). herdr draws the popup only over the tab it was opened from, and
   the create moves you to the new session, so the keep-or-clean screen,
