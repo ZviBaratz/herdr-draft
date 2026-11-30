@@ -50,9 +50,10 @@ func TestPromptLeftInInputBox(t *testing.T) {
 	}
 	longPrompt := "Start of the handoff: " + strings.Join(numbered, " ") + " and stop there."
 	wrapped := wrapForBox(longPrompt, 60)
-	// Only the end of the prompt in the box. Nothing measured shows Claude
-	// Code scrolling its box this way, and a box ending like the prompt but
-	// not starting like it may hold part of it: Enter would submit that part.
+	// Only the end of the prompt in a box shown from its marker. Claude Code
+	// does scroll a box, but it says so on the box's top edge (#380), and a
+	// box that starts on screen, ends like the prompt and does not start like
+	// it may hold part of it: Enter would submit that part.
 	endOnly := "  " + strings.Join(strings.Split(wrapped, "\n  ")[3:], "\n  ")
 	// The input box gone, a dialog in its place, and the prompt already in
 	// the transcript above it -- carrying the same marker the box does.
@@ -92,6 +93,124 @@ func TestPromptLeftInInputBox(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := promptLeftInInputBox(tc.screen, tc.text); got != tc.want {
+				t.Errorf("promptLeftInInputBox = %v, want %v for screen:\n%s", got, tc.want, tc.screen)
+			}
+		})
+	}
+}
+
+// --- #380: a long prompt in a box that scrolls ------------------------------
+//
+// Claude Code 2.1.332 shows a long prompt inline, in an input box that
+// scrolls to its end, with the prompt's start and the box's marker above the
+// screen. Four real screens, read by the agents whose creates stalled on
+// them (2026-11-26 to 11-30), all have this shape: a top edge counting the
+// rows above the first one shown, the prompt's last lines, a plain bottom
+// edge, the footer. The two largest had their middle replaced, mid-line, by
+// "[...Truncated text #1 +309 lines...]". In all four the count on the edge
+// equals the line breaks the prompt has before the first line shown, and a
+// live box whose prompt had a line wider than the box counted one more.
+
+// scrolledBoxTopEdge draws the top edge of a box with rowsAbove rows above
+// the first one it shows.
+func scrolledBoxTopEdge(rowsAbove int) string {
+	return fmt.Sprintf("─── ↑ %d more %s", rowsAbove, inputBoxRuleLine)
+}
+
+// scrolledClaudeScreen draws a Claude Code screen whose input box shows the
+// lines shown, with rowsAbove more rows above them.
+func scrolledClaudeScreen(rowsAbove int, shown []string) string {
+	return " ▐▛███▛█   Claude Code v2.1.332\n▝▜██████▀  Opus 5.5 with high effort · Claude Ultra\n\n" +
+		scrolledBoxTopEdge(rowsAbove) + "\n" +
+		"  " + strings.Join(shown, "\n  ") + "\n" +
+		inputBoxRuleLine + "\n" +
+		"  Opus 5.5 (high) | /path/to/the/worktree\n" +
+		"  ⏵⏵ auto mode on (shift+tab to cycle)\n"
+}
+
+// numberedHandoff is a prompt shaped like the real ones: a title, a blank
+// line, then steps lines, numbered so that no line reads like another.
+func numberedHandoff(steps int) []string {
+	lines := []string{"# Handoff: the scrolled input box", ""}
+	for i := 1; i <= steps; i++ {
+		lines = append(lines, fmt.Sprintf("- step %d of the handoff, in its own words", i))
+	}
+	return lines
+}
+
+func TestPromptLeftInScrolledInputBox(t *testing.T) {
+	const shownLines = 12
+	lines := numberedHandoff(60)
+	prompt := strings.Join(lines, "\n")
+	firstShown := len(lines) - shownLines
+	end := lines[firstShown:]
+
+	// The middle of the prompt replaced mid-line, as Claude Code does for a
+	// very large one: the box shows steps 3 and 4, step 5 up to "of the ",
+	// the placeholder, the rest of step 47, and steps 48 to 60.
+	const truncatedFrom, truncatedTo = 6, 48 // lines 6 to 48: steps 5 to 47
+	stepFiveStart := strings.TrimSuffix(lines[truncatedFrom], "handoff, in its own words")
+	truncated := slices.Concat(lines[4:truncatedFrom],
+		[]string{stepFiveStart + "[...Truncated text #1 +42 lines...]in its own words"},
+		lines[truncatedTo+1:])
+	// The part before the placeholder is in the prompt, but only inside the
+	// part after it, not ahead of it.
+	lastLine := lines[len(lines)-1]
+	truncatedOutOfOrder := []string{strings.TrimSuffix(lastLine, ", in its own words"),
+		"[...Truncated text #1 +1 lines...]", lastLine}
+	// The placeholder last, so that only a few words of the prompt's end are
+	// shown to compare.
+	truncatedAtTheEnd := slices.Concat(lines[4:truncatedFrom],
+		[]string{stepFiveStart + "[...Truncated text #1 +55 lines...]words"})
+	// Two placeholders: herdr-draft typed one text, and Claude Code numbers a
+	// placeholder per paste. Drawn with every line of the prompt counted
+	// above, so that only the second placeholder can refuse it.
+	twoPlaceholders := slices.Concat(lines[4:truncatedFrom],
+		[]string{stepFiveStart + "[...Truncated text #1 +20 lines...]in its own words",
+			"[...Truncated text #2 +20 lines...]"},
+		lines[truncatedTo+1:])
+	// The placeholder first, so that nothing shown is placed in the prompt
+	// for the count of rows above to be checked against.
+	placeholderFirst := slices.Concat([]string{"[...Truncated text #1 +44 lines...]in its own words"},
+		lines[truncatedTo+1:])
+	// An earlier frame of the box, shown from its marker and holding the
+	// prompt, left above a live scrolled box that shows something else.
+	staleFrameAbove := " ▐▛███▛█   Claude Code v2.1.332\n\n" +
+		inputBoxRuleLine + "\n❯ " + prompt + "\n" + inputBoxRuleLine + "\n" +
+		scrolledBoxTopEdge(3) + "\n  a different request\n  entirely\n" + inputBoxRuleLine + "\n"
+	// The prompt's last lines, and a bottom edge saying the box holds more
+	// below them: the box is not showing its own end.
+	scrolledAtBothEnds := strings.Replace(scrolledClaudeScreen(firstShown, end),
+		"\n"+inputBoxRuleLine+"\n", "\n─── ↓ 1 more "+inputBoxRuleLine+"\n", 1)
+
+	for _, tc := range []struct {
+		name   string
+		screen string
+		want   bool
+	}{
+		{"the prompt's end, every line above it counted", scrolledClaudeScreen(firstShown, end), true},
+		{"more rows above than the prompt has line breaks, as a line wider than the box makes",
+			scrolledClaudeScreen(firstShown+5, end), true},
+		// What a box would show had the agent lost the prompt's first five
+		// lines: the same end, and five fewer rows above it.
+		{"the prompt's end, too few rows above it for its start", scrolledClaudeScreen(firstShown-5, end), false},
+		{"a blank line shown first, counted neither above nor shown",
+			scrolledClaudeScreen(1, lines[1:]), true},
+		// Every line of the prompt counted above, so that only its end can
+		// refuse this one.
+		{"lines of the prompt that are not its end", scrolledClaudeScreen(len(lines), lines[firstShown-3:len(lines)-3]), false},
+		{"the prompt's middle truncated", scrolledClaudeScreen(4, truncated), true},
+		{"the prompt's middle truncated, too few rows above", scrolledClaudeScreen(2, truncated), false},
+		{"a truncated box whose parts are out of order", scrolledClaudeScreen(len(lines)-1, truncatedOutOfOrder), false},
+		{"a truncated box showing a few words of the prompt's end", scrolledClaudeScreen(4, truncatedAtTheEnd), false},
+		{"a box with two truncation placeholders", scrolledClaudeScreen(len(lines), twoPlaceholders), false},
+		{"a truncated box shown from its placeholder", scrolledClaudeScreen(4, placeholderFirst), false},
+		{"something else in a scrolled box", scrolledClaudeScreen(3, []string{"a different request", "entirely"}), false},
+		{"a stale frame holding the prompt above a scrolled live box", staleFrameAbove, false},
+		{"a box scrolled at both ends", scrolledAtBothEnds, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := promptLeftInInputBox(tc.screen, prompt); got != tc.want {
 				t.Errorf("promptLeftInInputBox = %v, want %v for screen:\n%s", got, tc.want, tc.screen)
 			}
 		})
@@ -398,6 +517,97 @@ func TestExecuteStallWithNoInputBoxButTheAgentWorkingIsDelivered(t *testing.T) {
 	}
 	if n := countCallsWithPrefix(m.calls, "AgentPrompt"); n != 1 {
 		t.Errorf("AgentPrompt called %d times, want 1: %v", n, m.calls)
+	}
+}
+
+// TestExecuteStallWithALongPromptInAScrolledBoxPressesEnter is #380: the
+// prompt's start and the box's marker are above the screen, and the box shows
+// the prompt's end. That is the prompt left in the box, so the retry presses
+// Enter on it rather than refusing a screen it took for one with no box.
+func TestExecuteStallWithALongPromptInAScrolledBoxPressesEnter(t *testing.T) {
+	withPromptRetrySettle(t, 0)
+	lines := numberedHandoff(60)
+	in := validInput()
+	in.UseWorktree = true
+	in.Prompt = strings.Join(lines, "\n")
+	ops, err := Build(in)
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+
+	const shownLines = 12
+	firstShown := len(lines) - shownLines
+	m := stalledOnceMock(scrolledClaudeScreen(firstShown, lines[firstShown:]))
+	m.agentWait = func(timeout time.Duration, until []herdrc.AgentStatus) (bool, error) {
+		return isReactionWait(timeout, until), nil
+	}
+
+	result := Execute(context.Background(), m, ops, ExecOpts{}, nil)
+
+	if result.FailedIndex != -1 {
+		t.Fatalf("FailedIndex = %d, want -1: %+v", result.FailedIndex, result)
+	}
+	if n := countCallsWithPrefix(m.calls, "AgentPrompt"); n != 1 {
+		t.Errorf("AgentPrompt called %d times, want 1: %v", n, m.calls)
+	}
+	if !containsCall(m.calls, "PaneSendKeys(pane-1,Enter)") {
+		t.Errorf("calls = %v, want Enter pressed on the pane", m.calls)
+	}
+	if result.PromptUnconfirmed {
+		t.Errorf("PromptUnconfirmed = true, want a delivered prompt")
+	}
+}
+
+// TestExecuteStallWithAScrolledBoxNotShowingThePromptsEndTypesNothing: a box
+// that scrolls holds more than the screen shows, and what it shows is not the
+// prompt's end. The box may hold part of the prompt, so Enter could submit
+// that part and a retype could add a copy behind it: neither happens.
+func TestExecuteStallWithAScrolledBoxNotShowingThePromptsEndTypesNothing(t *testing.T) {
+	withPromptRetrySettle(t, 0)
+	lines := numberedHandoff(60)
+	in := validInput()
+	in.UseWorktree = true
+	in.Prompt = strings.Join(lines, "\n")
+	ops, err := Build(in)
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+
+	// Twelve lines from the prompt's middle, with its last three missing.
+	const firstShown, lastShown = 47, 59
+	m := stalledOnceMock(scrolledClaudeScreen(firstShown, lines[firstShown:lastShown]))
+
+	var progressed []Progress
+	result := Execute(context.Background(), m, ops, ExecOpts{},
+		func(p Progress) { progressed = append(progressed, p) })
+
+	if want := indexOfKind(ops, OpAgentPrompt); result.FailedIndex != want {
+		t.Fatalf("FailedIndex = %d, want %d (the prompt op): %+v", result.FailedIndex, want, result)
+	}
+	if n := countCallsWithPrefix(m.calls, "AgentPrompt"); n != 1 {
+		t.Errorf("AgentPrompt called %d times, want 1 -- a retype puts a copy behind what the box holds: %v", n, m.calls)
+	}
+	if n := countCallsWithPrefix(m.calls, "PaneSendKeys"); n != 0 {
+		t.Errorf("PaneSendKeys called %d times, want 0 -- Enter may submit part of the prompt: %v", n, m.calls)
+	}
+	if !result.PromptUnconfirmed {
+		t.Errorf("PromptUnconfirmed = false, want true: the text was typed once")
+	}
+	if result.promptUnconfirmedCause != causeScrolledInputBoxUnverified {
+		t.Errorf("cause = %q, want %q", result.promptUnconfirmedCause, causeScrolledInputBoxUnverified)
+	}
+	msg := progressed[len(progressed)-1].Err.Error()
+	for _, want := range []string{"input box", "read the pane", "whole prompt"} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("step message = %q, want it to say %q", msg, want)
+		}
+	}
+	decision := CleanCheck(context.Background(), in, result)
+	if decision.Allowed {
+		t.Errorf("CleanCheck allowed a clean over a prompt that may be in the input box")
+	}
+	if decision.Reason != unconfirmedCleanReason(causeScrolledInputBoxUnverified) {
+		t.Errorf("clean reason = %q, want the scrolled box's own", decision.Reason)
 	}
 }
 
