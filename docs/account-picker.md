@@ -85,7 +85,9 @@ accepts `--account auto`.
   at the keyboard. The popup has, but it runs the picker with its output
   captured, so a fallback the picker announces to a person would reach
   nobody. A pool with nothing usable must therefore be a refusal (exit `2`),
-  never an account handed over with a caveat on stderr.
+  never an account handed over with a caveat on stderr. The same goes for
+  anything else your picker refuses only when strict, such as a machine
+  over a load ceiling (exit `3`): the popup shows that refusal too.
 - `--dry-run` asks the picker **not** to record the pick in whatever ledger
   it keeps, and **not** to build an account directory, so `config_dir` comes
   back `null`. The popup's preview passes it, on every project change. The
@@ -123,9 +125,11 @@ optional, any field may be `null` when the picker could not work it out, and
 keys not listed here are ignored.
 
 `reason` is the picker's own explanation, and it is what herdr-draft shows
-you when the picker says no: on the `account` row, as much as fits, and in
-full beneath the account list, on up to three lines. A `reason` sent with
-exit `0` explains the pick the picker made, and appears on the panel too.
+you when the picker says no: on the `account` row, as much as fits, and
+beneath the account list, wrapped onto up to three lines of 88 characters.
+The popup's own width shows those lines whole; a window under 92 columns
+cuts each at its edge. A `reason` sent with exit `0` explains the pick the
+picker made, and appears on the panel too.
 
 Four optional keys are shown rather than acted on:
 

@@ -81,18 +81,27 @@ for why a heading here may read `unreleased`.
   in the colour of any other pick.
   - The popup now asks the picker with `--strict`, as `create` does. A pool
     with nothing usable is a refusal on the row, with focus on the account
-    list, and no longer an account handed over without a word.
+    list, and no longer an account handed over without a word. Whatever
+    else a picker refuses under `--strict`, such as a machine over a load
+    ceiling it enforces, the popup now refuses too.
   - The `auto` entry marks a window at 95% or more in the warning colour,
     as a hand-pinned profile's row does.
   - It shows the window of the session's own model (`usage.model_window`),
     and names a `class` other than `eligible` in the warning colour. In the
     account list the entry is marked, and both are named under the list.
-  - A row too narrow for all of it keeps each part's colour and ends in
-    `…`. It used to fall back to plain text.
+  - An account row too narrow for all of its parts drops the ones that
+    only inform, the plan and any window with room, before one that warns,
+    and keeps each part's colour. It used to fall back to plain text. This
+    changes a hand-pinned or `active` row too: in a 44-column popup it
+    reads `active · 5h 12% · 7d 40%` where it read
+    `act… · Team · 5h 12% · 7d 40%`.
+    A row that leaves out a part that warns ends in `…`.
   - A `reason` sent with a pick appears on the panel.
-  - A refusal's reason is drawn in full beneath the account list. It was
-    the `auto` entry's badge, where a sentence squeezed every profile's
-    name and gauges down to `…`, or vanished when it was longer still.
+  - A refusal's reason is drawn beneath the account list, wrapped, on up to
+    three lines. At the popup's own width that is the whole reason; a
+    narrower window cuts each line at its edge. It was the `auto` entry's
+    badge, where a sentence squeezed every profile's name and gauges down
+    to `…`, or vanished when it was longer still.
   - `create` prints the class, its reason and a spent model window on
     stderr, and `--json` gains `account_pick`.
   - `docs/account-picker.md` documents the optional keys.
