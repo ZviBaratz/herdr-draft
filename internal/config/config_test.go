@@ -658,6 +658,35 @@ func TestLoad_ReaperMarkReady(t *testing.T) {
 	}
 }
 
+// `[worker] mark_cmd` is an argv, read as written: no shell, no expansion.
+// Absent and empty both load as "no command", which create --worker refuses
+// rather than guessing at one.
+func TestLoad_WorkerMarkCmd(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		body string
+		want []string
+	}{
+		{"absent is no command", "branch_prefix = \"zvi/\"\n", nil},
+		{"an argv is kept element for element", "[worker]\nmark_cmd = [\"python3\", \"/opt/role.py\", \"mark\"]\n", []string{"python3", "/opt/role.py", "mark"}},
+		{"an empty list is no command", "[worker]\nmark_cmd = []\n", []string{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, "config.toml"), []byte(tc.body), 0o600); err != nil {
+				t.Fatalf("write fixture: %v", err)
+			}
+			cfg, err := Load(dir)
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			if got := cfg.Worker.MarkCmd; len(got) != len(tc.want) || strings.Join(got, "\x00") != strings.Join(tc.want, "\x00") {
+				t.Errorf("Worker.MarkCmd = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 // The launch mode is a TRUST decision, not a preference: "wrapper" types a
 // bare `claude` into the pane and depends on the user's shell resolving it to
 // a wrapper function. On every machine that has no such function it is the

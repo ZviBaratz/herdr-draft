@@ -756,6 +756,49 @@ func TestSkillShowsTheWholeArgumentList(t *testing.T) {
 	}
 }
 
+// TestSkillSaysWhenASessionIsAWorker holds the skill to --worker's rule at
+// the three points an agent meets it. TestSkillNamesEveryCreateFlag proves
+// only that the flag is named somewhere, and a flag named without its rule
+// is worse than one left out: marking is what takes a session's questions
+// away from the user, so an agent that marks a session the user was meant
+// to talk to has hidden it, and one that never reads the mark's outcome
+// believes it has a worker when it has not.
+func TestSkillSaysWhenASessionIsAWorker(t *testing.T) {
+	lines := strings.Split(renderedSkill(), "\n")
+	for _, where := range []struct {
+		name, from, to string
+		want           []string
+	}{
+		{
+			"the rule for when to pass it",
+			"`--worker` says the new session reports to **you**", "## 7. Confirm once, then do it",
+			// Whose session it is; the one mode that is never a worker's;
+			// what the flag needs; and what to do when that is missing.
+			// And the one refusal that is NOT a reason to drop it: a
+			// config.toml that was never read says nothing about what is in it.
+			[]string{"you will read", "`plan`-mode", "`[worker] mark_cmd`", "drop the flag", "was not read"},
+		},
+		{
+			"the first dry run's reading list",
+			"**1. Dry-run it without the option flags.**", "**2. Choose the three options**",
+			[]string{"`worker`", "`lead_pane_id`"},
+		},
+		{
+			"the check after the create",
+			"## 8. Read the result", "**On another machine, the ids are that machine's.**",
+			// Absent is the third answer: a failed create whose session was kept.
+			[]string{"`marked`", "`mark_error`", "not a worker", "never marked"},
+		},
+	} {
+		text := strings.Join(linesBetween(t, lines, where.from, where.to), "\n")
+		for _, w := range where.want {
+			if !strings.Contains(text, w) {
+				t.Errorf("%s never says %q", where.name, w)
+			}
+		}
+	}
+}
+
 // thresholdPattern is the skill stating a usage threshold: "at or above
 // 95%", or a bare "above 95%" that has lost its "at or".
 var thresholdPattern = regexp.MustCompile(`(at or )?above (\d+(?:\.\d+)?%)`)

@@ -125,7 +125,12 @@ you are doing right now.
   opens. It is kept to what the form's title row holds: a tab, CR or LF
   becomes a space, other control characters and invalid UTF-8 are
   dropped, and it is cut to 32 runes. One line on stderr gives the title
-  used whenever that changes it, so write one plain line that fits.
+  used whenever that changes it, so write one plain line that fits. Put
+  first the words a person would look the session up by: herdr lists and
+  searches sessions by this name, and the cut keeps only its start. `RSNA
+  L94 next-available` survives it. `Follow-up on the review comments for
+  RSNA L94` is cut to `Follow-up on the review comments`, and what it was
+  about is gone.
 - `--branch NAME` names the branch. Left off, it is derived from the title.
   With a worktree, a name git cannot use as a branch, or one with
   whitespace at either end, is refused with exit 2 and nothing created. So
@@ -498,6 +503,31 @@ off). When that is
 `true` for a session someone will steer, pass `--no-reap`. Every
 `plan`-mode session is one: it stops to wait for the user's approval.
 
+`--worker` says the new session reports to **you**: you will read what it
+produces and pass on what matters, and the user is not expected to open
+it. Once the session is up, the command the user configured as
+`[worker] mark_cmd` is run to record that. What a mark changes is that
+command's business. Usually the session's questions stop counting as
+waiting on the user, and it leaves their list of sessions to attend to.
+
+Pass it for a session you will read yourself: one lane of several you are
+running, a reviewer whose findings you will relay, a task whose result
+comes back to you. Leave it off for a session the user will talk to: a
+handoff that continues their own conversation, and every `plan`-mode
+session, which stops to wait for their approval. Passing it is a promise
+to keep reading. A marked session whose lead has stopped reading is one
+nobody answers, so do not pass it for a session that will outlive yours.
+
+It is refused, with exit 2 and nothing created, when the user has no
+`[worker] mark_cmd`, when you are not in a herdr pane, and for a session
+on another machine (section 4). The first dry run refuses the same way
+(section 7). When it does so for want of a `[worker] mark_cmd`, the user
+has not set one up: drop the flag and carry on. That is their setup, not
+a failure to report. The exception is a refusal saying their config.toml
+was not read. That is section 2's exports missing, and the user may well
+have a mark command: put the exports in the same command and run it
+again with the flag.
+
 ## 7. Confirm once, then do it
 
 Building the command is your job. Choosing among plausible ones is the
@@ -548,6 +578,8 @@ run is the cheapest place to catch either. The report is section 8's
 - `account`, `agent_kind`, `mark_ready` (absent means off), and either
   `branch` and `base` or `placement`: the values the command line leaves
   to the defaults.
+- `worker`, when you passed `--worker`: its `lead_pane_id` is the pane the
+  session would report to, which is yours. Nothing is marked by a dry run.
 - `account_usage`: how full the account the session would bill is. The
   account is under `profile`, and each of its usage `windows` has a
   `label`, a `utilization_pct` and, when one is scheduled, a `resets_at`.
@@ -761,6 +793,16 @@ either differs from the confirmation, tell the user. Both are what this
 command passed after the agent's command: the pane's shell resolves that
 command, so a function standing in for it, or a `[clauth] launcher` for a
 pinned account, can still change what arrives.
+
+**If you passed `--worker`, read `worker`.** `marked` true means the
+user's mark command recorded the session under `lead_pane_id`. `marked`
+false means the session was created and is **not a worker**: the command's
+own words are under `mark_error`, and on stderr. The exit code is 0 either
+way, because the session exists. Until it is marked its questions are the
+user's to answer, not yours, so say so in your report. Do not go on as if
+the session were yours alone. A create that failed is never marked, even
+when the session was kept and its agent turns out to be working: `worker`
+is then absent, and that session is not a worker either.
 
 **On another machine, the ids are that machine's.** When `--json` carries
 `machine.id`, the session's workspace, tab and pane ids belong to that

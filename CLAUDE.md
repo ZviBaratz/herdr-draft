@@ -248,6 +248,13 @@ Layering, outermost to innermost:
   fakes. `internal/picker` speaks the documented account-picker protocol
   (`<picker> --dir <path> --json [--strict] [--dry-run]`) to whatever
   executable is configured, rather than depending on any one tool.
+- **`internal/workermark`** — runs the user's `[worker] mark_cmd` for
+  `create --worker`: one documented invocation (`<mark_cmd...> <pane>
+  --lead <lead pane>`), a time limit, and the command's stderr flattened
+  into the error. Like `internal/picker` it speaks a protocol to whatever
+  is configured and knows nothing about what a mark means, and it imports
+  nothing else from this module. `internal/create` reaches it through
+  `Deps.WorkerMark`, which every test there replaces with a fake.
 - **`internal/skill`** — not a client: the embedded `spawn_skill.md` that
   `herdr-draft skill` prints, the renderer that stamps the binary path,
   version and content digest into it, and `--check` (#311). No interface
@@ -491,7 +498,11 @@ Layering, outermost to innermost:
   `--trust-repository` flag on `create` either: every flag there has a form
   control behind it — a row, or a control in a row's panel like the prompt's
   `keep · reap` (reap spec) — and `equivalence_test.go` is what would break
-  first.
+  first. `--worker` is the one flag about the session itself that has
+  none, and it is not a precedent: a session made in the popup reports to
+  the person who made it, so the form has nothing to offer, and the flag
+  adds nothing to `plan.Input` (`internal/create/worker.go`). A flag that
+  changes what the plan builds still needs its control.
   (Until 2026-09-08 this convention said the opposite — leave the key
   unwired, because the 0.8.2 floor predated the flag. herdr 0.9.0 and the
   floor bump retired that.)

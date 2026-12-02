@@ -46,6 +46,7 @@ import (
 	"github.com/ZviBaratz/herdr-draft/internal/pathx"
 	"github.com/ZviBaratz/herdr-draft/internal/picker"
 	"github.com/ZviBaratz/herdr-draft/internal/plan"
+	"github.com/ZviBaratz/herdr-draft/internal/workermark"
 )
 
 // Exit codes, v2 spec §13's table as #192 amended it.
@@ -240,6 +241,11 @@ type Deps struct {
 	// needs the status-file path and binary name main.go owns, so it cannot
 	// be built here, and main.go passes it.
 	Clauth ClauthSource
+	// WorkerMark is what `--worker` records a worker through, or nil for
+	// workermark.CLI over `[worker] mark_cmd`. Every test hands in a fake,
+	// so none runs the command. Whether --worker is ACCEPTED is decided on
+	// the configuration, never on this (refuseUnmarkableWorker).
+	WorkerMark workermark.Source
 
 	Stdin  io.Reader
 	Stdout io.Writer
@@ -368,6 +374,9 @@ func run(ctx context.Context, req request, env Env, deps Deps) int {
 	if err != nil {
 		return refuse(deps.stderr(), err)
 	}
+	if err := refuseUnmarkableWorker(req, resolved); err != nil {
+		return refuse(deps.stderr(), err)
+	}
 
 	// Built once as a CHECK, with an `auto` account still unpicked: every
 	// refusal plan.Build can make is a refusal the pick below must not be
@@ -438,6 +447,11 @@ func run(ctx context.Context, req request, env Env, deps Deps) int {
 		// starting. Nothing past this point runs -- no plan, no memory
 		// write, and the pick above was the picker's own dry run.
 		rep := report{input: resolved.input, provenance: resolved.provenance, json: req.json, dryRun: true, machine: resolved.machine}
+		if req.worker {
+			// Who the lead would be, and no mark: the mark writes whatever
+			// the user's command keeps, and a dry run writes nothing.
+			rep.worker = &workerOutcome{leadPaneID: resolved.env.PaneID}
+		}
 		if req.json {
 			// Only --json has somewhere to put it, so only --json reads it.
 			rep.usage = dryRunUsage(ctx, resolved, deps, cl)
@@ -742,6 +756,9 @@ func execute(ctx context.Context, resolved resolution, req request, deps Deps, o
 		// app.persistStateCmd follows -- a failed one says nothing about
 		// what the user wants next.
 		remember(resolved, deps.now())
+		if req.worker {
+			rep.worker = markWorker(ctx, resolved, deps, rep.result)
+		}
 		rep.write(deps.stdout(), deps.stderr())
 		return ExitOK
 	}

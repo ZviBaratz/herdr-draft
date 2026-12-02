@@ -15,6 +15,20 @@ for why a heading here may read `unreleased`.
 
 ### Added
 
+- **`create --worker` marks a session as reporting to the one that spawned
+  it.** An agent that spawns several sessions and reads their results
+  itself is their lead, and to you each of them is one more row to look
+  past. `--worker` runs the command you name as `[worker] mark_cmd`, as
+  `<mark_cmd...> <pane id> --lead <lead pane id>`, once the session is up.
+  What a mark means is that command's business: a token a sidebar row
+  reads, or an entry in a file. The flag is refused, with nothing created,
+  when no `mark_cmd` is configured, outside a herdr pane, and for a session
+  on another machine. A mark that fails leaves the session standing and
+  says so, on stderr and in `--json`'s new `worker` key. The spawn skill
+  says when to pass it, and now also tells an agent to start a title with
+  the words a person would search for. `docs/configuration.md` documents
+  the invocation.
+
 - **The account picker is told the session's model and effort** (#374).
   Every picker call now carries `--model` and `--effort` with the values
   the agent will launch with, whenever the launch sets them, and the `auto`

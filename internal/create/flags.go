@@ -74,6 +74,11 @@ type request struct {
 	reap            *bool
 	reapOn, reapOff bool
 
+	// worker is --worker: the new session reports to the pane that ran this
+	// command, and `[worker] mark_cmd` records it once the session is up.
+	// worker.go says why this one flag has no form control behind it.
+	worker bool
+
 	// options holds one value per agent session option any kind declares,
 	// keyed by option name (agentopts.Names) -- the storage its flag
 	// (agentopts.FlagName) is bound to. Whether a flag was given is set's
@@ -121,6 +126,13 @@ flags:
                      agent marks its own pane ready to close when finished
                      (default: off, or [reaper] mark_ready)
   --no-reap          do not, even if [reaper] mark_ready is on
+  --worker           the session reports to the pane this command runs in,
+                     not to the user: once it is up, [worker] mark_cmd is
+                     run to record that. Refused when no mark_cmd is
+                     configured, outside a herdr pane, and for a session on
+                     another machine. A mark that fails is reported, on
+                     stderr and under --json's worker, and the session
+                     stands
   --placement WHERE  new-space | tab-here | split-here | tab-in; where a
                      session without a worktree lands. tab-in is a tab in
                      the workspace already holding the project's checkout,
@@ -209,6 +221,7 @@ func registerFlags(fs *flag.FlagSet, req *request, worktreeOn, worktreeOff *bool
 	fs.BoolVar(worktreeOff, "no-worktree", false, "")
 	fs.BoolVar(&req.reapOn, "reap", false, "")
 	fs.BoolVar(&req.reapOff, "no-reap", false, "")
+	fs.BoolVar(&req.worker, "worker", false, "")
 	fs.StringVar(&req.placement, "placement", "", "")
 	fs.StringVar(&req.workspace, "workspace", "", "")
 	fs.StringVar(&req.agent, "agent", "", "")
