@@ -774,7 +774,9 @@ func TestSkillSaysWhenASessionIsAWorker(t *testing.T) {
 			"`--worker` says the new session reports to **you**", "## 7. Confirm once, then do it",
 			// Whose session it is; the one mode that is never a worker's;
 			// what the flag needs; and what to do when that is missing.
-			[]string{"you will read", "`plan`-mode", "`[worker] mark_cmd`", "drop the flag"},
+			// And the one refusal that is NOT a reason to drop it: a
+			// config.toml that was never read says nothing about what is in it.
+			[]string{"you will read", "`plan`-mode", "`[worker] mark_cmd`", "drop the flag", "was not read"},
 		},
 		{
 			"the first dry run's reading list",

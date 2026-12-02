@@ -122,6 +122,12 @@ func TestWorker_RefusesARequestItCannotMark(t *testing.T) {
 			prepare: func(h *harness) { h.env.PaneID = "" },
 			want:    "HERDR_PANE_ID",
 		},
+		// A different fault with a different remedy: the user may well have
+		// a mark_cmd, and it is the exports that are missing.
+		"config.toml was never read": {
+			prepare: func(h *harness) { h.env.ConfigDir = "" },
+			want:    "config.toml was not read",
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h, m := workerHarness(t)

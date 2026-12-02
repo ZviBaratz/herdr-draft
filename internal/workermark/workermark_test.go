@@ -2,6 +2,7 @@ package workermark
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -140,6 +141,42 @@ func TestMarkGivesUpOnACommandThatHangs(t *testing.T) {
 	}
 	if elapsed := time.Since(started); elapsed > 5*time.Second {
 		t.Fatalf("Mark took %s to give up on a 50ms budget", elapsed)
+	}
+}
+
+// A command that exits 0 has recorded the mark, even when something it started
+// still holds its stderr: Go reports that as exec.ErrWaitDelay, which is not
+// nil and not an exit error. Read as a failure, a session that IS marked would
+// be reported to its lead as not one.
+func TestMarkTakesACleanExitWithAHeldPipeAsDone(t *testing.T) {
+	bin, _ := stubMark(t, "( sleep 5 & )\nexit 0")
+	restore := shortenTimeouts(10*time.Second, 50*time.Millisecond)
+	defer restore()
+
+	if err := (CLI{Command: []string{bin}}).Mark(context.Background(), "w2:p1", "w1:p1"); err != nil {
+		t.Fatalf("Mark = %v for a command that exited 0, want nil", err)
+	}
+}
+
+// A caller's cancel is not the command failing to answer, and must not be
+// worded as one: "no answer within 20s" about a call that was cancelled after
+// one second sends its reader looking for a slow command.
+//
+// Cancelled while the command runs, not before it starts: a context already
+// done fails the start itself, and that error names the cancel whatever this
+// package does with it.
+func TestMarkReportsACancelAsACancel(t *testing.T) {
+	bin, _ := stubMark(t, "exec sleep 30")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	time.AfterFunc(200*time.Millisecond, cancel)
+
+	err := CLI{Command: []string{bin}}.Mark(ctx, "w2:p1", "w1:p1")
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("Mark = %v, want an error wrapping context.Canceled", err)
+	}
+	if strings.Contains(err.Error(), "no answer within") {
+		t.Errorf("Mark = %q: a cancel was reported as a timeout", err)
 	}
 }
 

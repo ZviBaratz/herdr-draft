@@ -522,7 +522,10 @@ It is refused, with exit 2 and nothing created, when the user has no
 on another machine (section 4). The first dry run refuses the same way
 (section 7). When it does so for want of a `[worker] mark_cmd`, the user
 has not set one up: drop the flag and carry on. That is their setup, not
-a failure to report.
+a failure to report. The exception is a refusal saying their config.toml
+was not read. That is section 2's exports missing, and the user may well
+have a mark command: put the exports in the same command and run it
+again with the flag.
 
 ## 7. Confirm once, then do it
 

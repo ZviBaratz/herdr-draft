@@ -490,6 +490,12 @@ its prompt has been sent:
 - **It has 20 seconds and is run once.** If the mark depends on something
   that arrives late, wait for it inside the command. herdr can learn an
   agent's session id a moment after it detects the agent.
+- **The limit stops the command, not what it started.** A wrapper script
+  that is stopped at 20 seconds leaves the program it was running to carry
+  on, and a mark can then land after `create` has reported none. End a
+  wrapper with `exec`, as the example below does. A command that exits 0
+  has recorded the mark, even if something it left in the background still
+  holds its stderr open.
 
 A mark that fails does not fail the create. The session exists by then, so
 the exit code stays 0, a line on stderr says the session is not marked, and

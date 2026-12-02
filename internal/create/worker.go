@@ -72,6 +72,12 @@ func refuseUnmarkableWorker(req request, resolved resolution) error {
 	case strings.TrimSpace(resolved.env.PaneID) == "":
 		return errors.New("--worker marks the session as reporting to the pane this command runs in, and HERDR_PANE_ID is not set: run it inside a herdr pane")
 	case !workermark.Configured(resolved.tiers.cfg.Worker.MarkCmd):
+		if resolved.env.ConfigDir == "" {
+			// No config.toml was loaded at all (usablePluginEnv, which has
+			// already said why on stderr). Blaming a missing key would send
+			// the caller to drop the flag when the remedy is the exports.
+			return errors.New("--worker needs [worker] mark_cmd, and config.toml was not read: export HERDR_PLUGIN_ID, HERDR_PLUGIN_CONFIG_DIR and HERDR_PLUGIN_STATE_DIR in the same command, and run it again")
+		}
 		return errors.New("--worker needs a command to record the mark with, and config.toml has no [worker] mark_cmd (docs/configuration.md, [worker])")
 	}
 	return nil

@@ -98,12 +98,27 @@ func (c CLI) Mark(ctx context.Context, pane, lead string) error {
 
 	var exitErr *exec.ExitError
 	switch {
-	case runErr == nil:
+	case runErr == nil, errors.Is(runErr, exec.ErrWaitDelay):
+		// exec.ErrWaitDelay is a SUCCESS, and reading it as anything else is
+		// the worst mistake available here. Wait returns it only for a
+		// command that exited 0 while something it started still held its
+		// stderr open past markWaitDelay -- a mark that also starts a
+		// publisher in the background, say. The mark is recorded. Reported as
+		// a failure, the session would be hidden as a worker while its lead
+		// was told it is not one: the case where nobody answers it. This arm
+		// comes first because the drain can outlast the deadline too, and a
+		// command that exited 0 inside its budget did answer.
+		// internal/picker's classifyRun draws the same line, for the same Go
+		// behaviour.
 		return nil
-	case ctx.Err() != nil:
-		// The deadline, or the caller's own cancel: either way the command
-		// did not answer, which is a different statement from a refusal.
+	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+		// The command did not answer in time, which is a different statement
+		// from a refusal. Only the deadline says so: a caller's own cancel is
+		// reported as the cancel it is, below (#272's rule for every bounded
+		// call in this module).
 		return fmt.Errorf("worker mark %s: no answer within %s%s", name, markTimeout, note)
+	case ctx.Err() != nil:
+		return fmt.Errorf("worker mark %s: %w", name, ctx.Err())
 	case errors.As(runErr, &exitErr):
 		return fmt.Errorf("worker mark %s: exit status %d%s", name, exitErr.ExitCode(), note)
 	default:
