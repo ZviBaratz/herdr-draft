@@ -12,16 +12,18 @@
 //
 // The contract, in full:
 //
-//	<picker> --dir <path> --json [--strict] [--dry-run]
+//	<picker> --dir <path> --json --strict [--dry-run] [--model M] [--effort E]
 //
 //	stdout  one JSON object with the keys Result models
 //	exit    0 picked · 2 refused-exhausted · 3 refused-backpressure
 //	        4 bad-table/unsupported/no default · 5 no profiles · 64 usage
 //
-// --strict asks for headless semantics (no interactive fallback); --dry-run
-// asks the picker not to write its ledger and not to build an account
-// directory, so config_dir comes back null. Unknown keys are ignored, so a
-// picker may say more than the contract asks.
+// --strict asks for headless semantics (no interactive fallback), and every
+// pick herdr-draft makes passes it (Options.Strict says why); --dry-run asks
+// the picker not to write its ledger and not to build an account directory,
+// so config_dir comes back null; --model and --effort are what the session
+// will launch with (#374). Unknown keys are ignored, so a picker may say more
+// than the contract asks.
 package picker
 
 import (
@@ -47,6 +49,12 @@ const (
 // value is the picker's own word for a pick it made with a reservation, and
 // is shown rather than interpreted (#384).
 const ClassEligible = "eligible"
+
+// WindowLive is the `state` of a ModelWindow whose figure describes the
+// window now running. It is the one state value the protocol names: a window
+// with any other state -- one that has ended, or that the picker could not
+// date -- is not drawn as a measurement of the present.
+const WindowLive = "live"
 
 // CodeMeaning is the protocol's own English for an exit code -- the fallback
 // text a refusal shows when the picker itself supplied no `reason`.
@@ -102,6 +110,13 @@ type ModelWindow struct {
 	ResetsAt    string   `json:"resets_at"`
 	State       string   `json:"state"`
 }
+
+// IsCurrent reports whether the window's figure describes the window now
+// running: its state is WindowLive, or the picker sent no state, which the
+// protocol makes optional. A picker may report a window that has already
+// reset with the figure it ended on, and that figure says nothing about what
+// the session is about to meet.
+func (w ModelWindow) IsCurrent() bool { return w.State == "" || w.State == WindowLive }
 
 // Resets is when each usage window next resets, as the picker reported it --
 // an opaque string, kept verbatim. herdr-draft never parses these: the
