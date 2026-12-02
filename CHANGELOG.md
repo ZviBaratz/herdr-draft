@@ -97,9 +97,10 @@ for why a heading here may read `unreleased`.
     `act… · Team · 5h 12% · 7d 40%`.
     A row that leaves out a part that warns ends in `…`.
   - A `reason` sent with a pick appears on the panel.
-  - A refusal's reason is drawn beneath the account list, wrapped, on up to
-    three lines. At the popup's own width that is the whole reason; a
-    narrower window cuts each line at its edge. It was the `auto` entry's
+  - A refusal's reason is drawn beneath the account list, wrapped onto up
+    to three lines of 88 characters. The popup's own width shows those
+    lines whole; a window under 92 columns cuts each at its edge, and a
+    longer reason is cut at the third line. It was the `auto` entry's
     badge, where a sentence squeezed every profile's name and gauges down
     to `…`, or vanished when it was longer still.
   - `create` prints the class, its reason and a spent model window on
