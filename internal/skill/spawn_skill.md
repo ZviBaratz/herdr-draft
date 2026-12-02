@@ -515,8 +515,13 @@ running, a reviewer whose findings you will relay, a task whose result
 comes back to you. Leave it off for a session the user will talk to: a
 handoff that continues their own conversation, and every `plan`-mode
 session, which stops to wait for their approval. Passing it is a promise
-to keep reading. A marked session whose lead has stopped reading is one
-nobody answers, so do not pass it for a session that will outlive yours.
+that it will be read, by you or by whoever takes over from you: a marked
+session whose lead has stopped reading is one nobody answers. So when you
+hand over to a successor while your workers still run, name each worker's
+pane, and your own, in the handoff, and tell the successor they are its
+workers now. The user's setup may have a command that moves the marks;
+it is not herdr-draft's. The successor itself is no worker of yours: leave
+`--worker` off when you spawn it.
 
 It is refused, with exit 2 and nothing created, when the user has no
 `[worker] mark_cmd`, when you are not in a herdr pane, and for a session

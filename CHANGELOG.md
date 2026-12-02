@@ -25,8 +25,10 @@ for why a heading here may read `unreleased`.
   when no `mark_cmd` is configured, outside a herdr pane, and for a session
   on another machine. A mark that fails leaves the session standing and
   says so, on stderr and in `--json`'s new `worker` key. The spawn skill
-  says when to pass it, and now also tells an agent to start a title with
-  the words a person would search for. `docs/configuration.md` documents
+  says when to pass it, that a lead handing over to a successor names its
+  workers' panes and its own in the handoff, rather than leaving them
+  unmarked, and also tells an agent to start a title with the words a
+  person would search for. `docs/configuration.md` documents
   the invocation.
 
 - **The account picker is told the session's model and effort** (#374).
