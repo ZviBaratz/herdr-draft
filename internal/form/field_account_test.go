@@ -849,6 +849,57 @@ func TestAccountAutoRowShowsThePickersAnswer(t *testing.T) {
 	}
 }
 
+// The auto row marks a window at the warn threshold exactly as a named row
+// does (#384). It used to draw every figure in plain text, so the picker's
+// `7d 100%` read like `7d 3%`.
+func TestAccountAutoRowWarnsAtTheThreshold(t *testing.T) {
+	warned := ansiColor(theme.Default().Warning)
+
+	for _, c := range []struct {
+		pct  float64
+		warn bool
+	}{{3, false}, {94, false}, {95, true}, {100, true}} {
+		f := accountFieldWithPicker(t)
+		f.SetPickerPreview(AccountPickerPreview{Profile: "alpha-1", Tier: "Max", WeeklyPct: pct(c.pct)})
+
+		if got := strings.Contains(f.Row(72), warned); got != c.warn {
+			t.Errorf("at %.0f%% the auto row carries the warning color = %v, want %v (threshold is %.0f)",
+				c.pct, got, c.warn, accountWarnThreshold)
+		}
+	}
+}
+
+// The session model's own window follows the shared ones, under the picker's
+// label: an account at 65% of its week can be at 100% for one model.
+func TestAccountAutoRowShowsTheModelsOwnWindow(t *testing.T) {
+	f := accountFieldWithPicker(t)
+	f.SetPickerPreview(AccountPickerPreview{
+		Profile: "alpha-1", Tier: "Max", WeeklyPct: pct(65),
+		ModelWindowLabel: "7d fable", ModelWindowPct: pct(100),
+	})
+
+	if got, want := rowText(f.Row(72)), "auto → alpha-1 · Max · 7d 65% · 7d fable 100%"; got != want {
+		t.Errorf("Row = %q, want %q", got, want)
+	}
+	if !strings.Contains(f.Row(72), ansiColor(theme.Default().Warning)) {
+		t.Error("a spent model window does not carry the warning color; the shared window at 65% cannot supply it")
+	}
+}
+
+// A pick the picker made with a reservation says so on the row, in the
+// picker's own word and in the warning color.
+func TestAccountAutoRowNamesAPickThatIsNotOrdinary(t *testing.T) {
+	f := accountFieldWithPicker(t)
+	f.SetPickerPreview(AccountPickerPreview{Profile: "alpha-0", Tier: "Max", WeeklyPct: pct(40), PickClass: "unknown"})
+
+	if got, want := rowText(f.Row(72)), "auto → alpha-0 · Max · 7d 40% · unknown"; got != want {
+		t.Errorf("Row = %q, want %q", got, want)
+	}
+	if !strings.Contains(f.Row(72), ansiColor(theme.Default().Warning)) {
+		t.Error("the class does not carry the warning color; the window at 40% cannot supply it")
+	}
+}
+
 // A refusal is the state this row exists to make visible. It must say what the
 // picker said, not "unavailable".
 func TestAccountAutoRowShowsARefusal(t *testing.T) {
@@ -856,6 +907,103 @@ func TestAccountAutoRowShowsARefusal(t *testing.T) {
 	f.SetPickerPreview(AccountPickerPreview{Refusal: "pool exhausted (resets 22:49)"})
 	if got := ansi.Strip(f.Row(72)); !strings.Contains(got, "pool exhausted (resets 22:49)") {
 		t.Fatalf("row %q should carry the picker's own reason", got)
+	}
+}
+
+// longRefusal is a refusal the length a real picker writes: one sentence
+// naming the pool, the wall and the reset. The fixtures' "pool exhausted" is
+// fourteen cells, and a row that survives fourteen says nothing about this.
+const longRefusal = "every member of pool 'alpha' is walled for fable: its 7d fable window or its whole week " +
+	"is spent with no spend headroom (earliest reset Fri 04 Dec 03:00, on alpha-0)"
+
+// oneLineRefusal is a refusal that just fits one line of the popup: the
+// length at which, as the auto row's badge, it left the list a single cell
+// per column. Measured on the real form under a pty at 101 columns.
+const oneLineRefusal = "every member of pool 'alpha' is walled for fable (earliest reset Fri 03:00, on alpha-0)"
+
+// A refusal sends the person to this list to pin an account by hand, so the
+// refusal must not be what makes the list unreadable (#384). The reason used
+// to be the auto row's badge, and every row is held clear of the widest
+// badge. A sentence that fit squeezed each profile's name and gauges down to
+// `…`; one that did not fit took the badge column away, reason and all.
+func TestAccountAutoRefusalLeavesTheListReadable(t *testing.T) {
+	for name, refusal := range map[string]string{"fits one line": oneLineRefusal, "longer than a line": longRefusal} {
+		t.Run(name, func(t *testing.T) {
+			f := NewAccountField(theme.Default())
+			f.SetAgentIsClaude(true)
+			f.SetProfiles(sampleStatus(), sampleNow())
+			f.SetPickerAvailable(true)
+			f.SetPickerPreview(AccountPickerPreview{Refusal: refusal})
+
+			panel := ansi.Strip(f.Panel(101, 14))
+
+			// alpha's own row, whole: its name, its plan and both of its windows.
+			for _, cell := range []string{"alpha", "Team", "5h 12%", "7d 40%"} {
+				if !strings.Contains(panel, cell) {
+					t.Errorf("the panel no longer shows %q under this refusal:\n%s", cell, panel)
+				}
+			}
+			if got := f.autoItem().Badge; got != accountAutoRefusedBadge {
+				t.Errorf("auto badge = %q, want the short %q", got, accountAutoRefusedBadge)
+			}
+		})
+	}
+}
+
+// On the one-line row a reason that does not fit says that it was cut. It was
+// measured against the whole row and not against what `auto · ` leaves of
+// it, so it ran off the edge with no mark that anything was missing.
+func TestAccountAutoRowMarksACutRefusal(t *testing.T) {
+	f := accountFieldWithPicker(t)
+	f.SetPickerPreview(AccountPickerPreview{Refusal: longRefusal})
+
+	if got := rowText(f.Row(72)); !strings.HasSuffix(got, widgets.Ellipsis) {
+		t.Errorf("Row = %q, want it to end in %q", got, widgets.Ellipsis)
+	}
+}
+
+// ... and the whole reason is still on the panel, on as many lines as it
+// takes: the reset time and the account at its end are the part to act on.
+func TestAccountPanelShowsALongRefusalInFull(t *testing.T) {
+	f := accountFieldWithPicker(t)
+	f.SetPickerPreview(AccountPickerPreview{Refusal: longRefusal})
+
+	panelWords := strings.Join(strings.Fields(ansi.Strip(f.Panel(101, 12))), " ")
+
+	if !strings.Contains(panelWords, longRefusal) {
+		t.Errorf("the panel does not carry the refusal in full:\n%s", ansi.Strip(f.Panel(101, 12)))
+	}
+}
+
+// A reason that would take more lines than the panel gives it is cut at the
+// last of them, with the ellipsis: a paragraph from a picker must not be what
+// pushes the list off the panel.
+func TestAccountPanelCutsARefusalThatRunsPastItsLines(t *testing.T) {
+	paragraph := strings.TrimSpace(strings.Repeat(longRefusal+" ", 3))
+	f := accountFieldWithPicker(t)
+	f.SetPickerPreview(AccountPickerPreview{Refusal: paragraph})
+
+	lines := f.refusalNotes()
+
+	if len(lines) != accountRefusalMaxLines {
+		t.Fatalf("refusalNotes() gave %d lines, want %d", len(lines), accountRefusalMaxLines)
+	}
+	if last := lines[len(lines)-1]; !strings.HasSuffix(last, widgets.Ellipsis) {
+		t.Errorf("the last line %q does not say the reason was cut", last)
+	}
+}
+
+// The panel books a row for every line of the reason, or the form would draw
+// the list over them.
+func TestAccountPanelRowsCountARefusalsLines(t *testing.T) {
+	f := accountFieldWithPicker(t)
+	rowsWithoutARefusal := f.PanelRows()
+
+	f.SetPickerPreview(AccountPickerPreview{Refusal: longRefusal})
+
+	wantRows := rowsWithoutARefusal + len(wrapAtSpaces(longRefusal, accountRefusalWrapCells))
+	if got := f.PanelRows(); got != wantRows {
+		t.Errorf("PanelRows() = %d under a refusal, want %d", got, wantRows)
 	}
 }
 
@@ -917,6 +1065,49 @@ func TestAccountAutoBadgeIsTonedByState(t *testing.T) {
 				t.Fatalf("%s badge tone = %v, want %v", tc.name, item.BadgeTone, tc.want)
 			}
 		})
+	}
+}
+
+// In the panel's list a pick that is not ordinary is toned as a warning, and
+// its badge names the class (#384). A pick was Success whatever the picker
+// said about it.
+func TestAccountAutoBadgeWarnsAboutAPickThatIsNotOrdinary(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		preview   AccountPickerPreview
+		wantBadge string
+	}{
+		{"a class other than ordinary", AccountPickerPreview{Profile: "alpha-0", PickClass: "unknown"}, "→ alpha-0 · unknown"},
+		{"a spent shared window", AccountPickerPreview{Profile: "alpha-0", WeeklyPct: pct(100)}, "→ alpha-0"},
+		{"a spent model window", AccountPickerPreview{
+			Profile: "alpha-0", WeeklyPct: pct(65), ModelWindowLabel: "7d fable", ModelWindowPct: pct(100),
+		}, "→ alpha-0 · 7d fable 100%"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := accountFieldWithPicker(t)
+			f.SetPickerPreview(tc.preview)
+
+			item := f.autoItem()
+
+			if item.BadgeTone != widgets.ToneWarning {
+				t.Errorf("badge tone = %v, want %v", item.BadgeTone, widgets.ToneWarning)
+			}
+			if item.Badge != tc.wantBadge {
+				t.Errorf("badge = %q, want %q", item.Badge, tc.wantBadge)
+			}
+		})
+	}
+}
+
+// The picker's reason for a pick it made is a line on the panel, where its
+// warnings already are.
+func TestAccountPanelCarriesThePickersReasonForItsPick(t *testing.T) {
+	const reason = "no pool member was usable, so this is the active account"
+	f := accountFieldWithPicker(t)
+	f.SetPickerPreview(AccountPickerPreview{Profile: "alpha-0", PickClass: "fallback", PickReason: reason})
+
+	if panel := ansi.Strip(f.Panel(80, 10)); !strings.Contains(panel, reason) {
+		t.Errorf("panel should carry the picker's reason:\n%s", panel)
 	}
 }
 
