@@ -59,6 +59,25 @@ for why a heading here may read `unreleased`.
 
 ### Fixed
 
+- **An `auto` account pick is no longer drawn as healthy when the picker
+  says it is not** (#384). On 2026-12-01 the account row read
+  `auto → <profile> · Max · 7d 100%` for an account whose week was spent,
+  in the colour of any other pick.
+  - The popup now asks the picker with `--strict`, as `create` does. A pool
+    with nothing usable is a refusal on the row, with focus on the account
+    list, and no longer an account handed over without a word.
+  - The `auto` entry marks a window at 95% or more in the warning colour,
+    as a hand-pinned profile's row does.
+  - It shows the window of the session's own model (`usage.model_window`),
+    and names a `class` other than `eligible` in the warning colour.
+  - A `reason` sent with a pick appears on the panel.
+  - A refusal's reason is drawn in full beneath the account list. It was
+    the `auto` entry's badge, where a sentence squeezed every profile's
+    name and gauges down to `…`, or vanished when it was longer still.
+  - `create` prints the class, its reason and a spent model window on
+    stderr, and `--json` gains `account_pick`.
+  - `docs/account-picker.md` documents the optional keys.
+
 - **The popup closes once the prompt lands, not when the agent's first
   turn ends.** After a submit, the new session appeared but the popup
   stayed on the pane it was opened from, ignoring Esc, until the new agent
