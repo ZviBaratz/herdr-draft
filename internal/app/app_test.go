@@ -2966,6 +2966,58 @@ func TestPreviewFromDropsAModelWindowWithNoFigure(t *testing.T) {
 	}
 }
 
+// A window the picker itself says is not the current one is not drawn. The
+// picker reports a lapsed window with the figure it ended on, and ranks the
+// account as usable: drawing `7d fable 100%` in the warning colour for it
+// would mark a healthy pick as a spent one.
+func TestPreviewFromDropsAModelWindowThatIsNotCurrent(t *testing.T) {
+	for _, state := range []string{"lapsed", "undated", "unreadable"} {
+		answer := picker.Result{
+			Profile: "alpha-1",
+			Usage:   picker.Usage{ModelWindow: &picker.ModelWindow{Label: "7d fable", Utilization: fptr(100), State: state}},
+		}
+
+		got := previewFrom(answer, nil)
+
+		if got.ModelWindowPct != nil || got.ModelWindowLabel != "" {
+			t.Errorf("state %q: model window = %q %v, want none", state, got.ModelWindowLabel, got.ModelWindowPct)
+		}
+	}
+}
+
+// A picker that reports no state at all is reporting a current window: the
+// key is optional.
+func TestPreviewFromKeepsAModelWindowWithNoState(t *testing.T) {
+	answer := picker.Result{
+		Profile: "alpha-1",
+		Usage:   picker.Usage{ModelWindow: &picker.ModelWindow{Label: "7d fable", Utilization: fptr(100)}},
+	}
+
+	got := previewFrom(answer, nil)
+
+	if got.ModelWindowPct == nil || *got.ModelWindowPct != 100 {
+		t.Errorf("ModelWindowPct = %v, want 100", got.ModelWindowPct)
+	}
+}
+
+// A refused commit says the picker's reason once. The panel now draws it in
+// full beneath the list, so the status line under it says what happened to
+// the create and no longer repeats the sentence, clipped.
+func TestRefusedCommitSaysThePickersReasonOnce(t *testing.T) {
+	const reason = "pool exhausted (resets 22:49)"
+	m := modelWithPicker(t, &fakePicker{}, config.Config{})
+
+	m, _ = m.handlePickerCommit(pickerCommitMsg{err: &picker.RefusalError{Code: picker.ExitExhausted, Reason: reason}})
+
+	panel := ansi.Strip(m.account.Panel(120, m.account.PanelRows()))
+	if got := strings.Count(panel, reason); got != 1 {
+		t.Errorf("the panel says the reason %d times, want once:\n%s", got, panel)
+	}
+	if !strings.Contains(panel, pickerGaveNoAccountVerdict) {
+		t.Errorf("the panel should say %q:\n%s", pickerGaveNoAccountVerdict, panel)
+	}
+}
+
 // The picked profile and its config dir reach plan.Input, and the launch mode
 // comes from config -- start by default.
 func TestWithAccountFeedsPlanInput(t *testing.T) {

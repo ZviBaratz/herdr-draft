@@ -1789,10 +1789,11 @@ func pickClass(class string) string {
 
 // pickedModelWindow is the session model's own window as the row draws it:
 // the picker's label on one line, and its figure. Both are empty when the
-// picker reported no window, or one with no figure -- an unmeasured window is
-// not a window at 0%.
+// picker reported no window, one with no figure -- an unmeasured window is
+// not a window at 0% -- or one that is not the window now running
+// (picker.ModelWindow.IsCurrent).
 func pickedModelWindow(window *picker.ModelWindow) (label string, pct *float64) {
-	if window == nil || window.Utilization == nil {
+	if window == nil || window.Utilization == nil || !window.IsCurrent() {
 		return "", nil
 	}
 	return flattenReason(window.Label), window.Utilization
@@ -1908,6 +1909,13 @@ func (m Model) pickerCommitCmd() tea.Cmd {
 	}
 }
 
+// pickerGaveNoAccountVerdict is the account panel's status line after a
+// commit pick that produced no account. It says what happened to the create.
+// The picker's own reason is drawn in full just above it, beneath the list
+// (form.AccountField's refusal notes), so this does not repeat it: it used
+// to be `picker: <reason>`, the same sentence a second time and clipped.
+const pickerGaveNoAccountVerdict = "the picker gave no account, so nothing was created"
+
 // handlePickerCommit resumes -- or refuses -- the submit the commit pick was
 // blocking.
 //
@@ -1924,7 +1932,7 @@ func (m Model) handlePickerCommit(msg pickerCommitMsg) (Model, tea.Cmd) {
 	if msg.err != nil {
 		p := previewFrom(picker.Result{}, msg.err)
 		m.account.SetPickerPreview(p)
-		m.account.SetVerdict("", "picker: "+p.Refusal)
+		m.account.SetVerdict("", pickerGaveNoAccountVerdict)
 		return m, m.form.FocusByID("account")
 	}
 	m.account.SetPickerPreview(previewFrom(msg.res, nil))
