@@ -56,6 +56,86 @@ func TestDecodeAPickedResult(t *testing.T) {
 	}
 }
 
+// degradedDryRun is the stdout of a real picker's
+// `--dir <a repo> --json --dry-run --model fable --effort xhigh` on
+// 2026-12-01, with the tenant and profile renamed: the answer #384 was filed
+// about. It exits 0 and names a profile, and everything that says the pick is
+// not an ordinary one sits in keys this package did not read.
+const degradedDryRun = `{
+  "tenant": "alpha",
+  "tenant_state": "default",
+  "profile": "alpha-0",
+  "tier": "Max",
+  "config_dir": null,
+  "score": null,
+  "class": "unknown",
+  "state": "picked",
+  "reason": null,
+  "exit_code": 0,
+  "overflow": false,
+  "spilled": false,
+  "model": "fable",
+  "usage": {
+    "five_hour": null,
+    "weekly": 100,
+    "cache_age_s": 80,
+    "spend": "disabled",
+    "model_window": {
+      "label": "7d fable",
+      "utilization": 92,
+      "resets_at": "2026-12-04T01:00:00Z",
+      "state": "live"
+    }
+  },
+  "resets_at": { "five_hour": null, "weekly": "2026-12-04T01:00:00Z" },
+  "machine": { "load1": 1.36, "ncpu": 8, "swap_used_pct": 0 },
+  "gate": null,
+  "warnings": [],
+  "notes": [],
+  "skipped": []
+}`
+
+// The session model's own window is how a picker says an account is healthy
+// on the windows every model shares and spent for this one (#384). It is an
+// optional key, and so is the class beside it.
+func TestDecodeKeepsTheModelWindowAndTheClass(t *testing.T) {
+	got, err := Decode([]byte(degradedDryRun))
+	if err != nil {
+		t.Fatalf("Decode: %v", err)
+	}
+	wantWindow := &ModelWindow{
+		Label:       "7d fable",
+		Utilization: f64(92),
+		ResetsAt:    "2026-12-04T01:00:00Z",
+		State:       "live",
+	}
+	if !reflect.DeepEqual(got.Usage.ModelWindow, wantWindow) {
+		t.Fatalf("Usage.ModelWindow:\n got %+v\nwant %+v", got.Usage.ModelWindow, wantWindow)
+	}
+	if got.Class != "unknown" {
+		t.Fatalf("Class = %q, want %q", got.Class, "unknown")
+	}
+}
+
+// A picker that reports no window for the model sends null, or leaves the
+// key out. Neither is a window at 0%.
+func TestDecodeLeavesAnAbsentModelWindowNil(t *testing.T) {
+	for name, payload := range map[string]string{
+		"null":    `{"profile":"alpha-1","usage":{"five_hour":3,"weekly":11,"cache_age_s":18,"model_window":null}}`,
+		"omitted": `{"profile":"alpha-1","usage":{"five_hour":3,"weekly":11,"cache_age_s":18}}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := Decode([]byte(payload))
+			if err != nil {
+				t.Fatalf("Decode: %v", err)
+			}
+			if got.Usage.ModelWindow != nil {
+				t.Fatalf("Usage.ModelWindow = %+v, want nil", got.Usage.ModelWindow)
+			}
+		})
+	}
+}
+
 // A null string field must decode to "" rather than failing: the picker
 // reports every field on every exit path and nulls whatever it could not
 // determine.

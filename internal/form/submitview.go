@@ -794,6 +794,15 @@ func wrapAtSpaces(s string, limit int) []string {
 		}
 		words = append(words, field)
 	}
+	return fillLines(words, limit)
+}
+
+// fillLines packs words into lines of at most limit cells, one space between
+// words. A word wider than limit gets a line of its own. It is wrapAtSpaces
+// without the backtick rule, for prose that is not a command to copy: a
+// picker's reason quoting a name `like this' has one backtick, and treating
+// it as an open span made the rest of the sentence a single word.
+func fillLines(words []string, limit int) []string {
 	var lines []string
 	line := ""
 	for _, word := range words {

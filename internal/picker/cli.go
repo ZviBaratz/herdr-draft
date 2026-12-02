@@ -13,7 +13,11 @@ import (
 // Options are the protocol's two optional flags.
 type Options struct {
 	// Strict asks for headless semantics -- no interactive fallback, no
-	// waiting for a person. `create` sets it; the popup does not.
+	// waiting for a person. Every pick herdr-draft makes sets it. `create`
+	// has nobody at the keyboard. The popup has, but the picker runs under
+	// it with its output captured, so a fallback the picker would announce
+	// to a person reaches nobody (#384): a pool with nothing usable has to
+	// come back as a refusal the account row can show.
 	Strict bool
 	// DryRun asks the picker not to write its ledger and not to build an
 	// account directory, so config_dir comes back null. The popup's live

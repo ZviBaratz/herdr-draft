@@ -33,7 +33,6 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"strings"
 	"time"
 
 	"github.com/ZviBaratz/herdr-draft/internal/app"
@@ -426,15 +425,16 @@ func run(ctx context.Context, req request, env Env, deps Deps) int {
 	// request nothing is left to refuse. The picker's own refusal is still
 	// before anything is created -- the whole of the contract the spec
 	// states for its exit 2/3/4.
-	in, warnings, err := resolveAccount(ctx, resolved.input, accountPicker(resolved.tiers.cfg, deps), req.dryRun)
+	in, picked, err := resolveAccount(ctx, resolved.input, accountPicker(resolved.tiers.cfg, deps), req.dryRun)
 	if err != nil {
 		return refuse(deps.stderr(), err)
 	}
-	for _, w := range warnings {
+	for _, line := range picked.stderrLines {
 		// One prefixed line each, however the picker wrapped it.
-		fmt.Fprintf(deps.stderr(), "herdr-draft create: account picker: %s\n", strings.Join(strings.Fields(w), " "))
+		fmt.Fprintf(deps.stderr(), "herdr-draft create: account picker: %s\n", onOneLine(line))
 	}
 	resolved.input = in
+	resolved.pick = picked.reservation
 
 	ops, err := plan.Build(resolved.input)
 	if err != nil {
@@ -446,7 +446,10 @@ func run(ctx context.Context, req request, env Env, deps Deps) int {
 		// a request it passes is one the real run would not refuse before
 		// starting. Nothing past this point runs -- no plan, no memory
 		// write, and the pick above was the picker's own dry run.
-		rep := report{input: resolved.input, provenance: resolved.provenance, json: req.json, dryRun: true, machine: resolved.machine}
+		rep := report{
+			input: resolved.input, provenance: resolved.provenance, json: req.json, dryRun: true,
+			machine: resolved.machine, pick: resolved.pick,
+		}
 		if req.worker {
 			// Who the lead would be, and no mark: the mark writes whatever
 			// the user's command keeps, and a dry run writes nothing.
@@ -705,6 +708,7 @@ func execute(ctx context.Context, resolved resolution, req request, deps Deps, o
 		onFailure:  req.onFailure,
 		json:       req.json,
 		machine:    resolved.machine,
+		pick:       resolved.pick,
 	}
 
 	// plan.Execute reports through this callback synchronously, so the

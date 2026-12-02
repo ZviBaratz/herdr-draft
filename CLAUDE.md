@@ -246,8 +246,9 @@ Layering, outermost to innermost:
   each behind a small interface `internal/app` depends on (`clauthSource`,
   `linearSource`, `gitSource`, `pickerSource`) so it can be tested with
   fakes. `internal/picker` speaks the documented account-picker protocol
-  (`<picker> --dir <path> --json [--strict] [--dry-run]`) to whatever
-  executable is configured, rather than depending on any one tool.
+  (`<picker> --dir <path> --json --strict [--dry-run] [--model M]
+  [--effort E]`) to whatever executable is configured, rather than
+  depending on any one tool.
 - **`internal/workermark`** — runs the user's `[worker] mark_cmd` for
   `create --worker`: one documented invocation (`<mark_cmd...> <pane>
   --lead <lead pane>`), a time limit, and the command's stderr flattened

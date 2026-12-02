@@ -12,16 +12,18 @@
 //
 // The contract, in full:
 //
-//	<picker> --dir <path> --json [--strict] [--dry-run]
+//	<picker> --dir <path> --json --strict [--dry-run] [--model M] [--effort E]
 //
 //	stdout  one JSON object with the keys Result models
 //	exit    0 picked · 2 refused-exhausted · 3 refused-backpressure
 //	        4 bad-table/unsupported/no default · 5 no profiles · 64 usage
 //
-// --strict asks for headless semantics (no interactive fallback); --dry-run
-// asks the picker not to write its ledger and not to build an account
-// directory, so config_dir comes back null. Unknown keys are ignored, so a
-// picker may say more than the contract asks.
+// --strict asks for headless semantics (no interactive fallback), and every
+// pick herdr-draft makes passes it (Options.Strict says why); --dry-run asks
+// the picker not to write its ledger and not to build an account directory,
+// so config_dir comes back null; --model and --effort are what the session
+// will launch with (#374). Unknown keys are ignored, so a picker may say more
+// than the contract asks.
 package picker
 
 import (
@@ -41,6 +43,18 @@ const (
 	ExitNoProfiles   = 5
 	ExitUsage        = 64
 )
+
+// ClassEligible is the `class` of an ordinary pick: the picker has nothing to
+// say about it. It is the one class value the protocol names. Every other
+// value is the picker's own word for a pick it made with a reservation, and
+// is shown rather than interpreted (#384).
+const ClassEligible = "eligible"
+
+// WindowLive is the `state` of a ModelWindow whose figure describes the
+// window now running. It is the one state value the protocol names: a window
+// with any other state -- one that has ended, or that the picker could not
+// date -- is not drawn as a measurement of the present.
+const WindowLive = "live"
 
 // CodeMeaning is the protocol's own English for an exit code -- the fallback
 // text a refusal shows when the picker itself supplied no `reason`.
@@ -72,7 +86,7 @@ func CodeMeaning(code int) string {
 	}
 }
 
-// Usage is the picked profile's rate-limit utilisation. Every field is a
+// Usage is the picked profile's rate-limit utilisation. Every figure is a
 // POINTER because the protocol reports the key on every exit path and nulls
 // what it could not determine -- and 0% and "unknown" are opposite facts
 // about an account, which a plain float64 would collapse into one.
@@ -80,7 +94,29 @@ type Usage struct {
 	FiveHour  *float64 `json:"five_hour"`
 	Weekly    *float64 `json:"weekly"`
 	CacheAgeS *float64 `json:"cache_age_s"`
+	// ModelWindow is the window the picker reports for the session's own
+	// model, nil when it reports none. Optional (#384): an account can look
+	// healthy on FiveHour and Weekly and be spent for one model.
+	ModelWindow *ModelWindow `json:"model_window"`
 }
+
+// ModelWindow is one usage window that applies to a single model: the
+// picker's answer to the `--model` it was told (#374). Label and ResetsAt are
+// the picker's own strings, kept verbatim as Resets' are. Utilization is a
+// pointer for the reason Usage's figures are.
+type ModelWindow struct {
+	Label       string   `json:"label"`
+	Utilization *float64 `json:"utilization"`
+	ResetsAt    string   `json:"resets_at"`
+	State       string   `json:"state"`
+}
+
+// IsCurrent reports whether the window's figure describes the window now
+// running: its state is WindowLive, or the picker sent no state, which the
+// protocol makes optional. A picker may report a window that has already
+// reset with the figure it ended on, and that figure says nothing about what
+// the session is about to meet.
+func (w ModelWindow) IsCurrent() bool { return w.State == "" || w.State == WindowLive }
 
 // Resets is when each usage window next resets, as the picker reported it --
 // an opaque string, kept verbatim. herdr-draft never parses these: the

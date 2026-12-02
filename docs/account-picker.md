@@ -75,13 +75,19 @@ accepts `--account auto`.
 ### Invocation
 
 ```
-<picker> --dir <project path> --json [--strict] [--dry-run] [--model <model>] [--effort <effort>]
+<picker> --dir <project path> --json --strict [--dry-run] [--model <model>] [--effort <effort>]
 ```
 
 - `--dir` is the project directory the session is being created in.
 - `--json` is always passed.
 - `--strict` asks for headless behaviour: no interactive fallback, no
-  waiting for a person. `herdr-draft create` passes it; the popup does not.
+  waiting for a person. It is always passed. `herdr-draft create` has nobody
+  at the keyboard. The popup has, but it runs the picker with its output
+  captured, so a fallback the picker announces to a person would reach
+  nobody. A pool with nothing usable must therefore be a refusal (exit `2`),
+  never an account handed over with a caveat on stderr. The same goes for
+  anything else your picker refuses only when strict, such as a machine
+  over a load ceiling (exit `3`): the popup shows that refusal too.
 - `--dry-run` asks the picker **not** to record the pick in whatever ledger
   it keeps, and **not** to build an account directory, so `config_dir` comes
   back `null`. The popup's preview passes it, on every project change. The
@@ -104,7 +110,8 @@ One JSON object on stdout:
   "profile": "alpha-1", "tier": "Max",
   "config_dir": "/home/you/.local/state/account-dirs/alpha-1",
   "score": 8066, "class": "eligible", "reason": null, "overflow": false,
-  "usage":     { "five_hour": 3, "weekly": 11, "cache_age_s": 18 },
+  "usage":     { "five_hour": 3, "weekly": 11, "cache_age_s": 18,
+                 "model_window": { "label": "7d fable", "utilization": 40 } },
   "resets_at": { "five_hour": "2026-09-10T22:49:59Z", "weekly": "2026-09-13T01:59:59Z" },
   "machine":   { "load1": 0.9, "ncpu": 8, "swap_used_pct": 2 },
   "warnings": [], "skipped": [ { "profile": "alpha-0", "why": "rate limited" } ]
@@ -117,15 +124,49 @@ present, and `null` is a fine value for any of them. Every other key is
 optional, any field may be `null` when the picker could not work it out, and
 keys not listed here are ignored.
 
-`reason` is the picker's own one-line explanation, and it is what
-herdr-draft shows you when the picker says no.
+`reason` is the picker's own explanation, and it is what herdr-draft shows
+you when the picker says no: on the `account` row, as much as fits, and
+beneath the account list, wrapped onto up to three lines of 88 characters.
+The popup's own width shows those lines whole; a window under 92 columns
+cuts each at its edge. A `reason` sent with exit `0` explains the pick the
+picker made, and appears on the panel too.
 
-Two optional keys are shown rather than acted on. `warnings` appear on the
-`account` panel in the warning colour, one line each, and `create` prints
-them on stderr. `machine` appears on the panel as one dim line, such as
-`machine  load 4.4 on 8 cpus · swap 32%`; a figure sent as `null` reads
-`unmeasured` rather than zero. Neither ever refuses a session: refusing is
-the picker's job, through its exit code.
+Four optional keys are shown rather than acted on:
+
+- **`warnings`** appear on the `account` panel in the warning colour, one
+  line each, and `create` prints them on stderr.
+- **`machine`** appears on the panel as one dim line, such as
+  `machine  load 4.4 on 8 cpus · swap 32%`. A figure sent as `null` reads
+  `unmeasured` rather than zero.
+- **`class`** says what kind of pick this is. `eligible`, or no `class` at
+  all, is an ordinary pick. Any other value is the picker's own word for a
+  pick it made with a reservation, such as `fallback`. herdr-draft shows the
+  word and does not interpret it.
+- **`usage.model_window`** is the window that applies to the session's model
+  alone: its `label`, its `utilization`, and optionally `resets_at` and
+  `state`. An account can be healthy on `five_hour` and `weekly` and spent
+  for one model, and this is where a picker says so. A `state` of `live`, or
+  no `state`, means the figure describes the window now running. With any
+  other `state` the window is not shown: a picker may report a window that
+  has already reset, with the figure it ended on.
+
+The `auto` entry draws all of it on one line:
+`auto → alpha-1 · Max · 5h 3% · 7d 11% · 7d fable 40%`. A window at 95% or
+more is in the warning colour, as it is for a profile you pin by hand, and a
+class other than `eligible` follows the figures in the same colour:
+`auto → alpha-0 · Max · 7d 100% · fallback`. A class is a word and gets a
+word's room: one longer than 24 cells is cut.
+
+In the account list the same entry is marked `!`, and the class and a model
+window at 95% or more are named on a line under the list, since the list has
+no column for either.
+
+`create` prints the class with its reason, and a model window at 95% or
+more, on stderr. Its `--json` carries the class and reason as `account_pick`,
+which is absent for an ordinary pick.
+
+None of these ever refuses a session: refusing is the picker's job, through
+its exit code.
 
 ### Exit codes
 
@@ -160,7 +201,7 @@ real pick with nothing on screen.
 
 ### What herdr-draft does with it
 
-- **When the popup opens**, once: `--json --dry-run` against the current
+- **When the popup opens**, once: `--json --strict --dry-run` against the current
   project. That one call does two jobs. It is the preview below, *and* it
   is the check on the executable: only the answer's **shape** is checked
   (the six required keys, and one of the documented exit codes), never the
@@ -169,13 +210,14 @@ real pick with nothing on screen.
   its `auto` entry — which it had been offering since the first frame,
   because the popup draws before this call answers.
 - **On every project change**, and every change to the session's model or
-  effort: `--json --dry-run` again, so the `auto` entry shows what the
-  picker would choose for this session.
+  effort: the same call again, so the `auto` entry shows what the picker
+  would choose for this session.
 - **Once per create**, after every other check has passed and before
-  anything is created: `--json`, plus `--strict` from `create`. This is the
-  call whose answer becomes the pin. A refusal here refuses the create and,
-  in the popup, moves focus to the account list. It never falls back to an
-  unpinned launch.
+  anything is created: `--json --strict`. This is the call whose answer
+  becomes the pin. A refusal here refuses the create and, in the popup,
+  moves focus to the account list, where pinning a profile by hand is the
+  way past a refusal you disagree with. It never falls back to an unpinned
+  launch.
 
 A ⌃S pressed before that first call has answered waits for it, up to the
 popup's five-second check budget, and is refused — with the reason on the
