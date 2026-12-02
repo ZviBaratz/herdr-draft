@@ -17,6 +17,7 @@ package form
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -73,6 +74,14 @@ const (
 	// reason is whole there; a narrower window clips each line's end.
 	accountRefusalWrapCells = 88
 	accountRefusalMaxLines  = 3
+	// accountPickClassMaxCells is the room a picker's class gets wherever it
+	// is drawn. The protocol calls it a word; a picker that sends a sentence
+	// there must not be able to push the figures off the row.
+	accountPickClassMaxCells = 24
+	// accountRowHeadMinCells is how few cells a stack row's head -- a profile
+	// name, or `auto → <profile>` -- is cut to before the row starts dropping
+	// parts. Enough to keep `auto → ` and the start of the account's name.
+	accountRowHeadMinCells = 12
 	// accountAutoArrow separates the row's own name from the profile the
 	// picker would choose: `auto → alpha-1`. The picked profile is not the
 	// row's VALUE (the value is "let the picker choose"), which is why it is
@@ -878,10 +887,11 @@ func (f *AccountField) autoItem() widgets.PickerItem {
 		tone = widgets.ToneSuccess
 		// Success is for a pick with nothing to say about it. One the picker
 		// made with a reservation, or onto an account with a spent window, is
-		// a warning and reads as one (#384): the badge names what the columns
-		// beside it cannot show.
+		// a warning and reads as one (#384). The badge keeps its text: it is
+		// the list's widest-badge column, and what the columns cannot show is
+		// said beneath the list (pickNote).
 		if f.autoPickNeedsAttention() {
-			badge, marker, tone = badge+f.autoPickBadgeNote(), markerWarning, widgets.ToneWarning
+			marker, tone = markerWarning, widgets.ToneWarning
 		}
 	}
 
@@ -924,19 +934,40 @@ func (f *AccountField) autoPickNeedsAttention() bool {
 	return reported && modelWindowPct >= accountWarnThreshold
 }
 
-// autoPickBadgeNote is what the panel's auto badge adds for a pick that
-// needs attention: the picker's class, and the session model's window when
-// that is the spent one. The shared windows are not repeated -- the row's own
-// gauge columns show them -- and the model's window has no column.
-func (f *AccountField) autoPickBadgeNote() string {
-	var note strings.Builder
-	if f.preview.PickClass != "" {
-		note.WriteString(accountRowSep + f.preview.PickClass)
+// pickNote is the line beneath the list for what its columns cannot show
+// about the picked account: the picker's class, and the session model's
+// window when that is a spent one. "" when there is neither. The shared
+// windows are not repeated, since the auto row's own gauges show them.
+//
+// A line of its own and not the auto row's badge, where this was first put:
+// every row of the list is held clear of the widest badge, and
+// `→ <profile> · <class> · <window>` there cost each profile its gauges.
+func (f *AccountField) pickNote() string {
+	if f.preview.Profile == "" {
+		return ""
+	}
+	var said []string
+	if class := f.pickClassShown(); class != "" {
+		said = append(said, class)
 	}
 	if label, pct, reported := f.autoModelWindow(); reported && pct >= accountWarnThreshold {
-		note.WriteString(accountRowSep + accountWindowPercent(label, pct))
+		said = append(said, modelWindowText(label, pct))
 	}
-	return note.String()
+	if len(said) == 0 {
+		return ""
+	}
+	return f.preview.Profile + accountRowSep + strings.Join(said, accountRowSep)
+}
+
+// pickClassShown is the picker's class as it is drawn, cut to a word's room.
+func (f *AccountField) pickClassShown() string {
+	return keepHead(f.preview.PickClass, accountPickClassMaxCells)
+}
+
+// modelWindowText is the session model's window as text, `7d fable 100%`.
+// A window the picker gave no label is the figure alone.
+func modelWindowText(label string, utilizationPct float64) string {
+	return strings.TrimSpace(accountWindowPercent(label, utilizationPct))
 }
 
 // autoWindowPct maps an accountWindowLabels index onto the preview's own two
@@ -1345,27 +1376,67 @@ func (f *AccountField) Row(w int) string {
 // in the part's own color. It is the one layout a named profile's row and the
 // auto row share (#384).
 //
-// Every part is short and fixed; the head -- a profile name, or `auto →
-// <profile>` -- is the half that can run long, so it is the one that gives up
-// cells.
+// While everything fits, the head -- a profile name, or `auto → <profile>` --
+// is the half that gives up cells: the parts are short, and they are what the
+// row is read for. It gives up cells down to accountRowHeadMinCells. Past
+// that the row drops parts, and it drops the ones that only inform (the plan,
+// a window with room) before any that warns, so a narrow row still says what
+// is wrong. With nothing left to drop, the parts that warn are drawn in order
+// until the cells run out, and the last is cut with the ellipsis. Every part
+// that is drawn keeps its own color.
+//
+// The row used to fall back to one plain run the moment the parts alone were
+// as wide as the row: the narrower the window, the less it said was wrong.
 func (f *AccountField) rowWithParts(head string, parts []accountRowPart, w int) string {
 	text := lipgloss.NewStyle().Foreground(f.palette.Text)
-	var tail strings.Builder
-	for _, part := range parts {
-		tail.WriteString(accountRowSep)
-		tail.WriteString(part.text)
-	}
-	budget := w - lipgloss.Width(tail.String())
-	if budget < 1 {
-		return text.Render(keepHead(head+tail.String(), w))
-	}
+	headMinCells := min(lipgloss.Width(head), accountRowHeadMinCells)
+	shown := partsThatFit(parts, w-headMinCells)
+
+	headCells := max(w-partsWidth(shown), headMinCells)
+	shownHead := keepHead(head, headCells)
+
 	var b strings.Builder
-	b.WriteString(text.Render(keepHead(head, budget)))
-	for _, part := range parts {
+	b.WriteString(text.Render(shownHead))
+	cellsLeft := w - lipgloss.Width(shownHead)
+	for _, part := range shown {
+		separated := accountRowSep + part.text
+		if lipgloss.Width(separated) > cellsLeft {
+			// Cut inside this part, separator included, so the row ends in
+			// the ellipsis and never in a dangling ` · `.
+			if cellsLeft > 0 {
+				b.WriteString(part.style.Render(keepHead(separated, cellsLeft)))
+			}
+			break
+		}
 		b.WriteString(text.Render(accountRowSep))
 		b.WriteString(part.style.Render(part.text))
+		cellsLeft -= lipgloss.Width(separated)
 	}
 	return b.String()
+}
+
+// partsThatFit is parts with the ones that only inform dropped, first to
+// last, until what is left takes at most cells. A part that warns is never
+// dropped here; when those alone are too wide the caller cuts the row's end.
+func partsThatFit(parts []accountRowPart, cells int) []accountRowPart {
+	shown := slices.Clone(parts)
+	for partsWidth(shown) > cells {
+		firstInforming := slices.IndexFunc(shown, func(part accountRowPart) bool { return !part.warns })
+		if firstInforming < 0 {
+			break
+		}
+		shown = slices.Delete(shown, firstInforming, firstInforming+1)
+	}
+	return shown
+}
+
+// partsWidth is the cells parts take on a row, each behind its separator.
+func partsWidth(parts []accountRowPart) int {
+	cells := 0
+	for _, part := range parts {
+		cells += lipgloss.Width(accountRowSep) + lipgloss.Width(part.text)
+	}
+	return cells
 }
 
 // autoRow is the stack row for the picker selection: `auto → alpha-1 · Max ·
@@ -1389,9 +1460,6 @@ func (f *AccountField) autoRow(w int) string {
 		// ran off the edge with nothing to say any of it was missing.
 		refusalLabel := AccountAutoLabel + accountRowSep
 		reasonCells := w - lipgloss.Width(refusalLabel)
-		if reasonCells < 1 {
-			return text.Render(keepHead(refusalLabel, w))
-		}
 		return text.Render(refusalLabel) + warn.Render(keepHead(f.preview.Refusal, reasonCells))
 	case f.preview.Pending:
 		return text.Render(keepHead(AccountAutoLabel+accountRowSep+accountAutoPending, w))
@@ -1425,20 +1493,21 @@ func (f *AccountField) autoRowParts() []accountRowPart {
 	if label, pct, reported := f.autoModelWindow(); reported {
 		parts = append(parts, f.windowPart(label, pct))
 	}
-	if f.preview.PickClass != "" {
+	if class := f.pickClassShown(); class != "" {
 		parts = append(parts, accountRowPart{
-			text:  f.preview.PickClass,
+			text:  class,
 			style: lipgloss.NewStyle().Foreground(f.palette.Warning),
+			warns: true,
 		})
 	}
 	return parts
 }
 
 // autoModelWindow is the window the picker reported for the session's own
-// model. reported is false when it sent no figure, or a figure with no label:
-// a percentage that names no window says nothing a reader can use.
+// model. reported is false when it sent no figure. A figure with no label is
+// still reported: a spent window nobody named is spent all the same.
 func (f *AccountField) autoModelWindow() (label string, pct float64, reported bool) {
-	if f.preview.ModelWindowPct == nil || f.preview.ModelWindowLabel == "" {
+	if f.preview.ModelWindowPct == nil {
 		return "", 0, false
 	}
 	return f.preview.ModelWindowLabel, *f.preview.ModelWindowPct, true
@@ -1451,6 +1520,11 @@ func (f *AccountField) autoModelWindow() (label string, pct float64, reported bo
 type accountRowPart struct {
 	text  string
 	style lipgloss.Style
+	// warns marks a part that says something is wrong -- a window at the
+	// warn threshold, a class the picker gave a pick, an auth state -- as
+	// against one that only informs. A row too narrow for every part drops
+	// the informing ones first (rowWithParts).
+	warns bool
 }
 
 // windowPart is one usage window as a row part: `<label> <pct>%`, in Warning
@@ -1458,12 +1532,14 @@ type accountRowPart struct {
 // for the auto row alike.
 func (f *AccountField) windowPart(label string, utilizationPct float64) accountRowPart {
 	color := f.palette.Text
-	if utilizationPct >= accountWarnThreshold {
+	atThreshold := utilizationPct >= accountWarnThreshold
+	if atThreshold {
 		color = f.palette.Warning
 	}
 	return accountRowPart{
-		text:  accountWindowPercent(label, utilizationPct),
+		text:  modelWindowText(label, utilizationPct),
 		style: lipgloss.NewStyle().Foreground(color),
+		warns: atThreshold,
 	}
 }
 
@@ -1501,16 +1577,19 @@ func (f *AccountField) rowParts(p clauth.Profile) []accountRowPart {
 		parts = append(parts, accountRowPart{
 			text:  accountRowAuthExpired,
 			style: lipgloss.NewStyle().Foreground(f.palette.Warning),
+			warns: true,
 		})
 	case clauth.AuthUnrecognized:
 		parts = append(parts, accountRowPart{
 			text:  unrecognizedAuthWord(p.AuthStatus),
 			style: lipgloss.NewStyle().Foreground(f.palette.Warning),
+			warns: true,
 		})
 	case clauth.AuthDead:
 		parts = append(parts, accountRowPart{
 			text:  accountRowAuthFailed,
 			style: lipgloss.NewStyle().Foreground(f.palette.Danger),
+			warns: true,
 		})
 	}
 	return parts
@@ -1601,16 +1680,21 @@ type accountNote struct {
 // panelNotes is every line the notes block would draw, in the order a short
 // panel gives them up from the back: SetNotes' reports about the config
 // first, since they say an account may launch some other way than configured;
-// then the picker's own warnings; then its machine figures, which only inform
-// (#165).
+// then what the picker said about the account -- its reason for refusing, or
+// for a pick it made, the pick's class and spent model window, and its
+// reason for the pick (#384); then its own warnings; then its machine
+// figures, which only inform (#165).
 func (f *AccountField) panelNotes() []accountNote {
 	refusalLines := f.refusalNotes()
-	notes := make([]accountNote, 0, len(f.notes)+len(refusalLines)+len(f.preview.Warnings)+2)
+	notes := make([]accountNote, 0, len(f.notes)+len(refusalLines)+len(f.preview.Warnings)+3)
 	for _, n := range f.notes {
 		notes = append(notes, accountNote{text: n})
 	}
 	for _, line := range refusalLines {
 		notes = append(notes, accountNote{text: line})
+	}
+	if note := f.pickNote(); note != "" {
+		notes = append(notes, accountNote{text: note})
 	}
 	if f.preview.PickReason != "" {
 		notes = append(notes, accountNote{text: f.preview.PickReason})
@@ -1627,16 +1711,18 @@ func (f *AccountField) panelNotes() []accountNote {
 // refusalNotes is the picker's reason for refusing, as the lines the panel
 // draws it on beneath the list: wrapped at spaces to accountRefusalWrapCells,
 // and cut to accountRefusalMaxLines with an ellipsis when it runs longer. Nil
-// when the picker did not refuse.
+// when the picker did not refuse, and when there is no auto row for the
+// refusal to be about: a picker that failed its probe is reported by the
+// app's standing note (SetNotes), and this would say the same sentence twice.
 //
 // It is here and not in the auto row's badge because a refusal is the state
 // that sends a person to the list to pin an account by hand, and the whole
 // sentence is what they act on: which pool, which wall, and when it resets.
 func (f *AccountField) refusalNotes() []string {
-	if f.preview.Refusal == "" {
+	if f.preview.Refusal == "" || !f.pickerAvailable {
 		return nil
 	}
-	lines := wrapAtSpaces(f.preview.Refusal, accountRefusalWrapCells)
+	lines := fillLines(strings.Fields(f.preview.Refusal), accountRefusalWrapCells)
 	if len(lines) > accountRefusalMaxLines {
 		lines = lines[:accountRefusalMaxLines]
 		lines[accountRefusalMaxLines-1] += " " + widgets.Ellipsis

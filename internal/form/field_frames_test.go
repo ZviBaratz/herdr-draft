@@ -609,17 +609,20 @@ func TestFrames_AccountAutoRefusedAtLength(t *testing.T) {
 		buildAccountAutoForm(theme.Default(), AccountPickerPreview{Refusal: longRefusal}), 101, 30)
 }
 
-// TestFrames_AccountAutoPickedWithAReservation is the pick #384 was filed
-// about, drawn as it now is: the picker answered with an account, and said
-// in the same answer that the account is not an ordinary choice. Its week is
-// spent, the session model's own window is nearly so, and the pick has a
-// class and a reason. Every one of those is on the frame in the warning tone;
-// before, the frame was TestFrames_AccountAutoPicked's with other numbers.
+// TestFrames_AccountAutoPickedWithAReservation is the kind of pick #384 was
+// filed about, drawn as it now is: the picker answered with an account, and
+// said in the same answer that the account is not an ordinary choice. Its
+// week and the session model's own window are spent, and the pick has a class
+// and a reason. On the row both windows and the class are in the warning
+// tone. In the panel the auto entry is marked, its badge is still only the
+// account, and the class, the model's window and the reason are lines
+// beneath a list that keeps every column. Before, the frame was
+// TestFrames_AccountAutoPicked's with other numbers.
 func TestFrames_AccountAutoPickedWithAReservation(t *testing.T) {
 	assertFrame(t, "account-auto-picked-reservation-101x30",
 		buildAccountAutoForm(theme.Default(), AccountPickerPreview{
 			Profile: "alpha", Tier: "Max", WeeklyPct: pct(100),
-			ModelWindowLabel: "7d fable", ModelWindowPct: pct(92),
+			ModelWindowLabel: "7d fable", ModelWindowPct: pct(100),
 			PickClass:  "fallback",
 			PickReason: "no pool member was usable, so this is the active account",
 		}), 101, 30)
