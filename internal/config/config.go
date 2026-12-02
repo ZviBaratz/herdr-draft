@@ -304,6 +304,22 @@ type ReaperConfig struct {
 	MarkReady *bool `toml:"mark_ready"`
 }
 
+// WorkerConfig is the optional `[worker]` table: how `create --worker`
+// records that the session it made reports to the pane that asked for it.
+type WorkerConfig struct {
+	// MarkCmd is a command (argv, no shell) run once the new session's agent
+	// is up, as `<mark_cmd...> <new pane id> --lead <lead pane id>`
+	// (internal/workermark; docs/configuration.md, `[worker]`). Empty means
+	// there is nothing to record a worker with, and `--worker` is refused
+	// rather than accepted and dropped: a caller told its session was a
+	// worker would stop relaying its questions.
+	//
+	// config.toml-only, for LinearConfig.APIKeyCmd's reason: it is a command
+	// this machine runs. A repository can never set it (repo.go's
+	// repoDeniedKeys), and nothing remembers it.
+	MarkCmd []string `toml:"mark_cmd"`
+}
+
 // TimeoutsConfig is the optional `[timeouts]` table (spec §12).
 type TimeoutsConfig struct {
 	DetectionMS  int `toml:"detection_ms"`
@@ -365,6 +381,7 @@ type Config struct {
 	Timeouts TimeoutsConfig `toml:"timeouts"`
 	Worktree WorktreeConfig `toml:"worktree"`
 	Reaper   ReaperConfig   `toml:"reaper"`
+	Worker   WorkerConfig   `toml:"worker"`
 	Machine  MachineConfig  `toml:"machine"`
 
 	// Palette is the optional `[palette]` table: an escape hatch for

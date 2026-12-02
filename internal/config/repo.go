@@ -95,6 +95,7 @@ var repoDeniedKeys = []repoDeniedKey{
 	{"palette", "a repository does not set your colors"},
 	{"worktree", "a repository does not decide that it is trusted"},
 	{"reaper", "it would add an instruction to your agent's prompt"},
+	{"worker", "it names a command to run"},
 	{"machine", "a repository does not choose which host runs your code"},
 }
 

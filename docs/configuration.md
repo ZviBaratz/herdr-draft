@@ -65,6 +65,9 @@ inherit_trust = true               # extend direnv allow / mise trust to new wor
 [reaper]
 mark_ready = false                 # start every prompt on "reap"
 
+[worker]
+# mark_cmd = ["mark-worker"]       # argv, no shell; run by create --worker
+
 [machine]                          # the machine row appears with this table
 # default = "local"                # local, or a saved herdr machine
 [machine.paths]                    # projects to machines, longest match wins
@@ -455,6 +458,69 @@ pane-reaper lives in the
 repository. Install it with
 `herdr plugin link <clone>/config/herdr/plugins/local/pane-reaper`.
 
+## `[worker]`
+
+**`mark_cmd`** (default: none). The command `create --worker` runs to record
+that a new session reports to the session that spawned it, and not to you.
+
+An agent that spawns several sessions and reads their results itself is
+their *lead*. Their questions are for it, and to you they are one more row
+to look past. herdr has no relation between two panes that says so, so
+herdr-draft hands the pair of panes to a command of yours and leaves what a
+mark means to that command: a token on the pane that a sidebar row or an
+agent view reads, an entry in a file your status line reads, anything.
+
+It is run as an argv, with no shell, once the new session's agent is up and
+its prompt has been sent:
+
+```text
+<mark_cmd...> <pane id> --lead <lead pane id>
+```
+
+- **`<pane id>`** is the new session's pane, the one its agent runs in.
+  **`<lead pane id>`** is the pane `create` was run in (`$HERDR_PANE_ID`).
+  Both belong to this machine's herdr.
+- **No shell.** Each element of `mark_cmd` is one argument and nothing is
+  expanded, so write an absolute path, not `~`.
+- **It runs with `create`'s own environment**, so `herdr` inside it reaches
+  the same server, and `herdr agent get <pane id>` answers.
+- **Exit 0 means recorded.** Anything else means it is not, and the
+  command's stderr is quoted in the report, cut to one line of 300
+  characters.
+- **It has 20 seconds and is run once.** If the mark depends on something
+  that arrives late, wait for it inside the command. herdr can learn an
+  agent's session id a moment after it detects the agent.
+- **The limit stops the command, not what it started.** A wrapper script
+  that is stopped at 20 seconds leaves the program it was running to carry
+  on, and a mark can then land after `create` has reported none. End a
+  wrapper with `exec`, as the example below does. A command that exits 0
+  has recorded the mark, even if something it left in the background still
+  holds its stderr open.
+
+A mark that fails does not fail the create. The session exists by then, so
+the exit code stays 0, a line on stderr says the session is not marked, and
+`--json` carries `worker.marked: false` with the reason in
+`worker.mark_error`. See [`--worker`](create.md#flags).
+
+Without a `mark_cmd`, `--worker` is refused with exit 2 and nothing is
+created. A session reported as a worker and never marked would have its
+lead stop relaying its questions while nothing sent them anywhere else.
+
+The smallest useful command tags the pane, for a sidebar row or an agent
+view to read:
+
+```sh
+#!/bin/sh
+# mark-worker <pane> --lead <lead pane>
+exec herdr pane report-metadata "$1" --source worker-mark \
+    --token role=worker --token "lead=$3"
+```
+
+herdr drops pane tokens when its server restarts, so a mark that has to
+last is better kept in a file and published from there.
+
+Only `config.toml` can set it: it is a command your machine runs.
+
 ## `[machine]`
 
 Which herdr machine a session runs on. A machine is `local` (this one) or a
@@ -693,7 +759,7 @@ includes every other key `config.toml` accepts: `[agents.extra_args]` and
 `[agents] favorites` and `default` (a repository does not choose which
 agent runs on your machine), `[linear] prompt_template` (it would become the
 agent's first instruction), `[reaper]` (it would add an instruction to the
-prompt), `[machine]` (a repository does not choose which host runs your
+prompt), `[worker]` (it names a command to run), `[machine]` (a repository does not choose which host runs your
 code), `[linear] api_key` and `api_key_cmd`, and all of `[clauth]`,
 `[timeouts]`, `[palette]` and `[worktree]`. The last matters most:
 `trust_repository` waives a git safety check, and whether a repository is
