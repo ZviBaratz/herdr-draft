@@ -943,9 +943,6 @@ func (f *AccountField) autoPickNeedsAttention() bool {
 // every row of the list is held clear of the widest badge, and
 // `→ <profile> · <class> · <window>` there cost each profile its gauges.
 func (f *AccountField) pickNote() string {
-	if f.preview.Profile == "" {
-		return ""
-	}
 	var said []string
 	if class := f.pickClassShown(); class != "" {
 		said = append(said, class)
@@ -1382,8 +1379,12 @@ func (f *AccountField) Row(w int) string {
 // that the row drops parts, and it drops the ones that only inform (the plan,
 // a window with room) before any that warns, so a narrow row still says what
 // is wrong. With nothing left to drop, the parts that warn are drawn in order
-// until the cells run out, and the last is cut with the ellipsis. Every part
-// that is drawn keeps its own color.
+// until the cells run out. Every part that is drawn keeps its own color.
+//
+// A row that could not draw every part it kept ends in the ellipsis: inside
+// the part that did not fit, or, when the parts before it end exactly at the
+// row's edge, in place of the last cell drawn. Ending flush read as a row
+// with nothing more to say.
 //
 // The row used to fall back to one plain run the moment the parts alone were
 // as wide as the row: the narrower the window, the less it said was wrong.
@@ -1392,27 +1393,44 @@ func (f *AccountField) rowWithParts(head string, parts []accountRowPart, w int) 
 	headMinCells := min(lipgloss.Width(head), accountRowHeadMinCells)
 	shown := partsThatFit(parts, w-headMinCells)
 
-	headCells := max(w-partsWidth(shown), headMinCells)
-	shownHead := keepHead(head, headCells)
+	// The floor is on what the head gives up to the parts, never on the row:
+	// a row narrower than the floor is the head, cut to the row.
+	headCells := min(max(w-partsWidth(shown), headMinCells), w)
+	drawn := []accountRowPart{{text: keepHead(head, headCells), style: text}}
+	cellsLeft := w - lipgloss.Width(drawn[0].text)
 
-	var b strings.Builder
-	b.WriteString(text.Render(shownHead))
-	cellsLeft := w - lipgloss.Width(shownHead)
 	for _, part := range shown {
 		separated := accountRowSep + part.text
-		if lipgloss.Width(separated) > cellsLeft {
-			// Cut inside this part, separator included, so the row ends in
-			// the ellipsis and never in a dangling ` · `.
-			if cellsLeft > 0 {
-				b.WriteString(part.style.Render(keepHead(separated, cellsLeft)))
-			}
-			break
+		if lipgloss.Width(separated) <= cellsLeft {
+			drawn = append(drawn,
+				accountRowPart{text: accountRowSep, style: text},
+				accountRowPart{text: part.text, style: part.style})
+			cellsLeft -= lipgloss.Width(separated)
+			continue
 		}
-		b.WriteString(text.Render(accountRowSep))
-		b.WriteString(part.style.Render(part.text))
-		cellsLeft -= lipgloss.Width(separated)
+		if cellsLeft > 0 {
+			// Cut inside this part, separator included, so the row never
+			// ends in a dangling ` · `.
+			drawn = append(drawn, accountRowPart{text: keepHead(separated, cellsLeft), style: part.style})
+		} else {
+			lastDrawn := &drawn[len(drawn)-1]
+			lastDrawn.text = withLastCellElided(lastDrawn.text)
+		}
+		break
+	}
+
+	var b strings.Builder
+	for _, segment := range drawn {
+		b.WriteString(segment.style.Render(segment.text))
 	}
 	return b.String()
+}
+
+// withLastCellElided is text at its own width with the ellipsis in its last
+// cell: how a row that ends flush says something after it was left out.
+func withLastCellElided(text string) string {
+	// One cell too many, cut back to the width it had.
+	return keepHead(text+widgets.Ellipsis, lipgloss.Width(text))
 }
 
 // partsThatFit is parts with the ones that only inform dropped, first to
@@ -1460,6 +1478,13 @@ func (f *AccountField) autoRow(w int) string {
 		// ran off the edge with nothing to say any of it was missing.
 		refusalLabel := AccountAutoLabel + accountRowSep
 		reasonCells := w - lipgloss.Width(refusalLabel)
+		if reasonCells < 1 {
+			// No room for any of the reason. The label, cut together with
+			// the reason it stands in front of, so that the row always ends
+			// in the ellipsis: a bare `auto` is what a picker that has not
+			// been asked reads as.
+			return text.Render(keepHead(refusalLabel+f.preview.Refusal, w))
+		}
 		return text.Render(refusalLabel) + warn.Render(keepHead(f.preview.Refusal, reasonCells))
 	case f.preview.Pending:
 		return text.Render(keepHead(AccountAutoLabel+accountRowSep+accountAutoPending, w))
