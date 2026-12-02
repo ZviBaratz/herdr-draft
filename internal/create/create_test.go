@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"slices"
 	"strconv"
@@ -2708,6 +2709,92 @@ func TestCreatePrintsAMultiLineWarningOnOneLine(t *testing.T) {
 	}
 	if !strings.Contains(h.stderr.String(), "herdr-draft create: account picker: first half second half\n") {
 		t.Fatalf("stderr should carry the warning on one prefixed line:\n%s", h.stderr)
+	}
+}
+
+// A pick the picker made with a reservation says so on stderr, in the
+// picker's own word and with its reason (#384). The popup names the class on
+// the account row; this verb has no row.
+func TestCreatePrintsThePickersClassForAPickWithAReservation(t *testing.T) {
+	h := newHarness(t)
+	h.deps.Picker = &fakePicker{res: picker.Result{
+		Profile: "alpha-0", Class: "fallback", Reason: "no pool member\n  was usable",
+	}}
+
+	if code := h.run("--title", "fix login", "--account", "auto", "--no-worktree"); code != ExitOK {
+		t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitOK, h.stderr)
+	}
+	const wantLine = "herdr-draft create: account picker: picked alpha-0 as fallback: no pool member was usable\n"
+	if !strings.Contains(h.stderr.String(), wantLine) {
+		t.Fatalf("stderr should carry %q:\n%s", wantLine, h.stderr)
+	}
+}
+
+// An ordinary pick gets no such line: the class is news only when it is not
+// the ordinary one.
+func TestCreateSaysNothingAboutAnOrdinaryPicksClass(t *testing.T) {
+	for _, class := range []string{"", picker.ClassEligible} {
+		h := newHarness(t)
+		h.deps.Picker = &fakePicker{res: picker.Result{Profile: "alpha-1", Class: class}}
+
+		if code := h.run("--title", "fix login", "--account", "auto", "--no-worktree"); code != ExitOK {
+			t.Fatalf("class %q: exit = %d, want %d\nstderr: %s", class, code, ExitOK, h.stderr)
+		}
+		if strings.Contains(h.stderr.String(), "picked alpha-1 as") {
+			t.Fatalf("class %q: stderr names a class for an ordinary pick:\n%s", class, h.stderr)
+		}
+	}
+}
+
+// The session model's own window is printed once it reaches the threshold
+// the popup marks a window at, and not below it.
+func TestCreatePrintsTheModelsWindowAtTheWarnThreshold(t *testing.T) {
+	const windowLine = "herdr-draft create: account picker: alpha-1's 7d fable window is"
+	for _, tc := range []struct {
+		utilizationPct float64
+		wantLine       bool
+	}{{92, false}, {clauth.WarnThreshold, true}, {100, true}} {
+		h := newHarness(t)
+		modelWindow := &picker.ModelWindow{Label: "7d fable", Utilization: &tc.utilizationPct}
+		h.deps.Picker = &fakePicker{res: picker.Result{Profile: "alpha-1", Usage: picker.Usage{ModelWindow: modelWindow}}}
+
+		if code := h.run("--title", "fix login", "--account", "auto", "--no-worktree"); code != ExitOK {
+			t.Fatalf("at %.0f%%: exit = %d, want %d\nstderr: %s", tc.utilizationPct, code, ExitOK, h.stderr)
+		}
+		if got := strings.Contains(h.stderr.String(), windowLine); got != tc.wantLine {
+			t.Fatalf("at %.0f%%: stderr names the model's window = %v, want %v:\n%s",
+				tc.utilizationPct, got, tc.wantLine, h.stderr)
+		}
+	}
+}
+
+// --json carries the class and the reason of a pick made with a reservation,
+// for a caller that reads the object and not stderr.
+func TestCreateJSONCarriesAPickMadeWithAReservation(t *testing.T) {
+	h := newHarness(t)
+	h.deps.Picker = &fakePicker{res: picker.Result{Profile: "alpha-0", Class: "fallback", Reason: "no pool member was usable"}}
+
+	if code := h.run("--title", "fix login", "--no-worktree", "--account", "auto", "--dry-run", "--json"); code != ExitOK {
+		t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitOK, h.stderr)
+	}
+	got := decodeReport(t, h.stdout.String()).AccountPick
+	want := &accountPick{Class: "fallback", Reason: "no pool member was usable"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("account_pick = %+v, want %+v", got, want)
+	}
+}
+
+// ... and leaves the key out for an ordinary pick, so its presence is the
+// signal.
+func TestCreateJSONOmitsAnOrdinaryPick(t *testing.T) {
+	h := newHarness(t)
+	h.deps.Picker = &fakePicker{res: picker.Result{Profile: "alpha-1", Class: picker.ClassEligible}}
+
+	if code := h.run("--title", "fix login", "--no-worktree", "--account", "auto", "--dry-run", "--json"); code != ExitOK {
+		t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitOK, h.stderr)
+	}
+	if strings.Contains(h.stdout.String(), "account_pick") {
+		t.Fatalf("stdout carries account_pick for an ordinary pick:\n%s", h.stdout)
 	}
 }
 

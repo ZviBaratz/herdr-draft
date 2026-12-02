@@ -9,13 +9,16 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/ZviBaratz/herdr-draft/internal/agentopts"
 	"github.com/ZviBaratz/herdr-draft/internal/app"
+	"github.com/ZviBaratz/herdr-draft/internal/clauth"
 	"github.com/ZviBaratz/herdr-draft/internal/config"
 	"github.com/ZviBaratz/herdr-draft/internal/defaults"
 	"github.com/ZviBaratz/herdr-draft/internal/gitx"
@@ -100,6 +103,10 @@ type resolution struct {
 	// is "" for this machine.
 	machine machine.Choice
 	rel     string
+	// pick is what the account picker said about a pick it made with a
+	// reservation (#384), nil for an ordinary pick and until run() has
+	// asked: --json's account_pick.
+	pick *accountPick
 	// probe is what run()'s probe of a remote machine found, nil until then
 	// and for this machine: the duplicate refusals read its branches and
 	// workspaces instead of this machine's.
@@ -1086,15 +1093,15 @@ func accountPicker(cfg config.Config, deps Deps) picker.Source {
 // pick is the picker's own dry run (#209), as the popup's live preview is:
 // the answer, with no account spent and no config dir built.
 //
-// The picker's `warnings` come back beside the input, for run() to print:
-// the popup draws them on the account panel, and this verb has no panel
-// (#165).
-func resolveAccount(ctx context.Context, in plan.Input, src picker.Source, dryRun bool) (plan.Input, []string, error) {
+// What the picker said beside its pick comes back with the input, for run()
+// to print and report: the popup draws it on the account row and panel, and
+// this verb has neither (#165, #384).
+func resolveAccount(ctx context.Context, in plan.Input, src picker.Source, dryRun bool) (plan.Input, pickNotes, error) {
 	if in.AccountPin != clauthAuto {
-		return in, nil, nil
+		return in, pickNotes{}, nil
 	}
 	if err := requirePicker(in, src); err != nil {
-		return in, nil, err
+		return in, pickNotes{}, err
 	}
 	// The session's model and effort as the agent will launch with them, so
 	// a limit that applies to one model can be weighed (#374). The form
@@ -1108,12 +1115,66 @@ func resolveAccount(ctx context.Context, in plan.Input, src picker.Source, dryRu
 	}
 	res, err := src.Pick(ctx, in.ProjectDir, opts)
 	if err != nil {
-		return in, nil, err
+		return in, pickNotes{}, err
 	}
 	in.AccountPin = res.Profile
 	in.AccountConfigDir = res.ConfigDir
-	return in, res.Warnings, nil
+	return in, notesFor(res), nil
 }
+
+// pickNotes is what the account picker said beside the account it picked.
+type pickNotes struct {
+	// stderrLines are printed one to a line under run()'s `account picker:`
+	// prefix: what the picker said about the pick itself, then its own
+	// `warnings`.
+	stderrLines []string
+	// reservation is --json's account_pick, nil for an ordinary pick.
+	reservation *accountPick
+}
+
+// notesFor reads a picker's answer for everything in it that is about the
+// pick and not the pick itself.
+//
+// Three things, in the order a reader needs them. A class other than
+// picker.ClassEligible means the picker chose this account with a
+// reservation, and is said first, in the picker's own word and with its
+// reason. The session model's own window is said once it reaches
+// clauth.WarnThreshold, the figure the popup marks a window at: an account
+// can be healthy on the windows every model shares and spent for this one
+// (#384). The picker's warnings follow, as they always have.
+func notesFor(res picker.Result) pickNotes {
+	notes := pickNotes{reservation: reservationOf(res)}
+	if notes.reservation != nil {
+		reservationLine := "picked " + res.Profile + " as " + notes.reservation.Class
+		if notes.reservation.Reason != "" {
+			reservationLine += ": " + notes.reservation.Reason
+		}
+		notes.stderrLines = append(notes.stderrLines, reservationLine)
+	}
+	if window := res.Usage.ModelWindow; window != nil && window.Utilization != nil && *window.Utilization >= clauth.WarnThreshold {
+		usedPct := strconv.Itoa(int(math.Round(*window.Utilization)))
+		windowLine := res.Profile + "'s " + onOneLine(window.Label) + " window is " + usedPct + "% used"
+		notes.stderrLines = append(notes.stderrLines, windowLine)
+	}
+	notes.stderrLines = append(notes.stderrLines, res.Warnings...)
+	return notes
+}
+
+// reservationOf is the class and reason of a pick made with a reservation,
+// and nil for an ordinary one: a pick the picker gave no class, or
+// picker.ClassEligible.
+func reservationOf(res picker.Result) *accountPick {
+	class := onOneLine(res.Class)
+	if class == "" || class == picker.ClassEligible {
+		return nil
+	}
+	return &accountPick{Class: class, Reason: onOneLine(res.Reason)}
+}
+
+// onOneLine collapses a picker's text to one line. A picker may wrap what it
+// says, and both places this reaches -- a prefixed stderr line and a JSON
+// string -- have one line for it.
+func onOneLine(text string) string { return strings.Join(strings.Fields(text), " ") }
 
 // requirePicker refuses an `auto` account when there is no picker to resolve
 // it through. Separate from resolveAccount so run() can make this refusal

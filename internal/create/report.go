@@ -46,6 +46,10 @@ type report struct {
 	// usage is a dry run's account_usage (#215), nil for a real create and
 	// whenever there is nothing to report.
 	usage *accountUsage
+	// pick is --json's account_pick (#384): what the account picker said
+	// about a pick it made with a reservation, nil for an ordinary pick and
+	// whenever no picker chose the account.
+	pick *accountPick
 	// machine is the machine the session runs on, as resolved: --json's
 	// "machine" says it whichever machine it is.
 	machine machine.Choice
@@ -263,7 +267,11 @@ type jsonReport struct {
 	// reads clauth to get it. Absent whenever it cannot be said -- see
 	// dryRunUsage and usageFor -- so absent means unknown, never room.
 	AccountUsage *accountUsage `json:"account_usage,omitempty"`
-	Placement    string        `json:"placement"`
+	// AccountPick is what the account picker said about a pick it made with
+	// a reservation (#384). Absent for an ordinary pick, so its presence is
+	// the signal; absent too when no picker chose the account.
+	AccountPick *accountPick `json:"account_pick,omitempty"`
+	Placement   string       `json:"placement"`
 	// Machine is where the session runs (machine spec §10.1): always
 	// present, with an id only for another machine.
 	Machine  jsonMachine `json:"machine"`
@@ -423,6 +431,16 @@ type accountUsage struct {
 	Windows []usageWindow `json:"windows"`
 }
 
+// accountPick is jsonReport.AccountPick. Class is the picker's own word for
+// the kind of pick it made ("unknown", "weekly-spent", "fallback", ...) and
+// Reason its one-line explanation, when it gave one. Both are reported, never
+// interpreted: the protocol names one class, picker.ClassEligible, and that
+// one is the pick this object is absent for.
+type accountPick struct {
+	Class  string `json:"class"`
+	Reason string `json:"reason,omitempty"`
+}
+
 // usageWindow is one of accountUsage's windows, in clauth's own field names.
 // ResetsAt is absent when clauth reports none scheduled.
 type usageWindow struct {
@@ -473,6 +491,7 @@ func (r report) writeJSON(w io.Writer) {
 		LaunchOptions: launchOptions(r.input),
 		AgentArgs:     plan.AgentArgs(r.input),
 		AccountUsage:  r.usage,
+		AccountPick:   r.pick,
 	}
 	if r.input.UseWorktree {
 		out.Branch = r.input.Branch
