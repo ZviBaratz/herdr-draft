@@ -69,7 +69,10 @@ for why a heading here may read `unreleased`.
   - The `auto` entry marks a window at 95% or more in the warning colour,
     as a hand-pinned profile's row does.
   - It shows the window of the session's own model (`usage.model_window`),
-    and names a `class` other than `eligible` in the warning colour.
+    and names a `class` other than `eligible` in the warning colour. In the
+    account list the entry is marked, and both are named under the list.
+  - A row too narrow for all of it keeps each part's colour and ends in
+    `…`. It used to fall back to plain text.
   - A `reason` sent with a pick appears on the panel.
   - A refusal's reason is drawn in full beneath the account list. It was
     the `auto` entry's badge, where a sentence squeezed every profile's

@@ -246,8 +246,9 @@ Layering, outermost to innermost:
   each behind a small interface `internal/app` depends on (`clauthSource`,
   `linearSource`, `gitSource`, `pickerSource`) so it can be tested with
   fakes. `internal/picker` speaks the documented account-picker protocol
-  (`<picker> --dir <path> --json [--strict] [--dry-run]`) to whatever
-  executable is configured, rather than depending on any one tool.
+  (`<picker> --dir <path> --json --strict [--dry-run] [--model M]
+  [--effort E]`) to whatever executable is configured, rather than
+  depending on any one tool.
 - **`internal/skill`** — not a client: the embedded `spawn_skill.md` that
   `herdr-draft skill` prints, the renderer that stamps the binary path,
   version and content digest into it, and `--check` (#311). No interface

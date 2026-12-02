@@ -141,13 +141,21 @@ Four optional keys are shown rather than acted on:
 - **`usage.model_window`** is the window that applies to the session's model
   alone: its `label`, its `utilization`, and optionally `resets_at` and
   `state`. An account can be healthy on `five_hour` and `weekly` and spent
-  for one model, and this is where a picker says so.
+  for one model, and this is where a picker says so. A `state` of `live`, or
+  no `state`, means the figure describes the window now running. With any
+  other `state` the window is not shown: a picker may report a window that
+  has already reset, with the figure it ended on.
 
 The `auto` entry draws all of it on one line:
 `auto → alpha-1 · Max · 5h 3% · 7d 11% · 7d fable 40%`. A window at 95% or
 more is in the warning colour, as it is for a profile you pin by hand, and a
 class other than `eligible` follows the figures in the same colour:
-`auto → alpha-0 · Max · 7d 100% · fallback`.
+`auto → alpha-0 · Max · 7d 100% · fallback`. A class is a word and gets a
+word's room: one longer than 24 cells is cut.
+
+In the account list the same entry is marked `!`, and the class and a model
+window at 95% or more are named on a line under the list, since the list has
+no column for either.
 
 `create` prints the class with its reason, and a model window at 95% or
 more, on stderr. Its `--json` carries the class and reason as `account_pick`,
