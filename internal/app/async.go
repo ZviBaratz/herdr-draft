@@ -1630,6 +1630,12 @@ func (m Model) handlePickerDebounce(msg pickerDebounceMsg) (Model, tea.Cmd) {
 // every project change without registering intent for sessions that will never
 // exist. The commit-time call (Model.ResolveAccount) is the one that does not
 // pass it.
+//
+// --strict rides on both (#384). The popup is the interactive layer and the
+// picker runs headless under it: its stdout and stderr are captured, so a
+// fallback it would announce to a person reaches nobody. Without --strict a
+// pool with nothing usable answers exit 0, and the row offers the picker's
+// least-bad account as an ordinary pick.
 func (m Model) runPickerPreview(req request) tea.Cmd {
 	src := m.deps.Picker
 	if src == nil {
@@ -1653,7 +1659,8 @@ func (m Model) runPickerPreview(req request) tea.Cmd {
 		// to leave one running for a form that is gone (#211).
 		ctx, done := lt.Begin()
 		defer done()
-		res, err := src.Pick(ctx, path, picker.Options{DryRun: true, Probe: probe, Model: model, Effort: effort})
+		previewOptions := picker.Options{Strict: true, DryRun: true, Probe: probe, Model: model, Effort: effort}
+		res, err := src.Pick(ctx, path, previewOptions)
 		return pickerPreviewMsg{req: req, res: res, err: err, probed: probe}
 	}
 }
@@ -1750,16 +1757,45 @@ func previewFrom(res picker.Result, err error) form.AccountPickerPreview {
 		}
 		return form.AccountPickerPreview{Refusal: flattenReason(err.Error())}
 	}
+	modelWindowLabel, modelWindowPct := pickedModelWindow(res.Usage.ModelWindow)
 	return form.AccountPickerPreview{
-		Profile:     res.Profile,
-		Tier:        res.Tier,
-		FiveHourPct: res.Usage.FiveHour,
-		WeeklyPct:   res.Usage.Weekly,
-		Load1:       res.Machine.Load1,
-		NCPU:        res.Machine.NCPU,
-		SwapUsedPct: res.Machine.SwapUsedPct,
-		Warnings:    flattenWarnings(res.Warnings),
+		Profile:          res.Profile,
+		Tier:             res.Tier,
+		FiveHourPct:      res.Usage.FiveHour,
+		WeeklyPct:        res.Usage.Weekly,
+		Load1:            res.Machine.Load1,
+		NCPU:             res.Machine.NCPU,
+		SwapUsedPct:      res.Machine.SwapUsedPct,
+		Warnings:         flattenWarnings(res.Warnings),
+		PickClass:        pickClass(res.Class),
+		PickReason:       flattenReason(res.Reason),
+		ModelWindowLabel: modelWindowLabel,
+		ModelWindowPct:   modelWindowPct,
 	}
+}
+
+// pickClass is the class the row names: the picker's own word for a pick it
+// made with a reservation, on one line, and "" for an ordinary pick -- one
+// the picker gave no class, or picker.ClassEligible (#384). The word is shown
+// and never interpreted: a picker is free to have classes this plugin has
+// not heard of.
+func pickClass(class string) string {
+	class = flattenReason(class)
+	if class == picker.ClassEligible {
+		return ""
+	}
+	return class
+}
+
+// pickedModelWindow is the session model's own window as the row draws it:
+// the picker's label on one line, and its figure. Both are empty when the
+// picker reported no window, or one with no figure -- an unmeasured window is
+// not a window at 0%.
+func pickedModelWindow(window *picker.ModelWindow) (label string, pct *float64) {
+	if window == nil || window.Utilization == nil {
+		return "", nil
+	}
+	return flattenReason(window.Label), window.Utilization
 }
 
 // flattenWarnings puts each picker warning on one line, as flattenReason does

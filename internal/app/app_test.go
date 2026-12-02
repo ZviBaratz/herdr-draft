@@ -2882,6 +2882,90 @@ func TestPreviewIsDryRunAndCommitIsNot(t *testing.T) {
 	}
 }
 
+// The preview asks with --strict (#384). The popup captures the picker's
+// output, so a fallback the picker would announce to a person reaches nobody:
+// without --strict a pool with nothing usable answers exit 0 and the row
+// offers an account the picker itself calls its least-bad.
+func TestPreviewPickIsStrict(t *testing.T) {
+	p := &fakePicker{res: picker.Result{Profile: "alpha-1"}}
+	m := modelWithPicker(t, p, config.Config{})
+
+	runPreview(t, m, "/p/thing")
+	if len(p.calls) != 1 || !p.calls[0].Strict {
+		t.Fatalf("the preview call must pass --strict, got %+v", p.calls)
+	}
+}
+
+// So does the pick that becomes the pin, or ⌃S would launch on the account
+// the preview had just refused.
+func TestCommitPickIsStrict(t *testing.T) {
+	p := &fakePicker{res: picker.Result{Profile: "alpha-1", ConfigDir: "/dirs/alpha-1"}}
+	m := modelWithPicker(t, p, config.Config{})
+
+	if _, err := m.ResolveAccount(context.Background()); err != nil {
+		t.Fatalf("ResolveAccount: %v", err)
+	}
+	if len(p.calls) != 1 || !p.calls[0].Strict {
+		t.Fatalf("the commit call must pass --strict, got %+v", p.calls)
+	}
+}
+
+// What the picker says about its own pick reaches the row (#384): the class
+// it gave the pick, the window of the session's own model, and its reason.
+// The answer here is the one the issue was filed about.
+func TestPreviewFromKeepsWhatThePickerSaysAboutItsPick(t *testing.T) {
+	answer := picker.Result{
+		Profile: "alpha-0",
+		Tier:    "Max",
+		Class:   "unknown",
+		Reason:  "no usage reading",
+		Usage: picker.Usage{
+			Weekly:      fptr(100),
+			ModelWindow: &picker.ModelWindow{Label: "7d fable", Utilization: fptr(92), State: "live"},
+		},
+	}
+
+	got := previewFrom(answer, nil)
+
+	if got.PickClass != "unknown" {
+		t.Errorf("PickClass = %q, want %q", got.PickClass, "unknown")
+	}
+	if got.PickReason != "no usage reading" {
+		t.Errorf("PickReason = %q, want %q", got.PickReason, "no usage reading")
+	}
+	if got.ModelWindowLabel != "7d fable" {
+		t.Errorf("ModelWindowLabel = %q, want %q", got.ModelWindowLabel, "7d fable")
+	}
+	if got.ModelWindowPct == nil || *got.ModelWindowPct != 92 {
+		t.Errorf("ModelWindowPct = %v, want 92", got.ModelWindowPct)
+	}
+}
+
+// An eligible pick, and one whose picker reports no class at all, are the
+// ordinary case: the row says nothing about them.
+func TestPreviewFromGivesAnOrdinaryPickNoClass(t *testing.T) {
+	for _, class := range []string{"", picker.ClassEligible} {
+		got := previewFrom(picker.Result{Profile: "alpha-1", Class: class}, nil)
+		if got.PickClass != "" {
+			t.Errorf("class %q: PickClass = %q, want empty", class, got.PickClass)
+		}
+	}
+}
+
+// A model window with no figure is not a window at 0%: nothing is shown.
+func TestPreviewFromDropsAModelWindowWithNoFigure(t *testing.T) {
+	answer := picker.Result{
+		Profile: "alpha-1",
+		Usage:   picker.Usage{ModelWindow: &picker.ModelWindow{Label: "7d fable"}},
+	}
+
+	got := previewFrom(answer, nil)
+
+	if got.ModelWindowPct != nil || got.ModelWindowLabel != "" {
+		t.Errorf("model window = %q %v, want none", got.ModelWindowLabel, got.ModelWindowPct)
+	}
+}
+
 // The picked profile and its config dir reach plan.Input, and the launch mode
 // comes from config -- start by default.
 func TestWithAccountFeedsPlanInput(t *testing.T) {

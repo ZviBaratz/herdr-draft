@@ -2578,6 +2578,10 @@ func (m Model) accountLaunch() plan.LaunchMode {
 // from being handed the same account, and a preview that wrote one would
 // register intent for every keystroke in the project field.
 //
+// It passes --strict, as the preview does and for the preview's reason
+// (runPickerPreview, #384): a pool the preview refused must be refused here
+// too, not answered with the picker's least-bad account.
+//
 // It is exported because both callers of it are real: the submit pipeline
 // (async.go's pickerCommitCmd) and internal/create's equivalence test, which
 // has to drive the form all the way to a comparable plan.Input. Pairing it
@@ -2588,7 +2592,8 @@ func (m Model) ResolveAccount(ctx context.Context) (picker.Result, error) {
 		return picker.Result{}, nil
 	}
 	model, effort := m.pickerSession()
-	return m.deps.Picker.Pick(ctx, pathx.ExpandTilde(m.dir.Value()), picker.Options{Model: model, Effort: effort})
+	commitOptions := picker.Options{Strict: true, Model: model, Effort: effort}
+	return m.deps.Picker.Pick(ctx, pathx.ExpandTilde(m.dir.Value()), commitOptions)
 }
 
 // pickerSession is the model and effort the session will launch with -- the

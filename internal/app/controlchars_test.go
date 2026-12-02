@@ -59,6 +59,16 @@ func TestReasonsAreDrawnWithoutControlCharacters(t *testing.T) {
 		{"a picker's warning, on the account panel", func() string {
 			return strings.Join(previewFrom(picker.Result{Profile: "alpha-1", Warnings: []string{raw}}, nil).Warnings, "|")
 		}},
+		{"a picker's class for its own pick, on the auto row", func() string {
+			return previewFrom(picker.Result{Profile: "alpha-1", Class: raw}, nil).PickClass
+		}},
+		{"a picker's reason for a pick it made, on the account panel", func() string {
+			return previewFrom(picker.Result{Profile: "alpha-1", Reason: raw}, nil).PickReason
+		}},
+		{"a picker's label for the model's window, on the auto row", func() string {
+			modelWindow := &picker.ModelWindow{Label: raw, Utilization: fptr(92)}
+			return previewFrom(picker.Result{Profile: "alpha-1", Usage: picker.Usage{ModelWindow: modelWindow}}, nil).ModelWindowLabel
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := tc.reason(); got != want {
