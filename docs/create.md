@@ -96,6 +96,7 @@ export.
 | `--base REF` | the commit a worktree starts from (default: `HEAD`) |
 | `--worktree` / `--no-worktree` | create a git worktree, or not |
 | `--reap` / `--no-reap` | end the prompt with pane-reaper's instruction, or not (default: off, or `[reaper] mark_ready`) |
+| `--worker` | the session reports to the pane this command runs in, not to you: once it is up, [`[worker] mark_cmd`](configuration.md#worker) records that. Refused without a `mark_cmd`, outside a herdr pane, and on another machine |
 | `--placement WHERE` | `new-space`, `tab-here`, `split-here` or `tab-in`: where a session without a worktree lands |
 | `--workspace ID` | the space `tab-in` opens its tab in, instead of the one holding the project (implies `--placement tab-in`) |
 | `--agent KIND` | agent kind to start, such as `claude` |
@@ -108,6 +109,11 @@ export.
 | `--json` | print one JSON object instead of a line |
 | `--dry-run` | check everything a create would, report what it would make, and stop |
 | `--on-failure WHAT` | `keep` or `clean`: what to do with a session that failed partway (default: `keep`) |
+
+`--worker` is the one flag with no control in the form behind it. A session
+made in the popup was asked for by a person, and a person is who a session
+reports to unless something says otherwise; only a command an agent runs
+can hand its questions to that agent.
 
 `--model`, `--effort` and `--permission-mode` are the form's `options` row.
 They apply only to an agent kind that declares them, which today is
@@ -249,6 +255,7 @@ presence.
 | `prompt_sent` | `true` or `false`; absent when the status is `unconfirmed`, or there was no prompt |
 | `unsent_prompt`, `unconfirmed_prompt` | the prompt text, returned when it was not confirmed delivered |
 | `mark_ready` | `true` when the prompt carried pane-reaper's instruction |
+| `worker` | with `--worker`: `lead_pane_id`, the pane the session reports to, and after a create `marked`, which is `false` with the mark command's words in `mark_error` when the mark failed. The create still exits 0 then. A dry run has no `marked` |
 | `agent_options` | the session options you chose, such as `{"effort": "high"}` |
 | `launch_options` | what the agent's command line carries for each option, including values `[agents.extra_args]` passes |
 | `agent_args` | the whole argument list passed after the agent's command |

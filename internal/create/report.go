@@ -49,6 +49,9 @@ type report struct {
 	// machine is the machine the session runs on, as resolved: --json's
 	// "machine" says it whichever machine it is.
 	machine machine.Choice
+	// worker is what --worker came to (worker.go), nil without the flag and
+	// on a failed create.
+	worker *workerOutcome
 }
 
 // write emits the result: one JSON object on stdout under --json, a human
@@ -106,7 +109,20 @@ func (r report) humanLine() string {
 	if r.input.UseWorktree {
 		parts = append(parts, "branch="+r.input.Branch)
 	}
+	parts = append(parts, r.workerPart(r.worker.marked())...)
 	return strings.Join(append(parts, machinePart(r.input)...), " ")
+}
+
+// workerPart is the human lines' word on whose worker the session is, said
+// only when isWorker: a created session's line names a lead once the mark
+// is recorded, and a dry run's names the one it would be recorded under.
+// A mark that failed says so on stderr and leaves this line without one,
+// so that `worker_of=` is never true of a session the mark did not reach.
+func (r report) workerPart(isWorker bool) []string {
+	if !isWorker {
+		return nil
+	}
+	return []string{"worker_of=" + r.worker.leadPaneID}
 }
 
 // machinePart is the human lines' word on where a session is, for one on
@@ -144,6 +160,7 @@ func (r report) dryRunLine() string {
 	if in.MarkReady && plan.ReapApplies(in.Prompt) {
 		parts = append(parts, "mark_ready=true")
 	}
+	parts = append(parts, r.workerPart(r.worker != nil)...)
 	return strings.Join(append(parts, machinePart(in)...), " ")
 }
 
@@ -345,6 +362,10 @@ type jsonReport struct {
 	// through provenance (reap spec §7.4).
 	MarkReady bool `json:"mark_ready,omitempty"`
 
+	// Worker is --worker's outcome, absent without the flag and on a failed
+	// create (see jsonWorker).
+	Worker *jsonWorker `json:"worker,omitempty"`
+
 	// AgentOptions is the session options the agent was launched with,
 	// option name to value (agent-options spec §8.2) -- the chosen ones, not
 	// what [agents.extra_args] passes on its own. Absent when every option
@@ -405,6 +426,35 @@ type jsonReport struct {
 	// for a session option left on inherit that [agents.extra_args] passes
 	// anyway (see provenanceFlag and its siblings).
 	Provenance map[string]string `json:"provenance"`
+}
+
+// jsonWorker is jsonReport.Worker: who the session reports to, and whether
+// that was recorded.
+//
+// Marked is a pointer because it has three answers. True: `[worker]
+// mark_cmd` ran and exited 0. False: it was run and did not, with its own
+// words in MarkError -- the session exists, and is not a worker. Absent: a
+// dry run, where nothing was attempted and false would read as a failure.
+type jsonWorker struct {
+	LeadPaneID string `json:"lead_pane_id"`
+	Marked     *bool  `json:"marked,omitempty"`
+	MarkError  string `json:"mark_error,omitempty"`
+}
+
+// jsonWorkerFor is a report's worker outcome as --json prints it.
+func jsonWorkerFor(w *workerOutcome) *jsonWorker {
+	if w == nil {
+		return nil
+	}
+	out := &jsonWorker{LeadPaneID: w.leadPaneID}
+	if w.attempted {
+		marked := w.marked()
+		out.Marked = &marked
+	}
+	if w.err != nil {
+		out.MarkError = w.err.Error()
+	}
+	return out
 }
 
 // accountUsage is jsonReport.AccountUsage (#215). Profile names the account
@@ -473,6 +523,7 @@ func (r report) writeJSON(w io.Writer) {
 		LaunchOptions: launchOptions(r.input),
 		AgentArgs:     plan.AgentArgs(r.input),
 		AccountUsage:  r.usage,
+		Worker:        jsonWorkerFor(r.worker),
 	}
 	if r.input.UseWorktree {
 		out.Branch = r.input.Branch
