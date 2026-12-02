@@ -1,8 +1,9 @@
 // worker.go is `create --worker`: the new session reports to the pane that
 // ran this command, its lead, and the user's own command records that.
 //
-// It is the one flag here with no form control behind it and nothing in
-// plan.Input, and the reason is who can be a lead at all. A session made in
+// It is the one flag about the SESSION with no form control behind it and
+// nothing in plan.Input (--json and --dry-run have none either, and are
+// about the report). The reason is who can be a lead at all. A session made in
 // the popup was asked for by a person, and a person is who every session
 // reports to unless something says otherwise. Only a command an AGENT runs
 // can mean "send its questions to me, not to them" -- so the form has
@@ -91,6 +92,11 @@ func refuseUnmarkableWorker(req request, resolved resolution) error {
 // would have a caller clean up a working session. What it must not do is
 // pass quietly: the caller believes it has a worker, so the line names the
 // pane, the lead and the reason, and --json carries all three.
+//
+// It runs inside the window run()'s comment says main's signal handshake
+// cannot cover, and lengthens it by up to the mark's own limit: a SIGINT or
+// SIGTERM during the mark ends the process before the report is written,
+// with the session made and the mark in either state.
 func markWorker(ctx context.Context, resolved resolution, deps Deps, result plan.ExecResult) *workerOutcome {
 	out := &workerOutcome{leadPaneID: resolved.env.PaneID, attempted: true}
 	pane := ""

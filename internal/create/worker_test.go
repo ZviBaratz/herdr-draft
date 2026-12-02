@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/ZviBaratz/herdr-draft/internal/config"
+	"github.com/ZviBaratz/herdr-draft/internal/herdrc"
 	"github.com/ZviBaratz/herdr-draft/internal/plan"
 	"github.com/ZviBaratz/herdr-draft/internal/workermark"
 )
@@ -197,6 +198,9 @@ func TestWorker_DryRunRefusesWithoutAMarkCommand(t *testing.T) {
 	if code := h.run("--title", "lane 94", "--no-worktree", "--worker", "--dry-run"); code != ExitUsage {
 		t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitUsage, h.stderr)
 	}
+	if !strings.Contains(h.stderr.String(), "[worker] mark_cmd") {
+		t.Errorf("stderr = %q, want it to name [worker] mark_cmd", h.stderr)
+	}
 }
 
 // A create that failed made no session worth marking: whatever half-exists
@@ -261,6 +265,31 @@ func TestWorker_HumanLineNamesTheLeadOnlyWhenMarked(t *testing.T) {
 	}
 	if !strings.Contains(h.stdout.String(), part) {
 		t.Errorf("a dry run's line = %q, want %s", h.stdout, part)
+	}
+}
+
+// The pane handed to the mark command is the AGENT's. When herdr answers a
+// worktree create with a workspace that was already open, the agent gets a tab
+// of its own there, and the space's pane belongs to another session (#99): a
+// mark on that one would hide a session that never asked to be a worker. The
+// test above cannot tell the two apart, because without a reuse they are one
+// pane.
+func TestMarkWorker_MarksTheAgentsPaneNotTheSpaces(t *testing.T) {
+	h, m := workerHarness(t)
+	resolved := resolution{env: h.env}
+	resolved.tiers.cfg = config.Config{Worker: config.WorkerConfig{MarkCmd: []string{"mark-worker"}}}
+	result := plan.ExecResult{
+		FailedIndex: -1,
+		Created:     &herdrc.CreatedTopology{WorkspaceID: "wS", TabID: "wS:t1", PaneID: "wS:pSPACE"},
+		AgentAt:     &herdrc.CreatedTopology{WorkspaceID: "wS", TabID: "wS:t2", PaneID: "wS:pAGENT"},
+	}
+
+	out := markWorker(context.Background(), resolved, h.deps, result)
+	if want := "wS:pAGENT under " + leadPane; len(m.marks) != 1 || m.marks[0] != want {
+		t.Fatalf("marks = %q, want [%q]", m.marks, want)
+	}
+	if !out.marked() {
+		t.Fatalf("outcome = %+v, want marked", out)
 	}
 }
 

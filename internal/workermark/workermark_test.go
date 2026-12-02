@@ -180,6 +180,26 @@ func TestMarkReportsACancelAsACancel(t *testing.T) {
 	}
 }
 
+// The limit has to end the CALL, not only the command. A wrapper killed at the
+// deadline leaves whatever it started running, and that child holds the stderr
+// pipe: without the wait delay, Mark would sit until the child exited, and a
+// daemon would hold `create` for good. The plain hang test cannot see this,
+// because `exec sleep` leaves no child behind.
+func TestMarkGivesUpWhenAChildOfTheCommandHoldsThePipe(t *testing.T) {
+	bin, _ := stubMark(t, "sleep 10 &\nwait")
+	restore := shortenTimeouts(50*time.Millisecond, 50*time.Millisecond)
+	defer restore()
+
+	started := time.Now()
+	err := CLI{Command: []string{bin}}.Mark(context.Background(), "w2:p1", "w1:p1")
+	if err == nil || !strings.Contains(err.Error(), "no answer within") {
+		t.Fatalf("Mark = %v, want a no-answer error", err)
+	}
+	if elapsed := time.Since(started); elapsed > 5*time.Second {
+		t.Fatalf("Mark took %s: it waited for the command's child, not for its own limit", elapsed)
+	}
+}
+
 // shortenTimeouts swaps the two budgets for a test and returns the undo.
 func shortenTimeouts(timeout, waitDelay time.Duration) func() {
 	oldTimeout, oldWaitDelay := markTimeout, markWaitDelay

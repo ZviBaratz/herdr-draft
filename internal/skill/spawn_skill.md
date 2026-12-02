@@ -128,8 +128,9 @@ you are doing right now.
   used whenever that changes it, so write one plain line that fits. Put
   first the words a person would look the session up by: herdr lists and
   searches sessions by this name, and the cut keeps only its start. `RSNA
-  L94 next-available` survives it. `924 894 one brand row per product`
-  ends in the middle of a word, with its subject never reached.
+  L94 next-available` survives it. `Follow-up on the review comments for
+  RSNA L94` is cut to `Follow-up on the review comments`, and what it was
+  about is gone.
 - `--branch NAME` names the branch. Left off, it is derived from the title.
   With a worktree, a name git cannot use as a branch, or one with
   whitespace at either end, is refused with exit 2 and nothing created. So
@@ -799,7 +800,9 @@ false means the session was created and is **not a worker**: the command's
 own words are under `mark_error`, and on stderr. The exit code is 0 either
 way, because the session exists. Until it is marked its questions are the
 user's to answer, not yours, so say so in your report. Do not go on as if
-the session were yours alone.
+the session were yours alone. A create that failed is never marked, even
+when the session was kept and its agent turns out to be working: `worker`
+is then absent, and that session is not a worker either.
 
 **On another machine, the ids are that machine's.** When `--json` carries
 `machine.id`, the session's workspace, tab and pane ids belong to that

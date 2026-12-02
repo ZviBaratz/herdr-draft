@@ -110,10 +110,10 @@ export.
 | `--dry-run` | check everything a create would, report what it would make, and stop |
 | `--on-failure WHAT` | `keep` or `clean`: what to do with a session that failed partway (default: `keep`) |
 
-`--worker` is the one flag with no control in the form behind it. A session
-made in the popup was asked for by a person, and a person is who a session
-reports to unless something says otherwise; only a command an agent runs
-can hand its questions to that agent.
+`--worker` is the one flag about the session itself with no control in the
+form behind it. A session made in the popup was asked for by a person, and
+a person is who a session reports to unless something says otherwise; only
+a command an agent runs can hand its questions to that agent.
 
 `--model`, `--effort` and `--permission-mode` are the form's `options` row.
 They apply only to an agent kind that declares them, which today is

@@ -786,7 +786,8 @@ func TestSkillSaysWhenASessionIsAWorker(t *testing.T) {
 		{
 			"the check after the create",
 			"## 8. Read the result", "**On another machine, the ids are that machine's.**",
-			[]string{"`marked`", "`mark_error`", "not a worker"},
+			// Absent is the third answer: a failed create whose session was kept.
+			[]string{"`marked`", "`mark_error`", "not a worker", "never marked"},
 		},
 	} {
 		text := strings.Join(linesBetween(t, lines, where.from, where.to), "\n")

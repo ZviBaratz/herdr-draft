@@ -60,8 +60,8 @@ type CLI struct{ Command []string }
 // markTimeout bounds one mark. The command usually asks herdr one question
 // and writes one small file, and it may wait a few seconds of its own for
 // herdr to learn the new agent's session id; twenty seconds is past both
-// and short of making a caller wonder whether the create hung. A var for
-// the one test that sits through it.
+// and short of making a caller wonder whether the create hung. A var so a test
+// can shorten it.
 var markTimeout = 20 * time.Second
 
 // markWaitDelay is how long Wait may go on waiting for the command's pipes
