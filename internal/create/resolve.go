@@ -21,6 +21,7 @@ import (
 	"github.com/ZviBaratz/herdr-draft/internal/clauth"
 	"github.com/ZviBaratz/herdr-draft/internal/config"
 	"github.com/ZviBaratz/herdr-draft/internal/defaults"
+	"github.com/ZviBaratz/herdr-draft/internal/form"
 	"github.com/ZviBaratz/herdr-draft/internal/gitx"
 	"github.com/ZviBaratz/herdr-draft/internal/herdrc"
 	"github.com/ZviBaratz/herdr-draft/internal/linear"
@@ -1151,13 +1152,32 @@ func notesFor(res picker.Result) pickNotes {
 		}
 		notes.stderrLines = append(notes.stderrLines, reservationLine)
 	}
-	if window := res.Usage.ModelWindow; window != nil && window.Utilization != nil && *window.Utilization >= clauth.WarnThreshold {
-		usedPct := strconv.Itoa(int(math.Round(*window.Utilization)))
-		windowLine := res.Profile + "'s " + onOneLine(window.Label) + " window is " + usedPct + "% used"
+	if windowLine := spentModelWindowLine(res); windowLine != "" {
 		notes.stderrLines = append(notes.stderrLines, windowLine)
 	}
 	notes.stderrLines = append(notes.stderrLines, res.Warnings...)
 	return notes
+}
+
+// spentModelWindowLine is the stderr line for the session model's own window
+// once it reaches clauth.WarnThreshold, and "" below that or when the picker
+// reports no such window. A window that is not the one now running says
+// nothing either (picker.ModelWindow.IsCurrent): a lapsed window keeps the
+// figure it ended on. One the picker gave no label is named as the model's.
+func spentModelWindowLine(res picker.Result) string {
+	window := res.Usage.ModelWindow
+	if window == nil || window.Utilization == nil || !window.IsCurrent() {
+		return ""
+	}
+	if *window.Utilization < clauth.WarnThreshold {
+		return ""
+	}
+	windowName := "model window"
+	if label := onOneLine(window.Label); label != "" {
+		windowName = label + " window"
+	}
+	usedPct := strconv.Itoa(int(math.Round(*window.Utilization)))
+	return res.Profile + "'s " + windowName + " is " + usedPct + "% used"
 }
 
 // reservationOf is the class and reason of a pick made with a reservation,
@@ -1171,10 +1191,15 @@ func reservationOf(res picker.Result) *accountPick {
 	return &accountPick{Class: class, Reason: onOneLine(res.Reason)}
 }
 
-// onOneLine collapses a picker's text to one line. A picker may wrap what it
-// says, and both places this reaches -- a prefixed stderr line and a JSON
-// string -- have one line for it.
-func onOneLine(text string) string { return strings.Join(strings.Fields(text), " ") }
+// onOneLine is a picker's text as this verb prints it: on one line, with no
+// control character in it. A picker may wrap what it says, and both places
+// this reaches -- a prefixed stderr line and a JSON string -- have one line
+// for it. It is another program's output, so an escape sequence in it must
+// not reach the terminal: form.DisplayText is the rule the popup's rows
+// apply to the same text (#151).
+func onOneLine(text string) string {
+	return strings.Join(strings.Fields(form.DisplayText(text)), " ")
+}
 
 // requirePicker refuses an `auto` account when there is no picker to resolve
 // it through. Separate from resolveAccount so run() can make this refusal

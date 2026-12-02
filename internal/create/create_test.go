@@ -2606,6 +2606,10 @@ func TestSuccessfulPromptStatusIsSent(t *testing.T) {
 
 // --- the account picker ---------------------------------------------------
 
+// fptr is a figure the picker reported, as the protocol's optional numbers
+// are modelled.
+func fptr(v float64) *float64 { return &v }
+
 // fakePicker is this package's own, declared locally rather than shared with
 // internal/app's identical one: exporting a fake from a production package to
 // a sibling's tests is a worse trade than eight duplicated lines.
@@ -2781,6 +2785,103 @@ func TestCreateJSONCarriesAPickMadeWithAReservation(t *testing.T) {
 	want := &accountPick{Class: "fallback", Reason: "no pool member was usable"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("account_pick = %+v, want %+v", got, want)
+	}
+}
+
+// A real create carries it too: the report is built on a different path from
+// a dry run's, and a session that was just started on such an account is the
+// one a caller most needs told about.
+func TestCreateJSONCarriesThePickOnARealCreate(t *testing.T) {
+	h := newHarness(t)
+	h.deps.Picker = &fakePicker{res: picker.Result{Profile: "alpha-0", Class: "fallback"}}
+
+	if code := h.run("--title", "fix login", "--no-worktree", "--account", "auto", "--json"); code != ExitOK {
+		t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitOK, h.stderr)
+	}
+	got := decodeReport(t, h.stdout.String()).AccountPick
+	if want := (&accountPick{Class: "fallback"}); !reflect.DeepEqual(got, want) {
+		t.Fatalf("account_pick = %+v, want %+v", got, want)
+	}
+}
+
+// What the picker said reaches stderr and --json as one line each, with no
+// control character in it: a picker's text is another program's output, and
+// an escape sequence in it must not reach the terminal this verb prints to.
+func TestCreateCleansWhatThePickerSaid(t *testing.T) {
+	const raw = "no\x1b[2J pool\r\n\tmember\a"
+	const clean = "no[2J pool member"
+	h := newHarness(t)
+	h.deps.Picker = &fakePicker{res: picker.Result{
+		Profile: "alpha-0", Class: raw, Reason: raw, Warnings: []string{raw},
+		Usage: picker.Usage{ModelWindow: &picker.ModelWindow{Label: raw, Utilization: fptr(100)}},
+	}}
+
+	if code := h.run("--title", "fix login", "--no-worktree", "--account", "auto", "--dry-run", "--json"); code != ExitOK {
+		t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitOK, h.stderr)
+	}
+	if strings.ContainsAny(h.stderr.String(), "\x1b\a\r\t") {
+		t.Errorf("stderr carries a control character:\n%q", h.stderr.String())
+	}
+	for _, wantLine := range []string{
+		"account picker: picked alpha-0 as " + clean + ": " + clean + "\n",
+		"account picker: alpha-0's " + clean + " window is 100% used\n",
+		"account picker: " + clean + "\n",
+	} {
+		if !strings.Contains(h.stderr.String(), wantLine) {
+			t.Errorf("stderr should carry %q:\n%q", wantLine, h.stderr.String())
+		}
+	}
+	got := decodeReport(t, h.stdout.String()).AccountPick
+	if want := (&accountPick{Class: clean, Reason: clean}); !reflect.DeepEqual(got, want) {
+		t.Errorf("account_pick = %+v, want %+v", got, want)
+	}
+}
+
+// The pick is said before the picker's warnings: it is about the account the
+// session will bill, and the warnings may be about anything.
+func TestCreatePrintsThePickBeforeThePickersWarnings(t *testing.T) {
+	h := newHarness(t)
+	h.deps.Picker = &fakePicker{res: picker.Result{
+		Profile: "alpha-0", Class: "fallback", Warnings: []string{"machine under load"},
+	}}
+
+	if code := h.run("--title", "fix login", "--account", "auto", "--no-worktree"); code != ExitOK {
+		t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitOK, h.stderr)
+	}
+	pickAt := strings.Index(h.stderr.String(), "picked alpha-0 as fallback")
+	warningAt := strings.Index(h.stderr.String(), "machine under load")
+	if pickAt < 0 || warningAt < 0 || pickAt > warningAt {
+		t.Fatalf("the pick (at %d) should be printed before the warning (at %d):\n%s", pickAt, warningAt, h.stderr)
+	}
+}
+
+// A window the picker says is not the current one is not reported as used:
+// a lapsed window keeps the figure it ended on.
+func TestCreateSaysNothingAboutAModelWindowThatIsNotCurrent(t *testing.T) {
+	h := newHarness(t)
+	lapsedWindow := &picker.ModelWindow{Label: "7d fable", Utilization: fptr(100), State: "lapsed"}
+	h.deps.Picker = &fakePicker{res: picker.Result{Profile: "alpha-1", Usage: picker.Usage{ModelWindow: lapsedWindow}}}
+
+	if code := h.run("--title", "fix login", "--account", "auto", "--no-worktree"); code != ExitOK {
+		t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitOK, h.stderr)
+	}
+	if strings.Contains(h.stderr.String(), "window is") {
+		t.Fatalf("stderr reports a lapsed window as used:\n%s", h.stderr)
+	}
+}
+
+// A spent window the picker gave no label is still said, as the model's.
+func TestCreateNamesAModelWindowThePickerDidNotLabel(t *testing.T) {
+	h := newHarness(t)
+	unlabelledWindow := &picker.ModelWindow{Utilization: fptr(100)}
+	h.deps.Picker = &fakePicker{res: picker.Result{Profile: "alpha-1", Usage: picker.Usage{ModelWindow: unlabelledWindow}}}
+
+	if code := h.run("--title", "fix login", "--account", "auto", "--no-worktree"); code != ExitOK {
+		t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitOK, h.stderr)
+	}
+	const wantLine = "herdr-draft create: account picker: alpha-1's model window is 100% used\n"
+	if !strings.Contains(h.stderr.String(), wantLine) {
+		t.Fatalf("stderr should carry %q:\n%s", wantLine, h.stderr)
 	}
 }
 
