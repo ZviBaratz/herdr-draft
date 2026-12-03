@@ -1472,7 +1472,9 @@ paragraph) are gone with it. The popup's progress stack loses its `tab`
 row for these placements, and `create` prints one step fewer.
 
 **Why.** herdr's sidebar shows a tab's name whenever the tab carries a
-label of its own, even when it is the space's only tab. So every such
+label of its own, even when it is the space's only tab
+(`herdr:src/client/shell/agent_sidebar.rs:273` at v0.9.1:
+`tab_count > 1 || tab.custom_label`). So every such
 session's sidebar line read `title · title`. With the default name, herdr
 hides the tab of a one-tab space, and the line reads the title once. The
 owner, deciding it on 2026-12-03: "Semantically, if we're opening a new
