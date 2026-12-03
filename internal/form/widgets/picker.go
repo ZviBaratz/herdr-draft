@@ -53,6 +53,7 @@
 package widgets
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -191,6 +192,13 @@ func (m PickerMatch) empty() bool { return m.Col < 0 || m.End <= m.Start }
 // and the account panel is what needs it: its seven columns do not fit an
 // 80-column terminal, and the shrink loop's floor of one cell turned
 // `in 2h11m` into three cells of nothing on every row.
+//
+// A dropped column is not always gone for good. When a column dropped
+// after it, ranked above it, turns out too wide to keep, the room that
+// column gave up goes back to the ones dropped before it, most important
+// first (readmitDropped). So as a panel narrows, a lower-ranked column can
+// reappear where a higher-ranked one no longer fits: in the title's session
+// list, the repository where the pane count was.
 //
 // 0 means never drop, which is the right default and what every other
 // column in this project uses. Declare it only for a column that is
@@ -676,6 +684,8 @@ func (p *Picker) layout(width, height int) rowLayout {
 	// Columns worth less than their DropBelow go before anything is
 	// squeezed, in shrink order, so the column the caller ranked most
 	// expendable goes first -- and only as far as the row actually needs.
+	// Then readmitDropped gives the room back to any of them a later drop
+	// left room for.
 	// The walk stops at the first column that can absorb everything still
 	// over while staying at or above its own DropBelow, because the
 	// shrink loop below takes from exactly that column next.
@@ -684,6 +694,7 @@ func (p *Picker) layout(width, height int) rowLayout {
 	// hand: a dropped column costs its width AND its gap, except when it
 	// was the only column left, and left() is the one place that
 	// arithmetic lives.
+	var dropped []droppedColumn
 	for _, i := range p.shrinkOrder(len(lay.cells)) {
 		over := lay.left() - lay.mark - avail
 		if over <= 0 {
@@ -696,8 +707,10 @@ func (p *Picker) layout(width, height int) rowLayout {
 		if lay.cells[i]-over >= col.DropBelow {
 			break
 		}
+		dropped = append(dropped, droppedColumn{index: i, width: lay.cells[i]})
 		lay.cells[i] = 0
 	}
+	p.readmitDropped(&lay, dropped, avail)
 
 	// Shrinking floors a non-empty column at 1, so which columns are zero
 	// wide -- and therefore which gaps exist at all, see left() -- is
@@ -723,6 +736,38 @@ func (p *Picker) layout(width, height int) rowLayout {
 		}
 	}
 	return lay
+}
+
+// readmitDropped gives a column the drop pass took out back whatever room a
+// column it dropped LATER freed, most important first -- the reverse of the
+// order they went in, which is shrink order. It is drawn at its natural width
+// when the room allows, cut to the room when that is still at or above its
+// DropBelow, and left out otherwise.
+//
+// The drop pass alone could not do this: it drops in shrink order and stops
+// at the first column that absorbs what is over, so a column it dropped early
+// stayed dropped even when a later one, too wide to keep, freed the room the
+// first was dropped to make. The account list paid for that with its reset
+// time, given up for a column that then did not fit either (#385).
+func (p *Picker) readmitDropped(lay *rowLayout, dropped []droppedColumn, avail int) {
+	for _, column := range slices.Backward(dropped) {
+		lay.cells[column.index] = column.width
+		over := lay.left() - lay.mark - avail
+		if over <= 0 {
+			continue
+		}
+		if column.width-over >= p.column(column.index).DropBelow {
+			lay.cells[column.index] = column.width - over
+			continue
+		}
+		lay.cells[column.index] = 0
+	}
+}
+
+// droppedColumn is a column the drop pass took out: its index, and the width
+// it had then, its natural width within its own Min and Max.
+type droppedColumn struct {
+	index, width int
 }
 
 // shrinkOrder is the order columns give up width in: every Flex column

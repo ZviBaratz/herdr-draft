@@ -2034,6 +2034,7 @@ func (m Model) handleClauthResult(msg clauthResultMsg) (Model, tea.Cmd) {
 	}
 	m.account.SetProfiles(msg.status, m.deps.Clock.now())
 	m.clauthStatus = msg.status // see Model.clauthStatus' own doc comment (accountAuthBlocked's lookup source).
+	m.syncSessionModelWindow()
 	return m, nil
 }
 
@@ -2085,6 +2086,7 @@ func (m Model) recoverAccountRow(msg clauthResultMsg) Model {
 		m.clauthUnavailable = ""
 		m.account.SetUnavailable("")
 		m.populateAccountRow()
+		m.syncSessionModelWindow()
 		return m
 	}
 	m.account.SetUnavailable(m.clauthUnavailable)
