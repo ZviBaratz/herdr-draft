@@ -73,6 +73,19 @@ for why a heading here may read `unreleased`.
   - **On by default.** `[worktree] inherit_trust = false` turns it off. Only
     `config.toml` can set it.
 
+### Changed
+
+- **A new space's tab keeps its number again.** A `new space` or worktree
+  session no longer renames the space's only tab after its title. herdr's
+  sidebar shows a tab's name whenever the tab has one of its own, even when
+  it is the space's only tab, so each such session read `title · title`.
+  With herdr's default name the tab is hidden, the title appears once, and
+  the space label gets the columns the duplicate took. The progress stack
+  and `create`'s stderr lose their `naming tab` step. A tab herdr-draft
+  opens beside tabs of yours is still named for the session: `tab here`,
+  `tab in <space>`, and the tab a worktree session claims in a space that
+  was already open.
+
 ### Fixed
 
 - **An `auto` account pick is no longer drawn as healthy when the picker

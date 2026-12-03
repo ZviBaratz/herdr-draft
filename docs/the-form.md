@@ -108,8 +108,10 @@ panel](images/issue-picker.svg)
 
 ### title
 
-The session's name: the label of its space and tab, and, with a worktree,
-the source of its branch name. It holds up to 32 characters. The panel says
+The session's name: the label of the space or tab it opens, and, with a
+worktree, the source of its branch name. A new space's own tab keeps
+herdr's number, so herdr's sidebar names the session once rather than
+twice. It holds up to 32 characters. The panel says
 what the title will produce (`branch will be you/fix-flaky-checkout-test`)
 and lists the sessions that were already open when the popup opened.
 
