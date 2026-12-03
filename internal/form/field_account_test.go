@@ -1092,6 +1092,57 @@ func TestAccountAutoRowNarrowerThanItsHeadEndsInTheEllipsis(t *testing.T) {
 	}
 }
 
+// The same for a pick with nothing wrong with it (#389). The sweep below
+// only judges rows that leave out a part that warns, so without this a change
+// that cut the head to the row only when a part was kept went unnoticed.
+func TestAccountAutoRowOfAnOrdinaryPickNarrowerThanItsHead(t *testing.T) {
+	f := accountFieldWithPicker(t)
+	f.SetPickerPreview(AccountPickerPreview{Profile: "a-long-profile-name-7", Tier: "Max", WeeklyPct: pct(11)})
+
+	if got, want := rowText(f.Row(8)), "auto → …"; got != want {
+		t.Errorf("Row(8) = %q, want %q", got, want)
+	}
+}
+
+// A row marks what it left out once (#389). With the head already cut and
+// one cell over, the next part was cut into that cell and the row read
+// `auto → a-ve……`. With two to four cells over it ended ` ·…`, a separator
+// with nothing behind it.
+func TestAccountRowMarksACutOnce(t *testing.T) {
+	t.Run("the head is already cut", func(t *testing.T) {
+		f := accountFieldWithPicker(t)
+		f.SetPickerPreview(AccountPickerPreview{Profile: "a-very-long-profile-name", WeeklyPct: pct(100)})
+
+		if got, want := rowText(f.Row(13)), "auto → a-ve…"; got != want {
+			t.Errorf("Row(13) = %q, want %q", got, want)
+		}
+	})
+
+	t.Run("too few cells for any of the next part", func(t *testing.T) {
+		f := NewAccountField(theme.Default())
+		f.SetAgentIsClaude(true)
+		f.SetProfiles(clauth.Status{Schema: 1, ActiveProfile: "alpha", Profiles: []clauth.Profile{
+			{Name: "alpha", Tier: "Team", AuthStatus: "ok"},
+			{Name: "beta", Tier: "Max", AuthStatus: clauth.AuthBroken, Windows: []clauth.Window{
+				{Label: "5h", UtilizationPct: 100}, {Label: "7d", UtilizationPct: 100},
+			}},
+		}}, sampleNow())
+		f.SetPin("beta")
+
+		// 24 cells of windows, then 2, 3 and 4 cells over: not room for the
+		// separator, a cell of `sign in again` and the ellipsis.
+		for _, width := range []int{26, 27, 28} {
+			if got, want := rowText(f.Row(width)), "beta · 5h 100% · 7d 100%…"; got != want {
+				t.Errorf("Row(%d) = %q, want %q", width, got, want)
+			}
+		}
+		// Five over is room for one cell of it.
+		if got, want := rowText(f.Row(29)), "beta · 5h 100% · 7d 100% · s…"; got != want {
+			t.Errorf("Row(29) = %q, want %q", got, want)
+		}
+	})
+}
+
 // When the parts that are drawn end exactly at the row's edge and a part
 // that warns is left over, the row still says so: the last part drawn gives
 // its last cell to the ellipsis. Ending flush read as a row that had nothing
@@ -1330,6 +1381,28 @@ func TestAccountPanelCutsARefusalThatRunsPastItsLines(t *testing.T) {
 	}
 	if strings.Contains(strings.Join(refusalLines, " "), "THE-LAST-WORD") {
 		t.Error("the panel drew the end of a reason that runs past its lines")
+	}
+}
+
+// The line a long reason is cut at stays within the wrap (#389). It was
+// filled to the wrap and then given ` …`, so it could be two cells wider
+// than every other line, and a window just wide enough for the others
+// clipped it.
+func TestAccountPanelKeepsACutRefusalLineWithinItsWrap(t *testing.T) {
+	// Ten-cell words: eight fill 87 of the 88 cells, so the mark has no room
+	// left on the line.
+	paragraph := strings.TrimSpace(strings.Repeat("abcdefghij ", 40))
+	f := accountFieldWithPicker(t)
+	f.SetPickerPreview(AccountPickerPreview{Refusal: paragraph})
+
+	lines := f.refusalNotes()
+	lastLine := lines[len(lines)-1]
+
+	if got := lipgloss.Width(lastLine); got > accountRefusalWrapCells {
+		t.Errorf("the cut line is %d cells wide, want at most %d: %q", got, accountRefusalWrapCells, lastLine)
+	}
+	if !strings.HasSuffix(lastLine, widgets.Ellipsis) {
+		t.Errorf("the cut line %q does not say the reason was cut", lastLine)
 	}
 }
 

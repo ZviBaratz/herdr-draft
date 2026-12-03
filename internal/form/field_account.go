@@ -82,6 +82,11 @@ const (
 	// name, or `auto → <profile>` -- is cut to before the row starts dropping
 	// parts. Enough to keep `auto → ` and the start of the account's name.
 	accountRowHeadMinCells = 12
+	// accountRowCutPartTextCells is how many cells, past its separator, a
+	// part needs before it is cut into a row: one of its own text, and the
+	// ellipsis. With fewer the row would end in a separator and nothing, so
+	// it marks the cut instead (markRowCut).
+	accountRowCutPartTextCells = 2
 	// accountAutoArrow separates the row's own name from the profile the
 	// picker would choose: `auto → alpha-1`. The picked profile is not the
 	// row's VALUE (the value is "let the picker choose"), which is why it is
@@ -1381,10 +1386,10 @@ func (f *AccountField) Row(w int) string {
 // is wrong. With nothing left to drop, the parts that warn are drawn in order
 // until the cells run out. Every part that is drawn keeps its own color.
 //
-// A row that could not draw every part it kept ends in the ellipsis: inside
-// the part that did not fit, or, when the parts before it end exactly at the
-// row's edge, in place of the last cell drawn. Ending flush read as a row
-// with nothing more to say.
+// A row that could not draw every part it kept ends in the ellipsis, once:
+// inside the part that did not fit when at least one cell of its text does,
+// and otherwise by markRowCut. Ending flush read as a row with nothing more
+// to say.
 //
 // The row used to fall back to one plain run the moment the parts alone were
 // as wide as the row: the narrower the window, the less it said was wrong.
@@ -1398,6 +1403,7 @@ func (f *AccountField) rowWithParts(head string, parts []accountRowPart, w int) 
 	headCells := min(max(w-partsWidth(shown), headMinCells), w)
 	drawn := []accountRowPart{{text: keepHead(head, headCells), style: text}}
 	cellsLeft := w - lipgloss.Width(drawn[0].text)
+	cutPartMinCells := lipgloss.Width(accountRowSep) + accountRowCutPartTextCells
 
 	for _, part := range shown {
 		separated := accountRowSep + part.text
@@ -1408,13 +1414,10 @@ func (f *AccountField) rowWithParts(head string, parts []accountRowPart, w int) 
 			cellsLeft -= lipgloss.Width(separated)
 			continue
 		}
-		if cellsLeft > 0 {
-			// Cut inside this part, separator included, so the row never
-			// ends in a dangling ` · `.
+		if cellsLeft >= cutPartMinCells {
 			drawn = append(drawn, accountRowPart{text: keepHead(separated, cellsLeft), style: part.style})
 		} else {
-			lastDrawn := &drawn[len(drawn)-1]
-			lastDrawn.text = withLastCellElided(lastDrawn.text)
+			drawn = markRowCut(drawn, cellsLeft, part.style)
 		}
 		break
 	}
@@ -1424,6 +1427,25 @@ func (f *AccountField) rowWithParts(head string, parts []accountRowPart, w int) 
 		b.WriteString(segment.style.Render(segment.text))
 	}
 	return b.String()
+}
+
+// markRowCut ends a row that left a part out, when there is no room to show
+// any of that part, and returns what is drawn. The mark is one ellipsis:
+// none is added to a row that already ends in one, as a row with a cut head
+// does. With a cell to spare it goes there, in the color of the part left
+// out, so the mark of a warning still reads as one. With none it takes the
+// last cell drawn.
+func markRowCut(drawn []accountRowPart, cellsLeft int, leftOutStyle lipgloss.Style) []accountRowPart {
+	lastDrawn := &drawn[len(drawn)-1]
+	switch {
+	case strings.HasSuffix(lastDrawn.text, widgets.Ellipsis):
+		return drawn
+	case cellsLeft > 0:
+		return append(drawn, accountRowPart{text: widgets.Ellipsis, style: leftOutStyle})
+	default:
+		lastDrawn.text = withLastCellElided(lastDrawn.text)
+		return drawn
+	}
 }
 
 // withLastCellElided is text at its own width with the ellipsis in its last
@@ -1749,8 +1771,13 @@ func (f *AccountField) refusalNotes() []string {
 	}
 	lines := fillLines(strings.Fields(f.preview.Refusal), accountRefusalWrapCells)
 	if len(lines) > accountRefusalMaxLines {
+		// The last line kept takes the start of the next one and is cut
+		// back to the wrap, so it ends in the ellipsis and is never wider
+		// than the lines above it. The next line's first word did not fit
+		// on this one, so there is always something to cut.
+		lastKept := lines[accountRefusalMaxLines-1] + " " + lines[accountRefusalMaxLines]
 		lines = lines[:accountRefusalMaxLines]
-		lines[accountRefusalMaxLines-1] += " " + widgets.Ellipsis
+		lines[accountRefusalMaxLines-1] = keepHead(lastKept, accountRefusalWrapCells)
 	}
 	return lines
 }
