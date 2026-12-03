@@ -1644,8 +1644,8 @@ func TestAssembledSubmit_PromptSwallowedFrame(t *testing.T) {
 // stepRowIndex is the index of the submit row labelled label -- the step a
 // frame test expects the run to stop on, found by what the row IS rather
 // than by where it happened to sit when the test was written. A plan that
-// gains an op ahead of it (the tab rename did) moves the number and not
-// the row.
+// gains an op ahead of it (the tab rename did, until placement spec §15.5
+// took it out again) moves the number and not the row.
 func stepRowIndex(t *testing.T, steps []form.Step, label string) int {
 	t.Helper()
 	for i, s := range steps {

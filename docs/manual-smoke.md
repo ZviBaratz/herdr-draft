@@ -516,15 +516,15 @@ counter:
 
 ```
 ✓ worktree   <branch> from <base>
-✓ tab        smoke a wt
 › claude     smoke-a-wt
   prompt     queued
 ...
-step 3 of 4
+step 2 of 3
 ```
 
 `✓` done, `›` running, `✗` failed, `…` waiting on you, `!` failed without
-stopping the run (only the `tab` row can: a tab that kept herdr's `1`),
+stopping the run (only the `worktree` row can: a branch left tracking the
+base it was cut from, #221),
 blank pending; a step with nothing of its own to say prints the state word
 (`queued`, `working…`, `done`). The label
 column is the agent *kind*; the agent step's value is the herdr agent name,
@@ -3292,6 +3292,11 @@ Teardown: the session stopped and deleted, the scratch tree removed,
 `herdr session list` without it, `pgrep -x herdr-draft` 0.
 
 ### every tab a session opens carries its title (placement spec §15.1) — 2026-09-18
+
+> **History.** Placement spec §15.5 reversed this for `new space` and
+> worktree sessions on 2026-12-03: their tab keeps herdr's `1` again, and
+> there is no `naming tab` step. The §5.2 claim and `tab here` rows below
+> still describe current behaviour.
 
 herdr 0.9.0, `zvi/name-created-tabs`, built from the tree that became
 `ca51eed` (it differed from that commit in doc comments only), and not

@@ -7,7 +7,8 @@
   one. Read §14 before §5.3. **§15 (2026-09-18)** names the tab a session
   opens after its title. It also weighed a separate tab name, which the
   owner declined the same day (§15.2); §15.3's design is kept, unbuilt, in
-  case that changes.
+  case that changes. **§15.5 (2026-12-03) reverses §15.1 for a `new space`
+  or worktree session:** that tab keeps herdr's default name again.
 - **Supersedes:**
   - `internal/plan/build.go:19-21` — the `Placement` type's doc sentence
     "It is ignored when `Input.UseWorktree` is set -- worktree creation
@@ -1330,6 +1331,10 @@ Citations in this section are for herdr **v0.9.0**, the current floor.
 
 ### 15.1 Built: every tab a session opens carries its title
 
+> **Superseded by §15.5 (2026-12-03)** for a `new space` or worktree
+> session, whose tab keeps its number again. The §5.2 claim and the `tab`
+> placements still name their tab, at creation.
+
 `workspace create` and `worktree create` take `--label` for the space alone
 (`herdr:src/cli/workspace.rs` and `src/cli/worktree.rs` at v0.9.0), so the
 first tab of every `new space` and worktree session was called `1`. Build
@@ -1433,7 +1438,9 @@ scenario for a long `--title` and one for a long issue title.
   title row appends `· tab <name>` to the title, dim, eliding the head.
 - **Plan:** `plan.Input.TabLabel`, where `""` means the title. `nameTabOp`
   and `placementOp`'s `tab create --label` read it. The §5.2 claim needs
-  nothing, because the rename after it applies the name.
+  nothing, because the rename after it applies the name. (Since §15.5 there
+  is no `nameTabOp` and no rename after the claim; the claim would read
+  `TabLabel` itself.)
   `equivalence_test.go` gains a scenario that types the part on one side
   and passes the flag on the other.
 - **`create`:** `--tab-label NAME`, which is herdr's own word for it. It
@@ -1456,3 +1463,46 @@ editor for the title's value. It would also be invisible: a chip row has
 no input to show, so a stray key could rename a tab silently. It cannot
 reach worktree sessions either, since the row is inert there (§14.2).
 The title panel (15.3) avoids all three.
+
+### 15.5 Reversed: a new space's tab keeps its number (2026-12-03)
+
+**What changed.** `plan.Build` no longer follows `OpWorkspaceCreate` or
+`OpWorktreeCreate` with a rename. A `new space` or worktree session's tab
+keeps herdr's default name, its number (`1`). `OpTabRename`, the runner's
+`TabRename` and the cosmetic-failure path in `Execute` (15.1's second
+paragraph) are gone with it. The popup's progress stack loses its `tab`
+row for these placements, and `create` prints one step fewer.
+
+**Why.** herdr's sidebar shows a tab's name whenever the tab carries a
+label of its own, even when it is the space's only tab
+(`herdr:src/client/shell/agent_sidebar.rs:273` at v0.9.1:
+`tab_count > 1 || tab.custom_label`). So every such
+session's sidebar line read `title · title`. With the default name, herdr
+hides the tab of a one-tab space, and the line reads the title once. The
+owner, deciding it on 2026-12-03: "Semantically, if we're opening a new
+space, keeping the default '1' does make some sense."
+
+15.1 kept the rename on a worktree session because the sidebar clips a
+space label at about twenty cells, while the tab bar showed the whole
+title. That reason is weaker now. The clipped label was sharing its line
+with the duplicate. Dropping the duplicate gives the space label those
+columns back.
+
+**What stands.**
+
+- **The §5.2 claim.** When `worktree create` hands back a space that was
+  already open, the session's tab is still created with
+  `tab create --label <title>`. That tab sits beside the user's own tabs,
+  so its name is how the user tells the session's tab from theirs. The
+  user's tab is still never touched.
+- **The `tab` placements.** `tab here` and `tab in <space>` still name
+  their tab at creation (`tab create --label`). Those tabs pile up beside
+  others (15.2 item 3), where a name earns its place.
+- **`split here`** opens no tab, as before.
+- **`StepFailedNonFatal`** stays. The worktree step still reports it when
+  the new branch was left tracking its base (#221). That step is now the
+  only one that can end non-fatal.
+- **15.2 and 15.3.** The decision against a separate tab name stands. If
+  15.3's control is ever built, its `nameTabOp` half no longer exists, so
+  its value reaches only `placementOp`'s `tab create --label` and the
+  §5.2 claim.

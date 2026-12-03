@@ -71,7 +71,7 @@ func TestExecuteFailsAWorktreeOnABranchItDidNotAskFor(t *testing.T) {
 		}
 	}
 	for _, c := range m.calls {
-		if strings.HasPrefix(c, "AgentStart(") || strings.HasPrefix(c, "TabRename(") {
+		if strings.HasPrefix(c, "AgentStart(") {
 			t.Errorf("calls = %v: the plan went on past a worktree on the wrong branch", m.calls)
 		}
 	}

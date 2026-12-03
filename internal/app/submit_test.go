@@ -114,6 +114,10 @@ type submitFakeRunner struct {
 	// worktreeReqs is every `worktree create` request, as herdr would have
 	// received it.
 	worktreeReqs []herdrc.WorktreeCreateReq
+	// onWorktreeCreate, when non-nil, does on disk what herdr's `worktree
+	// create` would, for a test whose plan then acts on a real repository
+	// (unsetBlockedSubmit).
+	onWorktreeCreate func(herdrc.WorktreeCreateReq)
 	// focusedTabs is every tab TabFocus brought into view, in order.
 	focusedTabs []string
 }
@@ -137,6 +141,9 @@ func (r *submitFakeRunner) WorktreeCreate(_ context.Context, req herdrc.Worktree
 	if r.shouldFail("WorktreeCreate") {
 		return herdrc.CreatedTopology{}, r.failErr
 	}
+	if r.onWorktreeCreate != nil {
+		r.onWorktreeCreate(req)
+	}
 	return r.topo, nil
 }
 
@@ -152,13 +159,6 @@ func (r *submitFakeRunner) TabCreate(context.Context, herdrc.TabCreateReq) (herd
 		return herdrc.CreatedTopology{}, r.failErr
 	}
 	return r.topo, nil
-}
-
-func (r *submitFakeRunner) TabRename(context.Context, herdrc.TabRenameReq) error {
-	if r.shouldFail("TabRename") {
-		return r.failErr
-	}
-	return nil
 }
 
 // TabFocus records the tab it was asked to bring into view (#375).
@@ -472,8 +472,8 @@ func TestSubmit_HappyPathMatchesTask12FirstMatrixCase(t *testing.T) {
 	// op, matching Task 12's first matrix case exactly -- as v2 spec
 	// §12's short nouns, which is what the submit view's label column
 	// holds (see async.go's submitStepLabel).
-	wantLabels := []string{"creating worktree", "naming tab", "typing the clauth launch", "waiting for agent detection", "sending prompt"}
-	wantRows := []string{"worktree", "tab", "claude", "detection", "prompt"}
+	wantLabels := []string{"creating worktree", "typing the clauth launch", "waiting for agent detection", "sending prompt"}
+	wantRows := []string{"worktree", "claude", "detection", "prompt"}
 	if len(m.submitSteps) != len(wantRows) {
 		t.Fatalf("seeded submitSteps = %d entries, want %d: %+v", len(m.submitSteps), len(wantRows), m.submitSteps)
 	}
@@ -486,12 +486,7 @@ func TestSubmit_HappyPathMatchesTask12FirstMatrixCase(t *testing.T) {
 	if got, want := m.submitSteps[0].Detail, "zvi/fix-pagination from HEAD"; got != want {
 		t.Errorf("seeded worktree row detail = %q, want %q", got, want)
 	}
-	// The tab row names what the tab will be CALLED, which is the title --
-	// the same value column the `tab here` placement's row shows.
-	if got, want := m.submitSteps[1].Detail, "Fix pagination"; got != want {
-		t.Errorf("seeded tab row detail = %q, want %q", got, want)
-	}
-	if got, want := m.submitSteps[2].Detail, "under clauth work"; got != want {
+	if got, want := m.submitSteps[1].Detail, "under clauth work"; got != want {
 		t.Errorf("seeded clauth row detail = %q, want %q", got, want)
 	}
 
@@ -516,7 +511,7 @@ func TestSubmit_HappyPathMatchesTask12FirstMatrixCase(t *testing.T) {
 
 	// The trailing AgentRead is #116's post-send verification: the popup
 	// may not report a create clean until the pane says the prompt landed.
-	wantCalls := []string{"WorkspaceList", "WorktreeCreate", "TabRename", "PaneRun", "AwaitDetection", "AgentRead", "AgentPrompt", "AgentRead"}
+	wantCalls := []string{"WorkspaceList", "WorktreeCreate", "PaneRun", "AwaitDetection", "AgentRead", "AgentPrompt", "AgentRead"}
 	if !reflect.DeepEqual(runner.calls, wantCalls) {
 		t.Fatalf("runner.calls = %v, want %v", runner.calls, wantCalls)
 	}
@@ -756,54 +751,6 @@ func TestSubmit_FailedStepShowsFailureWithCleanCheckReasonThreaded(t *testing.T)
 	frame := ansi.Strip(m.submitView.ViewAt(80, 24))
 	if !containsAll(frame, "claude", "boom", "k keep it", "c remove it") {
 		t.Fatalf("SubmitView.ViewAt(80,24) = %q, want it to show the failed step plus an allowed keep-or-clean choice", frame)
-	}
-}
-
-// TestSubmit_ATabThatKeptItsNumberIsStillASuccess is the popup half of
-// plan's non-fatal rename. The row says the tab was not named and why, in
-// a state of its own; the run goes on to start the agent; and the submit
-// ends on the SUCCESS path -- state persisted, popup closed -- rather than
-// on a keep-or-clean screen offering to tear down a working session over a
-// label.
-func TestSubmit_ATabThatKeptItsNumberIsStillASuccess(t *testing.T) {
-	runner := &submitFakeRunner{
-		topo:    herdrc.CreatedTopology{WorkspaceID: "ws-1", TabID: "tab-1", PaneID: "pane-1"},
-		failAt:  "TabRename",
-		failErr: errors.New(`herdr tab rename tab-1 Fix pagination: exit status 1: {"error":{"code":"tab_not_found"}}`),
-	}
-	m := newSubmitTestModel(t, runner, testSetup{Ctx: herdrc.Context{WorkspaceCwd: "/repo"}})
-	m = settle(t, m)
-	m.title.SetTitle("Fix pagination", false)
-
-	next, cmd := m.Update(form.SubmitMsg{})
-	m = next.(Model)
-	if !m.submitting {
-		t.Fatal("Update(SubmitMsg{}) did not start submitting")
-	}
-	m, _, done := drainSubmitProgress(t, m, cmd)
-
-	if done.result.FailedIndex != -1 {
-		t.Fatalf("ExecResult.FailedIndex = %d, want -1: %+v", done.result.FailedIndex, done.result)
-	}
-	var row form.Step
-	for _, s := range m.submitSteps {
-		if s.Label == "tab" {
-			row = s
-		}
-	}
-	if row.State != plan.StepFailedNonFatal {
-		t.Fatalf("tab row = %+v, want StepFailedNonFatal", row)
-	}
-	if !strings.HasPrefix(row.Detail, "not named: ") || !strings.Contains(row.Detail, "tab_not_found") {
-		t.Errorf("tab row detail = %q, want it to say the tab was not named, and herdr's reason", row.Detail)
-	}
-	if strings.Contains(row.Detail, "plan: execute") {
-		t.Errorf("tab row detail = %q, want Execute's own wrapper trimmed as on a failed row", row.Detail)
-	}
-
-	_, finalCmd := m.handleSubmitDone(done)
-	if _, ok := finalCmd().(statePersistedMsg); !ok {
-		t.Fatal("handleSubmitDone did not take the success path (persist, then quit)")
 	}
 }
 
@@ -1955,10 +1902,11 @@ func TestSubmitStepDetail_NamesTheLauncherProgram(t *testing.T) {
 	}
 }
 
-// TestSubmitProgress_AWorktreeCaveatIsNotATabName: "not named" is what a
-// non-fatal tab rename left undone. A worktree step that succeeded but left
-// its branch tracking its base (#221) says that instead, in its own words.
-func TestSubmitProgress_AWorktreeCaveatIsNotATabName(t *testing.T) {
+// TestSubmitProgress_AWorktreeCaveatSaysItInItsOwnWords: a worktree step
+// that succeeded but left its branch tracking its base (#221) puts the
+// caveat itself in the row, with nothing in front of it. (Until placement
+// spec §15.5 a failed tab rename's row was prefixed "not named".)
+func TestSubmitProgress_AWorktreeCaveatSaysItInItsOwnWords(t *testing.T) {
 	m := Model{submitSteps: []form.Step{{Label: "worktree", Detail: "zvi/x from origin/develop", State: plan.StepRunning}}}
 	m, _ = m.handleSubmitProgress(submitProgressMsg{progress: plan.Progress{
 		Index: 0, Total: 1, Label: "creating worktree", Kind: plan.OpWorktreeCreate,
@@ -1969,8 +1917,8 @@ func TestSubmitProgress_AWorktreeCaveatIsNotATabName(t *testing.T) {
 	if row.State != plan.StepFailedNonFatal {
 		t.Fatalf("worktree row = %+v, want StepFailedNonFatal", row)
 	}
-	if strings.HasPrefix(row.Detail, "not named") || !strings.HasPrefix(row.Detail, "branch zvi/x still tracks origin/develop") {
-		t.Errorf("worktree row detail = %q, want the caveat itself, not a tab's \"not named\"", row.Detail)
+	if !strings.HasPrefix(row.Detail, "branch zvi/x still tracks origin/develop") {
+		t.Errorf("worktree row detail = %q, want the caveat itself", row.Detail)
 	}
 }
 
@@ -2018,23 +1966,30 @@ type codedErr struct {
 func (e codedErr) Error() string        { return e.msg }
 func (e codedErr) Is(target error) bool { return target == e.code }
 
-// TestSubmit_ASuccessWithAWarningWaitsToBeRead is #230. A create whose tab
-// kept herdr's name still succeeds and still persists state, but the popup
-// no longer closes the moment it has: the warning is on screen until the
-// user closes it with esc, enter or ctrl+c, and with no other key.
+// TestSubmit_ASuccessWithAWarningWaitsToBeRead is #230. A create whose
+// worktree step left its branch tracking its base (#221) still succeeds
+// and still persists state, but the popup no longer closes the moment it
+// has: the warning is on screen until the user closes it with esc, enter
+// or ctrl+c, and with no other key. The warning end to end, through a real
+// plan: a step that finished StepFailedNonFatal reaches the row, the
+// success path and the hold.
 func TestSubmit_ASuccessWithAWarningWaitsToBeRead(t *testing.T) {
 	for _, closeKey := range []tea.KeyPressMsg{{Code: tea.KeyEscape}, key(tea.KeyEnter, 0), key('c', tea.ModCtrl)} {
-		runner := &submitFakeRunner{
-			topo:    herdrc.CreatedTopology{WorkspaceID: "ws-1", TabID: "tab-1", PaneID: "pane-1"},
-			failAt:  "TabRename",
-			failErr: errors.New("tab rename refused"),
-		}
-		m := newSubmitTestModel(t, runner, testSetup{Ctx: herdrc.Context{WorkspaceCwd: "/repo"}})
-		m = settle(t, m)
-		m.title.SetTitle("Fix pagination", false)
+		runner := &submitFakeRunner{}
+		m := unsetBlockedSubmit(t, runner, "")
 		next, cmd := m.Update(form.SubmitMsg{})
 		m = next.(Model)
+		if !m.submitting {
+			t.Fatal("Update(SubmitMsg{}) did not start submitting")
+		}
 		m, _, done := drainSubmitProgress(t, m, cmd)
+
+		if done.result.FailedIndex != -1 {
+			t.Fatalf("ExecResult.FailedIndex = %d, want -1: %+v", done.result.FailedIndex, done.result)
+		}
+		if row := m.submitSteps[0]; row.Label != "worktree" || row.State != plan.StepFailedNonFatal {
+			t.Fatalf("worktree row = %+v, want StepFailedNonFatal", row)
+		}
 
 		m, persist := m.handleSubmitDone(done)
 		if _, ok := persist().(statePersistedMsg); !ok {
@@ -2047,7 +2002,7 @@ func TestSubmit_ASuccessWithAWarningWaitsToBeRead(t *testing.T) {
 				t.Fatal("the popup quit with a warning nobody has read")
 			}
 		}
-		if frame := ansi.Strip(m.submitView.ViewAt(80, 24)); !containsAll(frame, "tab rename refused", "esc close") {
+		if frame := ansi.Strip(m.submitView.ViewAt(80, 24)); !containsAll(frame, "git branch --unset-upstream "+caveatBranch, "esc close") {
 			t.Fatalf("held frame does not show the warning and the way out:\n%s", frame)
 		}
 
@@ -2141,14 +2096,8 @@ func TestSubmit_AFailureScreenBringsThePopupBackIntoView(t *testing.T) {
 // its warning (#230) waits for a key exactly as the failure screen does, on
 // the same tab the view has just left.
 func TestSubmit_AWarningHoldBringsThePopupBackIntoView(t *testing.T) {
-	runner := &submitFakeRunner{
-		topo:    herdrc.CreatedTopology{WorkspaceID: "ws-1", TabID: "tab-1", PaneID: "pane-1"},
-		failAt:  "TabRename",
-		failErr: errors.New("tab rename refused"),
-	}
-	m := newSubmitTestModel(t, runner, testSetup{Ctx: herdrc.Context{WorkspaceCwd: "/repo", TabID: popupTabID}})
-	m = settle(t, m)
-	m.title.SetTitle("Fix pagination", false)
+	runner := &submitFakeRunner{}
+	m := unsetBlockedSubmit(t, runner, popupTabID)
 	next, cmd := m.Update(form.SubmitMsg{})
 	m = next.(Model)
 	m, _, done := drainSubmitProgress(t, m, cmd)

@@ -166,6 +166,10 @@ type mockRunner struct {
 	agentStarts      []herdrc.AgentStartReq
 	onWorktreeRemove func(workspaceID string)
 
+	// tabCreates is every TabCreate request, in call order, so a test can
+	// read the label a tab was given (calls records only where it went).
+	tabCreates []herdrc.TabCreateReq
+
 	// focusAsked is what every topology request asked herdr for, in call
 	// order, as "<method>:<focus>" -- ExecOpts.NoFocus's evidence.
 	focusAsked []string
@@ -238,6 +242,7 @@ func (m *mockRunner) WorkspaceCreate(ctx context.Context, req herdrc.WorkspaceCr
 
 func (m *mockRunner) TabCreate(ctx context.Context, req herdrc.TabCreateReq) (herdrc.CreatedTopology, error) {
 	m.record("TabCreate", req.Workspace, req.Cwd)
+	m.tabCreates = append(m.tabCreates, req)
 	m.focusAsked = append(m.focusAsked, fmt.Sprintf("%s:%t", "TabCreate", req.Focus))
 	if m.shouldFail("TabCreate") {
 		return herdrc.CreatedTopology{}, m.failErr
@@ -246,14 +251,6 @@ func (m *mockRunner) TabCreate(ctx context.Context, req herdrc.TabCreateReq) (he
 		return *m.tabTopo, nil
 	}
 	return m.topo, nil
-}
-
-func (m *mockRunner) TabRename(ctx context.Context, req herdrc.TabRenameReq) error {
-	m.record("TabRename", req.TabID, req.Label)
-	if m.shouldFail("TabRename") {
-		return m.failErr
-	}
-	return nil
 }
 
 // TabFocus is the popup's call, not the plan's (#375); recorded so a test
@@ -592,7 +589,6 @@ func TestExecuteHappyPathThreadsPaneID(t *testing.T) {
 	wantCalls := []string{
 		"WorkspaceList()",
 		"WorktreeCreate(/repo,zvi/fix-pagination,main)",
-		"TabRename(tab-1,Fix pagination)",
 		"AgentStart(" + AgentName(in.Title) + ",pane-1)",
 		"AgentRead(pane-1)",
 		"AgentPrompt(pane-1,start work)",
@@ -638,7 +634,6 @@ func TestExecute_WorktreeNotReused(t *testing.T) {
 	want := []string{
 		"WorkspaceList()",
 		"WorktreeCreate(/repo,zvi/fix-pagination,main)",
-		"TabRename(t1,Fix pagination)",
 		"AgentStart(" + AgentName(in.Title) + ",pane-1)",
 	}
 	if !reflect.DeepEqual(m.calls, want) {
@@ -646,42 +641,16 @@ func TestExecute_WorktreeNotReused(t *testing.T) {
 	}
 }
 
-// --- the tab a space op opened carries the title ---------------------------
+// --- the tab a session runs in ---------------------------------------------
 
-// TestExecute_NamesTheTabTheSpaceOpened: Build leaves the rename's tab id
-// empty, and Execute fills it from the tab the space op returned -- after
-// the space exists and before anything is launched into it, so a create
-// that fails later still leaves a tab named for what it was for.
-func TestExecute_NamesTheTabTheSpaceOpened(t *testing.T) {
-	in := validInput()
-	ops, err := Build(in)
-	if err != nil {
-		t.Fatalf("Build: %v", err)
-	}
-	m := &mockRunner{topo: herdrc.CreatedTopology{WorkspaceID: "ws-1", TabID: "tab-1", PaneID: "pane-1"}}
-
-	result := Execute(context.Background(), m, ops, ExecOpts{}, nil)
-
-	if result.FailedIndex != -1 {
-		t.Fatalf("FailedIndex = %d, want -1", result.FailedIndex)
-	}
-	want := []string{
-		"WorkspaceCreate(/repo,Fix pagination)",
-		"TabRename(tab-1,Fix pagination)",
-		"AgentStart(" + AgentName(in.Title) + ",pane-1)",
-	}
-	if !reflect.DeepEqual(m.calls, want) {
-		t.Fatalf("calls = %v, want %v", m.calls, want)
-	}
-}
-
-// TestExecute_ReusedSpaceNeverRenamesTheUsersTab is the reason the rename
-// targets the AGENT's tab rather than the space's. When `worktree create`
-// hands back a workspace that was already open (placement spec §5.2), the
-// tab in its response is one the user was already working in; the session
-// runs in a tab claimed beside it. Renaming the space's tab would retitle
-// the user's own work after somebody else's session.
-func TestExecute_ReusedSpaceNeverRenamesTheUsersTab(t *testing.T) {
+// TestExecute_ReusedSpaceClaimsATabNamedForTheSession: when `worktree
+// create` hands back a workspace that was already open (placement spec
+// §5.2), the tab in its response is one the user was already working in,
+// and the session runs in a tab claimed beside it. That claim is the one
+// tab a space op's plan still names, at creation, because it sits among
+// the user's own tabs (placement spec §15.5); the user's tab is never
+// touched.
+func TestExecute_ReusedSpaceClaimsATabNamedForTheSession(t *testing.T) {
 	in := validInput()
 	in.UseWorktree = true
 	ops, err := Build(in)
@@ -700,104 +669,18 @@ func TestExecute_ReusedSpaceNeverRenamesTheUsersTab(t *testing.T) {
 		t.Fatalf("FailedIndex = %d, want -1", result.FailedIndex)
 	}
 	for _, c := range m.calls {
-		if strings.HasPrefix(c, "TabRename(users-tab,") {
-			t.Fatalf("calls = %v: renamed the reused space's own tab, which belongs to the user", m.calls)
+		if strings.Contains(c, "users-tab") {
+			t.Fatalf("calls = %v: touched the reused space's own tab, which belongs to the user", m.calls)
 		}
 	}
-	if !slices.Contains(m.calls, "TabRename(claimed-tab,Fix pagination)") {
-		t.Errorf("calls = %v, want the claimed tab named for the session", m.calls)
+	if len(m.tabCreates) != 1 {
+		t.Fatalf("TabCreate requests = %+v, want exactly the claim", m.tabCreates)
 	}
-}
-
-// TestExecute_ATabNameFailureDoesNotFailTheCreate: the rename is cosmetic.
-// A create that stopped over a tab label -- leaving a space with no agent
-// in it, and the prompt handed back for manual paste -- would be a far
-// worse outcome than a tab still called `1`. So the plan goes on, the
-// result is a success, and the step says what did not happen in its own
-// state rather than borrowing StepFailed, which every caller reads as "the
-// plan stopped here".
-func TestExecute_ATabNameFailureDoesNotFailTheCreate(t *testing.T) {
-	in := validInput()
-	in.Prompt = "go"
-	ops, err := Build(in)
-	if err != nil {
-		t.Fatalf("Build: %v", err)
+	if got := m.tabCreates[0]; got.Workspace != "w9" || got.Label != in.Title {
+		t.Errorf("claim = %+v, want a tab in w9 labelled with the title %q", got, in.Title)
 	}
-	renameIdx := indexOfKind(ops, OpTabRename)
-	m := &mockRunner{
-		topo:      herdrc.CreatedTopology{WorkspaceID: "ws-1", TabID: "tab-1", PaneID: "pane-1"},
-		failAt:    "TabRename",
-		failCount: 1,
-		failErr:   errors.New(`herdr tab rename tab-1 Fix pagination: exit status 1: {"error":{"code":"tab_not_found"}}`),
-	}
-
-	var got []Progress
-	result := Execute(context.Background(), m, ops, ExecOpts{}, func(p Progress) { got = append(got, p) })
-
-	if result.FailedIndex != -1 {
-		t.Fatalf("FailedIndex = %d, want -1: a tab that kept herdr's name is not a failed create", result.FailedIndex)
-	}
-	if result.PromptText != "" {
-		t.Errorf("PromptText = %q, want empty -- the prompt was delivered", result.PromptText)
-	}
-	if result.AgentAt == nil || result.AgentAt.PaneID != "pane-1" {
-		t.Errorf("AgentAt = %+v, want the agent in pane-1", result.AgentAt)
-	}
-	if !slices.Contains(m.calls, "AgentPrompt(pane-1,"+PromptText(in)+")") {
-		t.Errorf("calls = %v, want the plan to have gone on to send the prompt", m.calls)
-	}
-
-	var last *Progress
-	for i := range got {
-		if got[i].State == StepFailed {
-			t.Errorf("progress %+v is StepFailed; nothing in this plan stopped it", got[i])
-		}
-		if got[i].Index == renameIdx {
-			last = &got[i]
-		}
-	}
-	if last == nil || last.State != StepFailedNonFatal {
-		t.Fatalf("rename step's last progress = %+v, want StepFailedNonFatal", last)
-	}
-	if last.Err == nil || !strings.Contains(last.Err.Error(), "tab_not_found") {
-		t.Errorf("rename step's Err = %v, want herdr's own reason carried to the caller", last.Err)
-	}
-	// The kind is what lets a caller say "not named" for this row and
-	// something else for a worktree step's caveat (#221).
-	for _, p := range got {
-		if want := ops[p.Index].Kind; p.Kind != want {
-			t.Errorf("progress %+v carries Kind %v, want its op's, %v", p, p.Kind, want)
-		}
-	}
-}
-
-// TestExecute_ATabNameFailureDoesNotMaskALaterFailure: a rename that failed
-// first must not become the failure the caller reports. The step that
-// stopped the plan is the one FailedIndex names and the one whose error the
-// caller shows; the prompt still comes back for manual paste.
-func TestExecute_ATabNameFailureDoesNotMaskALaterFailure(t *testing.T) {
-	in := validInput()
-	in.AccountPin = "work"
-	in.Prompt = "go"
-	ops, err := Build(in)
-	if err != nil {
-		t.Fatalf("Build: %v", err)
-	}
-	m := &mockRunner{
-		topo:      herdrc.CreatedTopology{WorkspaceID: "ws-1", TabID: "tab-1", PaneID: "pane-1"},
-		failAt:    "TabRename",
-		failCount: 1,
-		failErr:   errors.New("tab_not_found"),
-		awaitErr:  errors.New("detection timed out"),
-	}
-
-	result := Execute(context.Background(), m, ops, ExecOpts{}, nil)
-
-	if want := indexOfKind(ops, OpAwaitDetection); result.FailedIndex != want {
-		t.Fatalf("FailedIndex = %d, want %d (the detection that stopped the plan)", result.FailedIndex, want)
-	}
-	if result.PromptText != PromptText(in) {
-		t.Errorf("PromptText = %q, want the undelivered prompt back", result.PromptText)
+	if agentPaneID(result) != "claimed-pane" {
+		t.Errorf("AgentAt.PaneID = %q, want the claimed pane", agentPaneID(result))
 	}
 }
 
@@ -864,11 +747,6 @@ func TestExecute_WorktreeReusedClaimsAFreshTab(t *testing.T) {
 		"WorkspaceList()",
 		"WorktreeCreate(/repo,zvi/fix-pagination,main)",
 		"TabCreate(w9,/tmp/wt)",
-		// The claim already carries the title; renaming it again is
-		// redundant and harmless. What matters is that it is t2, the
-		// session's tab, and never t1, the user's -- which
-		// TestExecute_ReusedSpaceNeverRenamesTheUsersTab pins on its own.
-		"TabRename(t2,Fix pagination)",
 		"AgentStart(" + AgentName(in.Title) + ",claimed-pane)",
 	}
 	if !reflect.DeepEqual(m.calls, want) {
@@ -925,11 +803,6 @@ func TestExecute_WorktreeReusedWithAPlacementOpClaimsNoTab(t *testing.T) {
 		"WorkspaceList()",
 		"WorktreeCreate(/repo,zvi/fix-pagination,main)",
 		"TabCreate(" + in.Ctx.WorkspaceID + ",/tmp/wt)", // the PLACEMENT op
-		// Recorded, not discriminated: this fake answers the placement's
-		// TabCreate with the reused space's own ids, so the space's tab and
-		// the agent's are both t1 here. Which one the rename targets is
-		// TestExecute_ReusedSpaceNeverRenamesTheUsersTab's to pin.
-		"TabRename(" + m.topo.TabID + ",Fix pagination)",
 		"AgentStart(" + AgentName(in.Title) + "," + m.topo.PaneID + ")",
 	}
 	if !reflect.DeepEqual(m.calls, want) {
@@ -1155,7 +1028,6 @@ func TestExecuteFailureAtAgentStart(t *testing.T) {
 	wantCalls := []string{
 		"WorkspaceList()",
 		"WorktreeCreate(/repo,zvi/fix-pagination,main)",
-		"TabRename(tab-1,Fix pagination)",
 		"AgentStart(" + AgentName(in.Title) + ",pane-1)",
 		// And no pane read: this failure is not a startup timeout, so it
 		// carries its own diagnosis and nothing goes looking for one on
@@ -1297,7 +1169,6 @@ func TestExecuteClauthLaunchThreadsPaneID(t *testing.T) {
 	wantCalls := []string{
 		"WorkspaceList()",
 		"WorktreeCreate(/repo,zvi/fix-pagination,main)",
-		"TabRename(tab-1,Fix pagination)",
 		"PaneRun(pane-1,clauth,start,work,--,--model,opus)",
 		"AwaitDetection(pane-1," + in.DetectionTimeout.String() + ",0s)",
 	}
@@ -4824,7 +4695,6 @@ func TestExecuteWrapperLaunchThreadsPaneIDAndConfigDir(t *testing.T) {
 	wantCalls := []string{
 		"WorkspaceList()",
 		"WorktreeCreate(/repo,zvi/fix-pagination,main)",
-		"TabRename(tab-1,Fix pagination)",
 		"PaneRun(pane-1,CLAUDE_CONFIG_DIR=/dirs/work,claude,--model,opus)",
 		"AwaitDetection(pane-1," + in.DetectionTimeout.String() + ",0s)",
 	}

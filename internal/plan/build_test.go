@@ -1,6 +1,7 @@
 package plan
 
 import (
+	"fmt"
 	"reflect"
 	"regexp"
 	"strings"
@@ -68,7 +69,7 @@ func TestBuildWorktreePinPrompt(t *testing.T) {
 		t.Fatalf("Build: %v", err)
 	}
 
-	want := []OpKind{OpWorktreeCreate, OpTabRename, OpClauthLaunch, OpAwaitDetection, OpAgentPrompt}
+	want := []OpKind{OpWorktreeCreate, OpClauthLaunch, OpAwaitDetection, OpAgentPrompt}
 	if got := kindsOf(ops); !reflect.DeepEqual(got, want) {
 		t.Fatalf("op kinds = %v, want %v", got, want)
 	}
@@ -97,20 +98,20 @@ func TestBuildWorktreePinPrompt(t *testing.T) {
 	}
 
 	wantArgv := []string{"clauth", "start", "work", "--", "--model", "opus"}
-	if got := ops[2].RunArgv; !reflect.DeepEqual(got, wantArgv) {
+	if got := ops[1].RunArgv; !reflect.DeepEqual(got, wantArgv) {
 		t.Fatalf("RunArgv = %v, want %v", got, wantArgv)
 	}
-	if ops[2].Agent != nil || ops[2].Worktree != nil || ops[2].Prompt != nil {
-		t.Errorf("OpClauthLaunch has an unexpected populated request field: %+v", ops[2])
+	if ops[1].Agent != nil || ops[1].Worktree != nil || ops[1].Prompt != nil {
+		t.Errorf("OpClauthLaunch has an unexpected populated request field: %+v", ops[1])
 	}
 
-	if ops[3].Timeout != in.DetectionTimeout {
-		t.Errorf("AwaitDetection timeout = %v, want %v", ops[3].Timeout, in.DetectionTimeout)
+	if ops[2].Timeout != in.DetectionTimeout {
+		t.Errorf("AwaitDetection timeout = %v, want %v", ops[2].Timeout, in.DetectionTimeout)
 	}
 
-	pr := ops[4].Prompt
+	pr := ops[3].Prompt
 	if pr == nil {
-		t.Fatal("ops[4].Prompt is nil")
+		t.Fatal("ops[3].Prompt is nil")
 	}
 	if pr.Text != in.Prompt {
 		t.Errorf("Prompt.Text = %q, want %q", pr.Text, in.Prompt)
@@ -131,14 +132,14 @@ func TestBuildWorktreeActiveClaude(t *testing.T) {
 		t.Fatalf("Build: %v", err)
 	}
 
-	want := []OpKind{OpWorktreeCreate, OpTabRename, OpAgentStart, OpAgentPrompt}
+	want := []OpKind{OpWorktreeCreate, OpAgentStart, OpAgentPrompt}
 	if got := kindsOf(ops); !reflect.DeepEqual(got, want) {
 		t.Fatalf("op kinds = %v, want %v", got, want)
 	}
 
-	ag := ops[2].Agent
+	ag := ops[1].Agent
 	if ag == nil {
-		t.Fatal("ops[2].Agent is nil")
+		t.Fatal("ops[1].Agent is nil")
 	}
 	if ag.Name != AgentName(in.Title) {
 		t.Errorf("Agent.Name = %q, want %q", ag.Name, AgentName(in.Title))
@@ -183,9 +184,9 @@ func TestBuildWorktreeNewSpaceUnchanged(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Build: %v", err)
 	}
-	want := []OpKind{OpWorktreeCreate, OpTabRename, OpAgentStart}
+	want := []OpKind{OpWorktreeCreate, OpAgentStart}
 	if got := kindsOf(ops); !reflect.DeepEqual(got, want) {
-		t.Fatalf("op kinds = %v, want %v -- new-space placement must not append anything but the tab's name", got, want)
+		t.Fatalf("op kinds = %v, want %v -- new-space placement must not append anything", got, want)
 	}
 	if !ops[0].Worktree.Focus {
 		t.Error("worktree op Focus = false, want true: the worktree's space is where the session runs, so it owns focus")
@@ -262,7 +263,7 @@ func TestBuildNewSpacePlacement(t *testing.T) {
 		t.Fatalf("Build: %v", err)
 	}
 
-	want := []OpKind{OpWorkspaceCreate, OpTabRename, OpAgentStart}
+	want := []OpKind{OpWorkspaceCreate, OpAgentStart}
 	if got := kindsOf(ops); !reflect.DeepEqual(got, want) {
 		t.Fatalf("op kinds = %v, want %v", got, want)
 	}
@@ -282,66 +283,72 @@ func TestBuildNewSpacePlacement(t *testing.T) {
 	}
 }
 
-// TestBuild_NamesEveryTabItCreates pins which plans carry an OpTabRename:
-// exactly the two whose topology op opens a space, because `workspace
-// create` and `worktree create` label the SPACE and leave its first tab
-// with herdr's default, its number. The `tab` placements name their tab at
-// creation (`tab create --label`), and `split here` creates no tab at all
-// -- renaming the tab a split lands in would rename one the user owns.
-func TestBuild_NamesEveryTabItCreates(t *testing.T) {
+// TestBuild_RenamesNoTab pins placement spec §15.5: no placement shape's
+// plan renames a tab. A `new space` or worktree session's tab keeps
+// herdr's default name, its number, because `workspace create` and
+// `worktree create` label the SPACE and herdr hides the tab of a one-tab
+// space only while that tab has no label of its own. So those two plans go
+// straight from the space op to the agent's launch. The `tab` placements
+// still name their tab at creation (`tab create --label`), and `split here`
+// creates no tab at all.
+//
+// Checked as an allow-list of what may follow the topology op rather than
+// by looking for a rename kind, so the test still means something once
+// that kind no longer exists.
+func TestBuild_RenamesNoTab(t *testing.T) {
 	cases := []struct {
-		name        string
-		worktree    bool
-		placement   Placement
-		wantTopo    OpKind
-		wantsRename bool
+		name      string
+		worktree  bool
+		placement Placement
+		wantTopo  OpKind
 	}{
-		{"new space", false, PlacementNewSpace, OpWorkspaceCreate, true},
-		{"worktree", true, PlacementNewSpace, OpWorktreeCreate, true},
-		{"tab here", false, PlacementTabHere, OpTabCreate, false},
-		{"tab in", false, PlacementTabIn, OpTabCreate, false},
-		{"split here", false, PlacementSplitHere, OpPaneSplit, false},
+		{"new space", false, PlacementNewSpace, OpWorkspaceCreate},
+		{"worktree", true, PlacementNewSpace, OpWorktreeCreate},
+		{"tab here", false, PlacementTabHere, OpTabCreate},
+		{"tab in", false, PlacementTabIn, OpTabCreate},
+		{"split here", false, PlacementSplitHere, OpPaneSplit},
+	}
+	// launchKind is the op that must come directly after the topology op,
+	// keyed on whether the account is pinned (Path B) or not (Path A).
+	launchKind := map[bool]OpKind{false: OpAgentStart, true: OpClauthLaunch}
+	afterTopology := map[OpKind]bool{
+		OpAgentStart:     true,
+		OpClauthLaunch:   true,
+		OpAwaitDetection: true,
+		OpAgentPrompt:    true,
 	}
 	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			in := validInput()
-			in.UseWorktree = tc.worktree
-			in.Placement = tc.placement
-			in.Space = Space{WorkspaceID: "wG", Label: "herdr-draft"}
+		for _, pinned := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/pinned=%t", tc.name, pinned), func(t *testing.T) {
+				in := validInput()
+				in.UseWorktree = tc.worktree
+				in.Placement = tc.placement
+				in.Space = Space{WorkspaceID: "wG", Label: "herdr-draft"}
+				in.Prompt = "implement the fix"
+				if pinned {
+					in.AccountPin = "work"
+				}
 
-			ops, err := Build(in)
-			if err != nil {
-				t.Fatalf("Build: %v", err)
-			}
-			if ops[0].Kind != tc.wantTopo {
-				t.Fatalf("ops[0] = %v, want %v", ops[0].Kind, tc.wantTopo)
-			}
-			var renames []Op
-			for _, op := range ops {
-				if op.Kind == OpTabRename {
-					renames = append(renames, op)
+				ops, err := Build(in)
+				if err != nil {
+					t.Fatalf("Build: %v", err)
 				}
-			}
-			if !tc.wantsRename {
-				if len(renames) != 0 {
-					t.Fatalf("op kinds = %v, want no OpTabRename", kindsOf(ops))
+				if ops[0].Kind != tc.wantTopo {
+					t.Fatalf("ops[0] = %v, want %v", ops[0].Kind, tc.wantTopo)
 				}
-				return
-			}
-			if len(renames) != 1 || ops[1].Kind != OpTabRename {
-				t.Fatalf("op kinds = %v, want exactly one OpTabRename, directly after the space op", kindsOf(ops))
-			}
-			r := ops[1].Rename
-			if r == nil {
-				t.Fatal("OpTabRename has no Rename request")
-			}
-			if r.Label != in.Title {
-				t.Errorf("Rename.Label = %q, want the title %q", r.Label, in.Title)
-			}
-			if r.TabID != "" {
-				t.Errorf("Rename.TabID = %q, want it empty -- only Execute knows which tab the space op made", r.TabID)
-			}
-		})
+				if got, want := ops[1].Kind, launchKind[pinned]; got != want {
+					t.Fatalf("op kinds = %v, want the launch %v directly after the topology op", kindsOf(ops), want)
+				}
+				for _, op := range ops[1:] {
+					if !afterTopology[op.Kind] {
+						t.Fatalf("op kinds = %v: %v is neither a launch nor the prompt -- a session's plan touches no tab after creating it", kindsOf(ops), op.Kind)
+					}
+				}
+				if tc.wantTopo == OpTabCreate && ops[0].Tab.Label != in.Title {
+					t.Errorf("Tab.Label = %q, want the title %q -- a tab placement names its tab at creation", ops[0].Tab.Label, in.Title)
+				}
+			})
+		}
 	}
 }
 

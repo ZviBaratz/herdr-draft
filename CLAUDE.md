@@ -21,7 +21,7 @@ every other document that code cites by section carries a prefix:
 | bare `spec §N` | `2026-08-31-herdr-draft-design.md` (v1) | — |
 | `v2 spec §N` | `2026-09-02-herdr-draft-v2-design.md` | v1's §6 (the form) and §7 (skin & mouse) |
 | `v3 spec §N` | `2026-09-02-herdr-draft-v3-design.md` | v2's §4 (the screen), §7 (skin, palette, mouse), §9 (degradation) and §6's `account` row; its §13 itemises every superseded sentence |
-| `placement spec §N` | `2026-09-03-placement-and-pane-ownership-design.md` | parts of v1, v2 and v3, itemised in its §12; its own §14 then reverses its §5.3 and §6.1, and §15 names the tab a session opens |
+| `placement spec §N` | `2026-09-03-placement-and-pane-ownership-design.md` | parts of v1, v2 and v3, itemised in its §12; its own §14 then reverses its §5.3 and §6.1, §15 names the tab a session opens, and §15.5 reverses that for a new space |
 | `spawn-skill spec §N` | `2026-09-16-spawn-skill-design.md` | — |
 | `reap spec §N` | `2026-09-17-pane-reaper-ready-design.md` | amends v2's §6, §8, §10, §11 and §13 and v1's §12; its §12 itemises |
 | `agent-options spec §N` | `2026-09-18-agent-options-design.md` | reverses v1's §3 and §16 item 3 and v2's §16, and amends v3's §4 and §7.2, v2's §8, §11 and §13 and v1's §12; its §12 itemises |
