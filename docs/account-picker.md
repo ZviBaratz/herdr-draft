@@ -35,6 +35,24 @@ shows one of these:
 | `sign in again`, in red | a credential whose last refresh was rejected as revoked or invalid. Run `clauth login` for that profile | no: the create is refused |
 | anything else, in the warning colour | a state a newer clauth added, in clauth's own words | yes |
 
+**The session model's own window.** clauth also reports a weekly window for
+one model, such as `7d fable`. An account can read `7d 65%` while its Fable
+week is spent, and a Fable session will not run there. When the session
+launches with a model, from the `options` row or a `--model` in
+`[agents.extra_args]`, the row and the account list show that model's window
+too: `alpha-1 · Max 20x · 5h 12% · 7d 65% · 7d fable 100%`. In the list it is
+a figure with no gauge, after the shared week. A list too narrow for it drops
+it whole and reads as it would without it.
+
+A window is the model's when its label is `7d` followed by a word of the
+model's name: `fable` and `claude-fable-5-2` both find `7d fable`, and
+`opus[1m]` finds `7d opus`. clauth calls its labels display strings rather
+than keys, so herdr-draft shows nothing whenever it cannot tell: when the
+session has no model, when no window matches, or when more than one does.
+A model with no window of its own, such as `sonnet` while clauth reports only
+`7d fable`, leaves the row and the list as they are: the shared `5h` and `7d`
+windows are the ones that apply to it.
+
 **When the row says `unavailable`**, clauth is installed but herdr-draft
 could not read it: it exited with an error, its output did not parse, or it
 did not answer within thirty seconds. The reason is on the row. Focusing the
@@ -158,8 +176,10 @@ class other than `eligible` follows the figures in the same colour:
 word's room: one longer than 24 cells is cut.
 
 In the account list the same entry is marked `!`, and the class and a model
-window at 95% or more are named on a line under the list, since the list has
-no column for either.
+window at 95% or more are named on a line under the list. The list has no
+column for a class. It has one for the session model's own window when clauth
+reports one (see [The account row](#the-account-row)), but a narrow popup
+drops that column, so the line under the list names a spent one at any width.
 
 `create` prints the class with its reason, and a model window at 95% or
 more, on stderr. Its `--json` carries the class and reason as `account_pick`,

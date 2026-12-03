@@ -72,6 +72,19 @@ for why a heading here may read `unreleased`.
     still fails the start.
   - **On by default.** `[worktree] inherit_trust = false` turns it off. Only
     `config.toml` can set it.
+- **The account list shows the session model's own window** (#385). clauth
+  reports a weekly window per model, such as `7d fable`, and an account can
+  read `7d 65%` while its Fable week is spent. When the session launches
+  with a model, from the `options` row or `[agents.extra_args]`, the
+  account row and every profile in the account list now carry that model's
+  window: `alpha-1 · Max 20x · 5h 12% · 7d 65% · 7d fable 100%`, in the
+  warning colour at 95% or more. In the list it is a figure without a gauge,
+  after the shared week; at the popup's own width the reset time gives up
+  the cells it needs, and a terminal too narrow for it drops it whole, so
+  the list reads as before. A window is the model's when its label is `7d` and a
+  word of the model's name, so `fable`, `claude-fable-5-2` and `fable[1m]`
+  all find `7d fable`. With no model on the launch, no window of the
+  model's own, or more than one that could be, nothing changes.
 
 ### Changed
 

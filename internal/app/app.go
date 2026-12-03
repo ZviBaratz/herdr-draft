@@ -2609,6 +2609,21 @@ func (m Model) pickerSession() (model, effort string) {
 	return launch[agentopts.ModelOption], launch[agentopts.EffortOption]
 }
 
+// syncSessionModelWindow tells the account row which of clauth's windows
+// applies to the session's model alone (#385): clauth.ModelWindowLabel over
+// the profiles last loaded and the model pickerSession reads, the same model
+// the picker is told. The label is chosen from both, so it is called where
+// either can change: syncDerivedInertness, which every routed message, a
+// project's own defaults and the form opening all reach, for the model; and
+// handleClauthResult and recoverAccountRow for the profiles.
+func (m Model) syncSessionModelWindow() {
+	if m.account == nil {
+		return
+	}
+	model, _ := m.pickerSession()
+	m.account.SetSessionModelWindow(clauth.ModelWindowLabel(m.clauthStatus, model))
+}
+
 // pickerSessionKey is pickerSession as one comparable value, for
 // reactToChanges' snapshot.
 func (m Model) pickerSessionKey() string {
@@ -3736,6 +3751,12 @@ func (m *Model) syncDerivedInertness() {
 	if kind := m.agent.Value(); kind != m.options.Kind() {
 		m.options.SetKind(kind, kindOptions(m.cfg, kind))
 	}
+	// The session's model follows the agent and options rows, so its window
+	// does too. Here rather than beside the picker's own re-ask in
+	// reactToChanges: a project's remembered kind lands with the dir check,
+	// which reaches this function and not that one (independent review of
+	// #385).
+	m.syncSessionModelWindow()
 }
 
 // kindOptions is everything the options row needs about one agent kind:

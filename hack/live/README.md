@@ -125,6 +125,26 @@ with no `LINEAR_API_KEY` set, nothing outranks it, and the default binary
 would use it against the real Linear. Through `just live` the same config is
 fine, because the stub's key wins.
 
+## `--clauth FILE`: another account list
+
+The stub clauth answers with two profiles whose windows are labelled `5h`
+and `week`. `--clauth FILE` makes it print FILE instead, as `clauth status
+--json` would; the file is checked for JSON before the form runs, since one
+that does not parse would reach the screen as the account row's
+`unavailable` and read as a finding about the form. `clauth-model-window.json`
+here is three profiles that each report a `7d fable` window (#385). Pair it
+with a `--config` whose `[agents.options.claude]` sets `model = "fable"`, and
+click the account row (line 11 at the popup's size, 10 at 80x24):
+
+```console
+$ just live --size 101x30 --config fable.toml --clauth hack/live/clauth-model-window.json --click 4,11
+11  ▌ account    active · Max 20x · 5h 12% · 7d 65% · 7d fable 100%
+14    ! alpha-1 ●  Max 20x  █░░░░░░░░░  5h 12%  ███████░░░  7d 65%  7d fable 100%          rate limited
+```
+
+Its windows carry no reset time, so the reset column is empty. A copy with
+`resets_at` a few hours ahead shows the column giving way to the figure.
+
 ## `--slow-startup`: the rows that are only on screen for a moment
 
 The popup draws before its three slow reads answer (#293), so `issue` and

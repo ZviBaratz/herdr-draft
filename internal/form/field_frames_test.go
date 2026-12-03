@@ -527,6 +527,33 @@ func TestFrames_AccountExpired(t *testing.T) {
 	assertFrame(t, "account-expired-101x30", buildAccountExpiredForm(theme.Default()), 101, 30)
 }
 
+// buildAccountModelWindowForm is the account list for a Fable session (#385):
+// the app has named `7d fable` as the session model's own window, and the
+// live profile is spent there while its shared week reads 65%.
+func buildAccountModelWindowForm(palette theme.Palette) Model {
+	f := NewAccountField(palette)
+	f.SetAgentIsClaude(true)
+	f.SetProfiles(modelWindowStatus(), sampleNow())
+	f.SetSessionModelWindow(fableWindowLabel)
+	f.Focus()
+	return fieldFrame(palette, f)
+}
+
+// TestFrames_AccountModelWindow is the list at the popup's own size: every
+// profile's Fable figure after its shared week, no gauge, the reset time
+// giving up the cells it took; and the row above, whose spent `7d fable
+// 100%` is in the warning colour.
+func TestFrames_AccountModelWindow(t *testing.T) {
+	assertFrame(t, "account-model-window-101x30", buildAccountModelWindowForm(theme.Default()), 101, 30)
+}
+
+// TestFrames_AccountModelWindowNarrow is the same list at 80 columns, where
+// the figure does not fit: it is dropped whole, the list reads as it does
+// with no window named, and the row above still carries the spent window.
+func TestFrames_AccountModelWindowNarrow(t *testing.T) {
+	assertFrame(t, "account-model-window-80x24", buildAccountModelWindowForm(theme.Default()), 80, 24)
+}
+
 // buildAgentPanelForm focuses AgentField over more kinds than fit its
 // favorites row, which in v1 hid the rest behind a "more…" chip and in v2
 // simply lists them all in the panel.
