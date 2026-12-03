@@ -77,7 +77,7 @@ func TestBuildRemoteWorktreeCutsFromTheRemoteClone(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Build: %v", err)
 	}
-	if got, want := kindsOf(ops), []OpKind{OpWorktreeCreate, OpTabRename, OpAgentStart}; !reflect.DeepEqual(got, want) {
+	if got, want := kindsOf(ops), []OpKind{OpWorktreeCreate, OpAgentStart}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("kinds = %v, want %v", got, want)
 	}
 	if got := ops[0].Worktree.Cwd; got != devMachine.Dir {

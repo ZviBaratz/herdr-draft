@@ -2172,15 +2172,10 @@ func (m Model) handleSubmitProgress(msg submitProgressMsg) (Model, tea.Cmd) {
 		case plan.StepFailed:
 			step.Detail = submitStepError(msg.progress.Err, msg.progress.Label)
 		case plan.StepFailedNonFatal:
+			// A worktree step's caveat (#221) already opens with what is
+			// wrong, so it needs no prefix to read as a consequence rather
+			// than a stop.
 			step.Detail = submitStepError(msg.progress.Err, msg.progress.Label)
-			if msg.progress.Kind == plan.OpTabRename {
-				// The row's seeded detail was the tab's intended name,
-				// which is now exactly what it did not get. The prefix is
-				// what makes the error read as a consequence rather than a
-				// stop: the rows below this one go on running. A worktree
-				// step's caveat (#221) already opens with what is wrong.
-				step.Detail = "not named: " + step.Detail
-			}
 		}
 		if note := msg.progress.Note; note != "" {
 			// Beside the row's own words rather than in place of them, and
@@ -2280,7 +2275,7 @@ func submitStepLabel(op plan.Op, in plan.Input) string {
 		return "worktree"
 	case plan.OpWorkspaceCreate:
 		return "workspace"
-	case plan.OpTabCreate, plan.OpTabRename:
+	case plan.OpTabCreate:
 		return "tab"
 	case plan.OpPaneSplit:
 		return "pane"
@@ -2318,14 +2313,6 @@ func submitStepDetail(op plan.Op, in plan.Input) string {
 		return in.Branch + " from " + base
 	case plan.OpWorkspaceCreate, plan.OpTabCreate, plan.OpPaneSplit:
 		return in.Title
-	case plan.OpTabRename:
-		// The name the tab is being given, read off the op rather than
-		// assumed to be the title -- the same reason the agent row reads
-		// op.Agent.Name.
-		if op.Rename != nil {
-			return op.Rename.Label
-		}
-		return ""
 	case plan.OpAgentStart:
 		if op.Agent != nil {
 			return withOptions(op.Agent.Name, in)

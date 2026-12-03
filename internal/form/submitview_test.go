@@ -176,7 +176,6 @@ func TestFrames_DeadEndNothingCreated(t *testing.T) {
 	v := newSubmitTestView()
 	v.SetSteps([]Step{
 		{Label: "worktree", Detail: "linked_worktree_source: New and open worktree actions start from the repo parent workspace.", State: plan.StepFailed},
-		{Label: "tab", State: plan.StepPending},
 		{Label: "claude", State: plan.StepPending},
 	})
 	v.SetDeadEnd(plan.ExecResult{FailedIndex: 0, NothingCreated: true}, "zvi/fix-login-redirect-loop")
@@ -190,7 +189,6 @@ func TestFrames_DeadEndWithoutEvidence(t *testing.T) {
 	v := newSubmitTestView()
 	v.SetSteps([]Step{
 		{Label: "worktree", Detail: "fatal: '/wt/herdr-draft/zvi-fix-login-redirect-loop' already exists", State: plan.StepFailed},
-		{Label: "tab", State: plan.StepPending},
 		{Label: "claude", State: plan.StepPending},
 	})
 	v.SetDeadEnd(plan.ExecResult{FailedIndex: 0}, "zvi/fix-login-redirect-loop")
@@ -205,7 +203,6 @@ func TestFrames_DeadEndAtTheSmallestPopup(t *testing.T) {
 	v := newSubmitTestView()
 	v.SetSteps([]Step{
 		{Label: "worktree", Detail: "fatal: '/wt/herdr-draft/zvi-fix-login-redirect-loop' already exists", State: plan.StepFailed},
-		{Label: "tab", State: plan.StepPending},
 		{Label: "claude", State: plan.StepPending},
 		{Label: "prompt", State: plan.StepPending},
 	})
@@ -1136,12 +1133,12 @@ func TestSubmitView_WaitingStepHasItsOwnGlyph(t *testing.T) {
 	}
 }
 
-// sampleStepsNonFatal is a worktree session whose tab kept herdr's name:
-// the rename step failed, and the launch below it went on regardless.
+// sampleStepsNonFatal is a worktree session whose branch was left tracking
+// the base it was cut from (#221): the worktree step finished with that
+// caveat, and the launch below it went on regardless.
 func sampleStepsNonFatal() []Step {
 	return []Step{
-		{Label: "worktree", Detail: "zvi/fix-login-redirect-loop from main", State: plan.StepDone},
-		{Label: "tab", Detail: "not named: herdr tab rename w3:t1 Fix login redirect loop: exit status 1", State: plan.StepFailedNonFatal},
+		{Label: "worktree", Detail: "branch zvi/fix-login-redirect-loop still tracks origin/develop, the branch it was cut from (could not lock config file .git/config: File exists); `git branch --unset-upstream zvi/fix-login-redirect-loop` finishes the job", State: plan.StepFailedNonFatal},
 		{Label: "claude", Detail: "starting under clauth alpha-2", State: plan.StepRunning},
 		{Label: "prompt", State: plan.StepPending},
 	}
@@ -1158,7 +1155,7 @@ func TestFrames_ProgressPastANonFatalStep(t *testing.T) {
 
 // TestSubmitView_NonFatalStepHasItsOwnGlyph: a step that failed without
 // stopping the plan must not look like any of the other four. Blank is a
-// pending row; ✓ would claim the tab was named; ✗ says the plan stopped,
+// pending row; ✓ would claim nothing was left to do; ✗ says the plan stopped,
 // which it did not; and … says it is waiting on the user, who has nothing
 // to do.
 func TestSubmitView_NonFatalStepHasItsOwnGlyph(t *testing.T) {
@@ -1167,15 +1164,15 @@ func TestSubmitView_NonFatalStepHasItsOwnGlyph(t *testing.T) {
 
 	var row string
 	for _, l := range strippedFrameLines(v, 80, 24) {
-		if strings.Contains(l, "tab") && strings.Contains(l, "not named") {
+		if strings.Contains(l, "worktree") && strings.Contains(l, "still tracks") {
 			row = l
 			break
 		}
 	}
 	if row == "" {
-		t.Fatalf("no tab row in\n%s", strippedFrame(v, 80, 24))
+		t.Fatalf("no worktree row in\n%s", strippedFrame(v, 80, 24))
 	}
-	glyph := strings.TrimSpace(row[:strings.Index(row, "tab")])
+	glyph := strings.TrimSpace(row[:strings.Index(row, "worktree")])
 	if glyph == "" {
 		t.Fatal("non-fatal row has no glyph at all -- a pending row already looks like that")
 	}
@@ -1191,7 +1188,7 @@ func TestSubmitView_NonFatalStepHasItsOwnGlyph(t *testing.T) {
 // state has.
 func TestSubmitView_NonFatalStepWithNoDetailSaysSo(t *testing.T) {
 	v := newSubmitTestView()
-	v.SetSteps([]Step{{Label: "tab", State: plan.StepFailedNonFatal}})
+	v.SetSteps([]Step{{Label: "worktree", State: plan.StepFailedNonFatal}})
 	if frame := strippedFrame(v, 80, 24); !strings.Contains(frame, "failed, continuing") {
 		t.Errorf("ViewAt(80,24) = %q, want the row to say it failed and the run went on", frame)
 	}
@@ -1297,7 +1294,6 @@ func TestSubmitView_StepCounterReturnsOnceTheDialogIsAnswered(t *testing.T) {
 func sampleStepsDoneWithWarning() []Step {
 	return []Step{
 		{Label: "worktree", State: plan.StepFailedNonFatal, Detail: "branch zvi/fix-login-redirect-loop still tracks origin/develop, the branch it was cut from (could not lock config file .git/config: File exists); `git branch --unset-upstream zvi/fix-login-redirect-loop` finishes the job"},
-		{Label: "tab", Detail: "Fix login redirect loop", State: plan.StepDone},
 		{Label: "claude", Detail: "starting under clauth alpha-2", State: plan.StepDone},
 		{Label: "prompt", State: plan.StepDone},
 	}
@@ -1327,7 +1323,7 @@ func TestSubmitView_DoneWithWarningsSaysTheWholeReason(t *testing.T) {
 			t.Errorf("frame does not say %q:\n%s", want, frame)
 		}
 	}
-	for _, gone := range []string{"step 4 of 4", "keep it", "remove it"} {
+	for _, gone := range []string{"step 3 of 3", "keep it", "remove it"} {
 		if strings.Contains(frame, gone) {
 			t.Errorf("frame still says %q once the create is done:\n%s", gone, frame)
 		}
@@ -1349,11 +1345,14 @@ func TestSubmitView_DoneWithWarningsHighlightsTheWarning(t *testing.T) {
 
 // TestSubmitView_TwoWarningsKeepTheWorktreeCommandWhenClipped: the body is
 // clipped from the top, so the warning with the command to run goes last.
-// The worktree step comes first in the plan, and the tab's cosmetic warning
-// after it, so step order put the command first in line to be cut.
+// The worktree step comes first in the plan, so step order would put its
+// command first in line to be cut by a warning from any later step. No
+// later step can warn today -- a failed tab rename was the one until
+// placement spec §15.5 -- so the second warning here is hypothetical; the
+// view takes whatever steps it is handed.
 func TestSubmitView_TwoWarningsKeepTheWorktreeCommandWhenClipped(t *testing.T) {
 	steps := sampleStepsDoneWithWarning()
-	steps[1] = Step{Label: "tab", Detail: "not named: herdr tab rename w3:t1 Fix login redirect loop: exit status 1", State: plan.StepFailedNonFatal}
+	steps[1] = Step{Label: "claude", Detail: "started, with a caveat a later step might one day report", State: plan.StepFailedNonFatal}
 	v := newSubmitTestView()
 	v.SetSteps(steps)
 	v.SetDoneWithWarnings()

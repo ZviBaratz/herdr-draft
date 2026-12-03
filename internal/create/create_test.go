@@ -289,10 +289,6 @@ func (r *fakeRunner) TabCreate(_ context.Context, req herdrc.TabCreateReq) (herd
 	return r.nextTabIn(req.Workspace), nil
 }
 
-func (r *fakeRunner) TabRename(_ context.Context, req herdrc.TabRenameReq) error {
-	return r.record("TabRename", req.TabID, req.Label)
-}
-
 // TabFocus is never called by `create`, which has no popup to bring back
 // (#375); it is recorded so a test would see it if it were.
 func (r *fakeRunner) TabFocus(_ context.Context, tabID string) error {
@@ -641,27 +637,33 @@ func TestExitZero_CreatesASession(t *testing.T) {
 		}
 	}
 	// Progress is one line per step, on stderr.
-	if got := strings.Count(h.stderr.String(), "... ok"); got != 3 {
+	if got := strings.Count(h.stderr.String(), "... ok"); got != 2 {
 		t.Errorf("stderr = %q, want one progress line per op", h.stderr)
 	}
-	// The workspace's own tab carries the title, not herdr's `1`.
-	if !slices.Contains(h.runner.calls, "TabRename(tT1,fix login redirect)") {
-		t.Errorf("calls = %v, want the new workspace's tab named for the session", h.runner.calls)
+	// The workspace's own tab keeps herdr's name, its number, so herdr
+	// hides it on a one-tab space (placement spec §15.5): nothing the run
+	// asks of herdr addresses a tab.
+	for _, c := range h.runner.calls {
+		if strings.HasPrefix(c, "Tab") {
+			t.Errorf("calls = %v, want no tab call for a new workspace", h.runner.calls)
+		}
 	}
 }
 
-// TestExitZero_ATabThatKeptHerdrsNameIsStillACreate: naming the tab is
-// cosmetic, so its failure is a progress line and nothing more. Exit 0,
-// the created line on stdout, and no failure line -- a caller that reads
-// the exit code or the JSON `ok` must see the session it got, and one that
-// reads stderr sees why its tab is still called `1`.
-func TestExitZero_ATabThatKeptHerdrsNameIsStillACreate(t *testing.T) {
+// TestExitZero_AWorktreeCaveatIsStillACreate: a step that finishes
+// StepFailedNonFatal is a progress line and nothing more. The worktree
+// step reports one when the new branch still tracks the remote-tracking
+// base it was cut from and the unset failed (#221). Exit 0, the created
+// line on stdout, and no failure line -- a caller that reads the exit code
+// or the JSON `ok` must see the session it got, and one that reads stderr
+// sees what is left to do. (Until placement spec §15.5 this was pinned on
+// a failed tab rename, the other step that could end non-fatal.)
+func TestExitZero_AWorktreeCaveatIsStillACreate(t *testing.T) {
 	for _, asJSON := range []bool{false, true} {
 		t.Run(fmt.Sprintf("json=%v", asJSON), func(t *testing.T) {
-			h := newHarness(t)
-			h.runner.failAt = "TabRename"
-			h.runner.failErr = errors.New(`{"error":{"code":"tab_not_found"}}`)
-			args := []string{"--title", "fix login redirect", "--no-worktree"}
+			h, repo := unsetBlockedHarness(t)
+			args := []string{"--title", "fix login redirect", "--worktree", "--project", repo,
+				"--branch", "zvi/fix-login", "--base", "origin/develop"}
 			if asJSON {
 				args = append(args, "--json")
 			}
@@ -673,8 +675,9 @@ func TestExitZero_ATabThatKeptHerdrsNameIsStillACreate(t *testing.T) {
 				t.Fatalf("calls = %v, want the run to have gone on to start the agent", h.runner.calls)
 			}
 			stderr := h.stderr.String()
-			if !strings.Contains(stderr, "[2/3] naming tab ... failed, continuing: ") || !strings.Contains(stderr, "tab_not_found") {
-				t.Errorf("stderr = %q, want the rename's own line to say it failed, that the run went on, and why", stderr)
+			if !strings.Contains(stderr, "] creating worktree ... failed, continuing: ") ||
+				!strings.Contains(stderr, "git branch --unset-upstream zvi/fix-login") {
+				t.Errorf("stderr = %q, want the worktree's own line to say it failed, that the run went on, and the command that finishes the job", stderr)
 			}
 			if strings.Contains(stderr, "herdr-draft create: failed") {
 				t.Errorf("stderr = %q, want no failure line for a run that created its session", stderr)
@@ -700,6 +703,40 @@ func TestExitZero_ATabThatKeptHerdrsNameIsStillACreate(t *testing.T) {
 			}
 		})
 	}
+}
+
+// unsetBlockedHarness is a harness whose worktree create really happens in
+// a clone with an origin/develop, leaves the new branch tracking it the way
+// git's default branch.autoSetupMerge does, and then locks the clone's
+// config, so the unset that follows fails. It returns the clone, which is
+// the project.
+func unsetBlockedHarness(t *testing.T) (*harness, string) {
+	t.Helper()
+	// branch.autoSetupMerge=always in a developer's own config would make
+	// the tracking deliberate, and the step would have nothing to report.
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("GIT_CONFIG_SYSTEM", os.DevNull)
+	upstream := gitRepo(t)
+	gitDo(t, upstream, "checkout", "-qb", "develop")
+	gitDo(t, upstream, "commit", "-q", "--allow-empty", "-m", "develop's own")
+	gitDo(t, upstream, "checkout", "-q", "main")
+	repo := filepath.Join(t.TempDir(), "clone")
+	gitDo(t, upstream, "clone", "-q", upstream, repo)
+
+	h := newHarness(t)
+	h.git.commits = repoCommitsIn(repo)
+	checkout := filepath.Join(t.TempDir(), "wt")
+	h.runner.worktreeAdd = func(req herdrc.WorktreeCreateReq) string {
+		gitDo(t, repo, "worktree", "add", "-q", "--no-track", "-b", req.Branch, checkout, req.Base)
+		gitDo(t, repo, "branch", "--set-upstream-to="+req.Base, req.Branch)
+		// Another git writing the config at the same moment: git takes
+		// this lock for every config write.
+		if err := os.WriteFile(filepath.Join(repo, ".git", "config.lock"), nil, 0o644); err != nil {
+			t.Fatalf("lock config: %v", err)
+		}
+		return checkout
+	}
+	return h, repo
 }
 
 // TestExitOne_ARefusedLaunchCarriesThePaneIntoTheReport is the end-to-end

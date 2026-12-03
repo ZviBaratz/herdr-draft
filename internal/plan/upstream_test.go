@@ -2,6 +2,7 @@ package plan
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -169,14 +170,13 @@ func TestExecuteLeavesAnUpstreamItDidNotCause(t *testing.T) {
 	}
 }
 
-// A failed unset does not fail the create: the checkout exists and the
-// agent is next. The worktree step says what is still wrong and the command
-// that fixes it, the way a tab that kept its number is reported.
-func TestExecuteReportsAnUpstreamItCouldNotUnset(t *testing.T) {
-	repo := upstreamClone(t)
-	path := filepath.Join(t.TempDir(), "wt")
+// unsetBlockedRunner is a runner whose worktree create leaves the new
+// branch tracking origin/develop and then locks repo's config, so the
+// unset that follows fails and the worktree step ends StepFailedNonFatal.
+func unsetBlockedRunner(t *testing.T, repo, path string) *mockRunner {
+	t.Helper()
 	track := trackingWorktreeAdd(t, repo, path, "origin/develop")
-	m := &mockRunner{
+	return &mockRunner{
 		topo: createdTopo(path, "zvi/session"),
 		onWorktreeCreate: func(req herdrc.WorktreeCreateReq) {
 			track(req)
@@ -187,6 +187,16 @@ func TestExecuteReportsAnUpstreamItCouldNotUnset(t *testing.T) {
 			}
 		},
 	}
+}
+
+// A failed unset does not fail the create: the checkout exists and the
+// agent is next. The worktree step says what is still wrong and the command
+// that fixes it, in its own state rather than StepFailed, which every
+// caller reads as "the plan stopped here".
+func TestExecuteReportsAnUpstreamItCouldNotUnset(t *testing.T) {
+	repo := upstreamClone(t)
+	path := filepath.Join(t.TempDir(), "wt")
+	m := unsetBlockedRunner(t, repo, path)
 	in := worktreeInput(repo, "zvi/session")
 	in.BaseRef = "origin/develop"
 	ops, err := Build(in)
@@ -221,6 +231,50 @@ func TestExecuteReportsAnUpstreamItCouldNotUnset(t *testing.T) {
 	}
 	if !callsInclude(m.calls, "AgentStart(") {
 		t.Errorf("calls = %v: the plan stopped after the worktree step", m.calls)
+	}
+}
+
+// TestExecuteAnUpstreamCaveatDoesNotMaskALaterFailure: a step that finished
+// StepFailedNonFatal must not become the failure the caller reports. The
+// step that stopped the plan is the one FailedIndex names, and the prompt
+// still comes back for manual paste. Every progress event carries its own
+// op's kind, which is what lets a caller word the caveat's row apart from
+// the failure's. (Until placement spec §15.5 this was pinned on a failed
+// tab rename, the other step that could end non-fatal.)
+func TestExecuteAnUpstreamCaveatDoesNotMaskALaterFailure(t *testing.T) {
+	repo := upstreamClone(t)
+	path := filepath.Join(t.TempDir(), "wt")
+	m := unsetBlockedRunner(t, repo, path)
+	m.awaitErr = errors.New("detection timed out")
+	in := worktreeInput(repo, "zvi/session")
+	in.BaseRef = "origin/develop"
+	in.AccountPin = "work"
+	in.Prompt = "go"
+	ops, err := Build(in)
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	var got []Progress
+	result := Execute(context.Background(), m, ops, ExecOpts{}, func(p Progress) { got = append(got, p) })
+
+	if want := indexOfKind(ops, OpAwaitDetection); result.FailedIndex != want {
+		t.Fatalf("FailedIndex = %d, want %d (the detection that stopped the plan)", result.FailedIndex, want)
+	}
+	if result.PromptText != PromptText(in) {
+		t.Errorf("PromptText = %q, want the undelivered prompt back", result.PromptText)
+	}
+	wt := indexOfKind(ops, OpWorktreeCreate)
+	var lastWorktree *Progress
+	for i := range got {
+		if got[i].Index == wt {
+			lastWorktree = &got[i]
+		}
+		if want := ops[got[i].Index].Kind; got[i].Kind != want {
+			t.Errorf("progress %+v carries Kind %v, want its op's, %v", got[i], got[i].Kind, want)
+		}
+	}
+	if lastWorktree == nil || lastWorktree.State != StepFailedNonFatal {
+		t.Fatalf("worktree step's last progress = %+v, want StepFailedNonFatal", lastWorktree)
 	}
 }
 
