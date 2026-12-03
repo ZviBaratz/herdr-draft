@@ -452,3 +452,35 @@ func TestTitleField_UnlabelledSessionIsSkipped(t *testing.T) {
 		t.Errorf("the panel drew %d session rows, want 1 -- the unlabelled workspace must not occupy one", rows)
 	}
 }
+
+// TestTitleField_ANarrowSessionListGivesTheRepoTheRoomThePaneCountCouldNotUse
+// pins what widgets.Picker's readmit pass (#385) does to this list. The pane
+// count outranks the repository, so it is kept, cut, longest. But at the
+// widths where even its DropBelow does not fit, the room it was given goes
+// back to the repository when the repository's whole name fits there,
+// instead of standing empty. Before, both were dropped.
+func TestTitleField_ANarrowSessionListGivesTheRepoTheRoomThePaneCountCouldNotUse(t *testing.T) {
+	f := NewTitleField(theme.Default())
+	f.SetSessions([]Session{{Label: "fix-login", Status: "idle", Panes: 12, Repo: "api"}})
+
+	repoInPaneCountsPlace := false
+	for width := 10; width <= 60; width++ {
+		panel := ansi.Strip(f.Panel(width, f.PanelRows()))
+		var line string
+		for candidate := range strings.SplitSeq(panel, "\n") {
+			if strings.Contains(candidate, "fix-login") {
+				line = candidate
+			}
+		}
+		if !strings.Contains(line, " api") || strings.Contains(line, "pane") {
+			continue
+		}
+		repoInPaneCountsPlace = true
+		if !strings.Contains(line, "idle") {
+			t.Errorf("at %d the repository came back over the status word: %q", width, line)
+		}
+	}
+	if !repoInPaneCountsPlace {
+		t.Error("at no width does the repository take the room a pane count too narrow to draw left")
+	}
+}

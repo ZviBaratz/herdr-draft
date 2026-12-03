@@ -940,6 +940,65 @@ func TestPicker_DropBelowDropsRatherThanElides(t *testing.T) {
 	}
 }
 
+// TestPicker_DropBelowGivesBackRoomALaterDropFreed pins the drop pass's
+// second half: a column dropped to make room is drawn again when a column
+// dropped after it freed that room anyway. Dropping in shrink order alone
+// gave up the reset time for a column that then did not fit either, so the
+// row lost both where, without that column, it would have kept one (#385:
+// the account list's model window column, which is drawn whole or not at
+// all, cost the reset time at seven widths under the popup's).
+func TestPicker_DropBelowGivesBackRoomALaterDropFreed(t *testing.T) {
+	const wholeOrDropped = 1000 // past any width a cell here has
+	withWide := func() *Picker {
+		p := NewPicker(testPalette())
+		p.SetColumns(
+			PickerColumn{},
+			PickerColumn{},
+			PickerColumn{DropBelow: wholeOrDropped},
+			PickerColumn{DropBelow: 6},
+		)
+		p.SetItems(1, []PickerItem{
+			{ID: "a", Cells: []string{"alpha", "Team", "7d fable 38%", "in 2h11m"}},
+			{ID: "b", Cells: []string{"bravo", "Max 20x", "7d fable 91%", "in 45m"}},
+		})
+		return p
+	}
+	withoutWide := func() *Picker {
+		p := NewPicker(testPalette())
+		p.SetColumns(PickerColumn{}, PickerColumn{}, PickerColumn{DropBelow: 6})
+		p.SetItems(1, []PickerItem{
+			{ID: "a", Cells: []string{"alpha", "Team", "in 2h11m"}},
+			{ID: "b", Cells: []string{"bravo", "Max 20x", "in 45m"}},
+		})
+		return p
+	}
+
+	// The natural row is 38 cells (5 + 2 + 7 + 2 + 12 + 2 + 8). At 26 the
+	// reset time cannot give twelve cells and stay at six, so it is dropped;
+	// the wide column cannot give the two still over, so it is dropped too;
+	// and that leaves room for the whole reset time again.
+	if row := rowsOf(withWide(), 26, 2)[0]; !strings.Contains(row, "in 2h11m") || strings.Contains(row, "fable") {
+		t.Errorf("at 26 cells the row = %q, want the reset time back whole and the wide column gone", row)
+	}
+	// At 23 the room left is enough for the reset time cut, not whole, and
+	// no less than its DropBelow: it comes back cut, as it would be had the
+	// wide column never been declared.
+	if row := rowsOf(withWide(), 23, 2)[0]; !strings.Contains(row, "in 2h1") {
+		t.Errorf("at 23 cells the row = %q, want the reset time back at the room left", row)
+	}
+	// Wherever the wide column is dropped, the row is the one without it.
+	for width := 10; width <= 40; width++ {
+		got := rowsOf(withWide(), width, 2)
+		if strings.Contains(got[0], "fable") {
+			continue
+		}
+		if want := rowsOf(withoutWide(), width, 2); strings.Join(got, "\n") != strings.Join(want, "\n") {
+			t.Errorf("at %d cells, with the wide column dropped:\n%s\nwant the rows without it:\n%s",
+				width, strings.Join(got, "\n"), strings.Join(want, "\n"))
+		}
+	}
+}
+
 // TestPicker_DropBelowZeroNeverDrops is the default every other column in
 // the project relies on.
 func TestPicker_DropBelowZeroNeverDrops(t *testing.T) {
