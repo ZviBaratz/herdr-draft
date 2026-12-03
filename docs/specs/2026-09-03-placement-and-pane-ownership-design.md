@@ -1438,7 +1438,9 @@ scenario for a long `--title` and one for a long issue title.
   title row appends `· tab <name>` to the title, dim, eliding the head.
 - **Plan:** `plan.Input.TabLabel`, where `""` means the title. `nameTabOp`
   and `placementOp`'s `tab create --label` read it. The §5.2 claim needs
-  nothing, because the rename after it applies the name.
+  nothing, because the rename after it applies the name. (Since §15.5 there
+  is no `nameTabOp` and no rename after the claim; the claim would read
+  `TabLabel` itself.)
   `equivalence_test.go` gains a scenario that types the part on one side
   and passes the flag on the other.
 - **`create`:** `--tab-label NAME`, which is herdr's own word for it. It
