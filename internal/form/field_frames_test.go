@@ -590,6 +590,18 @@ func TestFrames_AccountWeeklySpent(t *testing.T) {
 	assertFrame(t, "account-weekly-spent-101x30", fieldFrame(theme.Default(), f), 101, 30)
 }
 
+// TestFrames_AccountOtherModelSpent is a session with no window of its own
+// over two `rate limited` accounts (#398). alpha-1 is spent for Fable alone,
+// so it can run this session and is bright. alpha-2's shared week is spent, so
+// it is dim.
+func TestFrames_AccountOtherModelSpent(t *testing.T) {
+	status := modelWindowStatus()
+	status.Profiles[1].Windows[1].UtilizationPct = 100
+	f := accountFieldOver(status, "")
+	f.Focus()
+	assertFrame(t, "account-other-model-spent-101x30", fieldFrame(theme.Default(), f), 101, 30)
+}
+
 // buildAgentPanelForm focuses AgentField over more kinds than fit its
 // favorites row, which in v1 hid the rest behind a "more…" chip and in v2
 // simply lists them all in the panel.

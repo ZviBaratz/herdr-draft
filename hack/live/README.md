@@ -147,7 +147,9 @@ $ just live --size 101x30 --config fable.toml --clauth hack/live/clauth-model-wi
 Its windows carry no reset time, so the reset column is empty. A copy with
 `resets_at` a few hours ahead shows the two gauges shortening to five cells to
 make room for it, and at 80x24 both gauges gone (#396). `alpha-1` still shows
-no reset time there: its `7d fable` window is the one in its way (#399).
+no reset time there: its `7d fable` window is the one in its way (#399). That
+window also makes its row dim while the model is `fable` (#398), which the
+printed screen cannot show, since it has no colours.
 
 ## `--slow-startup`: the rows that are only on screen for a moment
 

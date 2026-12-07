@@ -1064,6 +1064,9 @@ func (f *AccountField) autoWindowPct(i int) *float64 {
 // pass, one later and one by itself) -- the same split rowParts draws the
 // stack row's own state word with.
 //
+// An account that cannot run this session now is also drawn dim
+// (cannotRunSessionNow), which not every marked one is.
+//
 // Every warning still takes the `!`, `expired` included, and v3 spec §8.2
 // still gives the marker priority over `✓`. A pinned `expired` profile
 // therefore gives up its currency glyph, exactly as a pinned rate-limited
@@ -1121,13 +1124,37 @@ func (f *AccountField) profileItem(p clauth.Profile, content accountListContent)
 	}
 
 	return widgets.PickerItem{
-		ID:        p.Name,
-		Cells:     append(cells, modelWindow, reset),
-		Badge:     warning,
-		BadgeTone: tone,
-		Marker:    marker,
-		Current:   current,
+		ID:          p.Name,
+		Cells:       append(cells, modelWindow, reset),
+		Badge:       warning,
+		BadgeTone:   tone,
+		Marker:      marker,
+		Current:     current,
+		Discouraged: f.cannotRunSessionNow(p),
 	}
+}
+
+// cannotRunSessionNow reports whether p is an account this session is unlikely
+// to run on as things stand, which its list entry is drawn dim for (#398): its
+// credential is dead, or a window the session uses is one that marks it `rate
+// limited`. Those are the shared windows and the session model's own, the same
+// ones autoPickNeedsAttention reads from the picker's answer.
+//
+// It is narrower than the mark. A window of another model marks the entry and
+// does not dim it, because the account can still run this session. Neither
+// `expired` nor a state this form does not recognise dims one: the launch
+// refreshes the first, and nothing is known about the second.
+//
+// The session decides, not the screen: the model's window counts also where
+// the list has no room to draw it.
+func (f *AccountField) cannotRunSessionNow(p clauth.Profile) bool {
+	if f.status.AuthOf(p.Name) == clauth.AuthDead {
+		return true
+	}
+	return slices.ContainsFunc(f.rateLimitingWindows(p), func(w clauth.Window) bool {
+		isSessionModelWindow := f.sessionModelWindow != "" && w.Label == f.sessionModelWindow
+		return isSessionModelWindow || slices.Contains(accountWindowLabels, w.Label)
+	})
 }
 
 // accountWarning reports the profile's own warning text -- "" when no
@@ -1169,8 +1196,9 @@ func (f *AccountField) accountWarning(p clauth.Profile) (text string, tone widge
 // list draws it. A dead credential has none, because its mark is `auth failed`
 // however full its windows are.
 //
-// The mark (accountWarning) and the countdown beside it (resetHint) both read
-// this list, so a row cannot be marked for a window its countdown ignores.
+// The mark (accountWarning), the countdown beside it (resetHint) and the dim
+// tone (cannotRunSessionNow) all read this list, so a row cannot be marked for
+// a window its countdown ignores, or be dim for one it is not marked for.
 func (f *AccountField) rateLimitingWindows(p clauth.Profile) []clauth.Window {
 	if f.status.AuthOf(p.Name) == clauth.AuthDead {
 		return nil

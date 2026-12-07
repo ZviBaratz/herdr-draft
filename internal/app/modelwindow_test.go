@@ -5,12 +5,14 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/ZviBaratz/herdr-draft/internal/agentopts"
 	"github.com/ZviBaratz/herdr-draft/internal/clauth"
 	"github.com/ZviBaratz/herdr-draft/internal/config"
 	"github.com/ZviBaratz/herdr-draft/internal/herdrc"
+	"github.com/ZviBaratz/herdr-draft/internal/theme"
 )
 
 // spentFableFigure is what the account row says for the live profile of
@@ -188,4 +190,33 @@ func TestAModelFromExtraArgsNamesItsWindow(t *testing.T) {
 	if row := accountRowText(m); !strings.Contains(row, spentFableFigure) {
 		t.Errorf("with --model in extra_args the account row = %q, want %q", row, spentFableFigure)
 	}
+}
+
+// Choosing a model whose window is spent dims that account in the list, and
+// going back makes it bright again (#398).
+func TestChangingTheModelDimsTheAccountItCannotRunOn(t *testing.T) {
+	m := newTestModel(t, testSetup{
+		Clauth:       &fakeClauth{status: fableWindowStatus()},
+		ClauthStatus: fableWindowStatus(),
+	})
+	const spentProfile = "alpha-1"
+	palette := theme.Default()
+	assertSpentProfileIn := func(when, colorName string, color theme.Color) {
+		t.Helper()
+		opening, _, _ := strings.Cut(lipgloss.NewStyle().Foreground(color).Render("\x00"), "\x00")
+		if panel := m.account.Panel(framePopupW, m.account.PanelRows()); !strings.Contains(panel, opening+spentProfile) {
+			t.Errorf("%s, %s is not drawn in %s: %q", when, spentProfile, colorName, panel)
+		}
+	}
+	press := func(k tea.KeyPressMsg) {
+		next, _ := m.Update(k)
+		m = next.(Model)
+	}
+
+	assertSpentProfileIn("with no model", "Text", palette.Text)
+	m.form.FocusByID("options")
+	press(key(tea.KeyRight, 0)) // inherit -> fable
+	assertSpentProfileIn("on fable", "DimText", palette.DimText)
+	press(key(tea.KeyLeft, 0)) // fable -> inherit
+	assertSpentProfileIn("back on no model", "Text", palette.Text)
 }

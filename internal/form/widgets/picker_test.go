@@ -1335,3 +1335,65 @@ func TestPicker_CursorRowFillIsFlooredAgainstThePanel(t *testing.T) {
 // would emit for them, which is the only comparison that matters to a
 // rendered line.
 func colorsEqualForTest(a, b theme.Color) bool { return ansiBg(a) == ansiBg(b) }
+
+// discouragedPair is a list with a cursor row and, below it, one row with a
+// text and a muted column, a mark and a badge, which is discouraged or not.
+func discouragedPair(discouraged bool) *Picker {
+	p := NewPicker(testPalette())
+	p.SetColumns(PickerColumn{}, PickerColumn{Tone: ToneMuted}, PickerColumn{Tone: ToneDim})
+	p.SetItems(1, []PickerItem{
+		{ID: "1", Cells: []string{"herdr", "plan", "in 2h"}},
+		{ID: "2", Cells: []string{"herdr-draft", "team", "in 4h"}, Marker: "!", Badge: "spent", BadgeTone: ToneDanger, Discouraged: discouraged},
+	})
+	return p
+}
+
+// A discouraged item's text cells are drawn in the dim tone and nothing else
+// about it moves (#398): a muted cell is quieter than dim already, and the
+// mark and the badge say why the item is discouraged.
+func TestPicker_DiscouragedItemDimsItsTextCellsAlone(t *testing.T) {
+	const width = 60
+	foreground := func(c theme.Color, text string) string { return lipgloss.NewStyle().Foreground(c).Render(text) }
+	palette := testPalette()
+	plain := strings.Split(discouragedPair(false).View(width, 2), "\n")
+	got := strings.Split(discouragedPair(true).View(width, 2), "\n")
+
+	if got[0] != plain[0] {
+		t.Errorf("the item beside it changed:\n got %q\nwant %q", got[0], plain[0])
+	}
+	const nameCell = "herdr-draft"
+	if !strings.Contains(plain[1], foreground(palette.Text, nameCell)) {
+		t.Fatalf("setup: the name is not drawn in Text without the property: %q", plain[1])
+	}
+	want := strings.Replace(plain[1], foreground(palette.Text, nameCell), foreground(palette.DimText, nameCell), 1)
+	if got[1] != want {
+		t.Errorf("the discouraged row:\n got %q\nwant %q", got[1], want)
+	}
+}
+
+// Under the cursor a discouraged item is drawn as any other.
+func TestPicker_DiscouragedItemIsBrightUnderTheCursor(t *testing.T) {
+	const width = 60
+	plain, discouraged := discouragedPair(false), discouragedPair(true)
+	plain.CursorNext()
+	discouraged.CursorNext()
+	if got, want := discouraged.MarkedView(width, 2, ""), plain.MarkedView(width, 2, ""); got != want {
+		t.Errorf("the cursor row differs:\n got %q\nwant %q", got, want)
+	}
+}
+
+// A match reads the same on a discouraged row as on every other, so the eye
+// can still run down the list comparing where each row matched (v3 spec
+// §8.4). Only the letters around it are dim.
+func TestPicker_MatchOnADiscouragedRowKeepsItsAccent(t *testing.T) {
+	p := discouragedPair(true)
+	p.SetQuery("erd")
+	line := strings.Split(p.View(60, 2), "\n")[1]
+	if got := accentRun(p, line); got != "erd" {
+		t.Errorf("the accented run is %q, want %q: %q", got, "erd", line)
+	}
+	dim := lipgloss.NewStyle().Foreground(testPalette().DimText)
+	if want := dim.Render("h") + p.matchStyle().Render("erd") + dim.Render("r-draft"); !strings.Contains(line, want) {
+		t.Errorf("the letters around the match are not dim: %q, want %q in it", line, want)
+	}
+}

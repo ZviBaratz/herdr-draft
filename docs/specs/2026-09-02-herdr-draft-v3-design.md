@@ -913,6 +913,16 @@ clock inside the view.
 > reports for the profile. Otherwise the cell is empty. No other window's
 > reset takes its place, because the column has no label.
 
+> **Amended, #398 (2026-12-07): an account that cannot run now is dim.** A
+> profile's name and figures are in `DimText` when its credential is dead, or
+> when its `5h` window, its `7d` window or the window of the session's model
+> is at or past the threshold. A spent window of another model marks the row
+> and leaves it bright, and so do `expired` and a state the form does not
+> recognise. The `!`, the `✓` and the badge keep their colours. The plan and
+> the gauges stay in `Overlay0`, which is quieter already. The cursor row and
+> a match (§8.2, §8.4) are drawn as on any other row, `auto` and `active` are
+> never dim, and a dim row can still be pinned.
+
 **The warning threshold drops from 100% to 95%**, matching clauth's own
 default auto-switch trip point. Today `:467` fires only at `>= 100`, so a
 profile at 98% — a real live value — warns nowhere, in either surface.

@@ -109,6 +109,15 @@ for why a heading here may read `unreleased`.
   same as before. With an account picker, the bars leave room for the
   longest name it could pick, and the `auto` entry's badge reads `asking…`
   while it is asked, so the figures stay in place when the answer comes.
+- **An account that cannot run the session now is dim in the account list**
+  (#398). A row marked `auth failed` or `rate limited` was as bright as a
+  healthy one, so finding an account that works meant reading the right-hand
+  edge of every row. Its name and figures are now dim when it is
+  `auth failed`, or when its `5h` window, its `7d` window or the window of the
+  session's model is at 95% or more. A row that is `rate limited` only for
+  another model stays bright, and so does an `expired` one. The `!` and the
+  words at the right keep their colours, and a dim account can still be
+  pinned.
 
 ### Fixed
 

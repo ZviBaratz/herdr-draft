@@ -246,8 +246,8 @@ func TestAccountPanelNeverDrawsAGaugeWithoutItsFigure(t *testing.T) {
 // out: TestAccountPanelDrawsALongModelWindowBeforeThePickerIsAsked.
 func TestAccountPanelGivesGaugesBackTheRoomOfAModelWindowItDropped(t *testing.T) {
 	const longPickerLabel = "7d the picker's own long name for the window of this model"
-	withFigure := accountFieldOver(modelWindowStatus(), fableWindowLabel)
-	without := accountFieldOver(modelWindowStatus(), "")
+	withFigure := accountFieldOver(modelWindowStatusDimForAnyModel(), fableWindowLabel)
+	without := accountFieldOver(modelWindowStatusDimForAnyModel(), "")
 	for _, f := range []*AccountField{withFigure, without} {
 		f.SetPickerAvailable(true)
 		f.SetPickerPreview(AccountPickerPreview{
