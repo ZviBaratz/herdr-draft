@@ -60,6 +60,13 @@ const (
 	// the picker answering. Not blank: a row that empties and refills reads as
 	// a glitch, where a row that says it is asking reads as work.
 	accountAutoPending = "asking the picker…"
+	// accountAutoPendingBadge is the same state as the auto entry's badge in
+	// the panel's list. Short for accountAutoRefusedBadge's reason: every row
+	// is held clear of the widest badge, and accountAutoPending there is wider
+	// than most answers. It shortened or dropped the gauges until the picker
+	// answered, and the figures then slid sideways (#396). The row above the
+	// list says the rest.
+	accountAutoPendingBadge = "asking…"
 	// accountAutoRefusedBadge is the auto row's badge in the panel's list
 	// when the picker refused. One short word, because every row of the list
 	// is held clear of the widest badge: the reason itself is a sentence, and
@@ -917,11 +924,11 @@ func (f *AccountField) autoItem(content accountListContent) widgets.PickerItem {
 		// (refusalNotes): see accountAutoRefusedBadge.
 		badge, marker, tone = accountAutoRefusedBadge, markerWarning, widgets.ToneWarning
 	case f.preview.Pending:
-		// Muted: "asking the picker…" is texture while a subprocess runs, not
+		// Muted: "asking…" is texture while a subprocess runs, not
 		// a state anyone needs to act on.
-		badge = accountAutoPending
+		badge = accountAutoPendingBadge
 	case f.preview.Profile != "":
-		badge = accountAutoArrow[1:] + f.preview.Profile // "→ alpha-1", no leading pad: the badge column supplies its own.
+		badge = autoPickBadge(f.preview.Profile)
 		tone = widgets.ToneSuccess
 		// Success is for a pick with nothing to say about it. One the picker
 		// made with a reservation, or onto an account with a spent window, is
@@ -959,6 +966,10 @@ func (f *AccountField) autoItem(content accountListContent) widgets.PickerItem {
 		Current:   f.auto,
 	}
 }
+
+// autoPickBadge is the auto entry's badge for a picked profile, `→ alpha-1`:
+// accountAutoArrow without its leading pad, which the badge column supplies.
+func autoPickBadge(profile string) string { return accountAutoArrow[1:] + profile }
 
 // autoPickNeedsAttention reports whether the picked account is one to mark:
 // the picker gave the pick a class of its own, or a window it reported --

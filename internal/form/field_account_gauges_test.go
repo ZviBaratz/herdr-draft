@@ -2,6 +2,7 @@ package form
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -17,6 +18,9 @@ const (
 	// a cell of padding on each side.
 	popupPanelWidth = 99
 	smallPanelWidth = 78
+	// scrollbarThumbAtLineEnd is the scrollbar's thumb, which is drawn with
+	// the gauges' own filled block.
+	scrollbarThumbAtLineEnd = "█\n"
 	// resetOfAlpha1 is alpha-1's whole reset time in modelWindowStatus.
 	resetOfAlpha1 = "in 2h11m"
 )
@@ -262,9 +266,11 @@ func TestAccountPanelGivesGaugesBackTheRoomOfAModelWindowItDropped(t *testing.T)
 func TestAccountPanelCountsTheScrollbarWhenItSizesTheGauges(t *testing.T) {
 	const longestNameWithFiveCells = 15
 	f := accountFieldOver(modelWindowStatusNamed(longestNameWithFiveCells), fableWindowLabel)
-	const rowsForTwoOfFourEntries = 3 // and the status line
-	plain := ansi.Strip(f.Panel(popupPanelWidth, rowsForTwoOfFourEntries))
-	if len(gaugesIn(strings.ReplaceAll(plain, " █\n", "\n"))) != 0 {
+	// One row short of the list, so a count one row too high misses it.
+	const rowsForThreeOfFourEntries = 4 // and the status line
+	plain := ansi.Strip(f.Panel(popupPanelWidth, rowsForThreeOfFourEntries))
+	withoutScrollbar := strings.ReplaceAll(plain, scrollbarThumbAtLineEnd, "\n")
+	if len(gaugesIn(withoutScrollbar)) != 0 {
 		t.Errorf("gauges are drawn in a list one cell too narrow for them:\n%s", plain)
 	}
 	if !strings.Contains(plain, resetOfAlpha1) {
@@ -288,5 +294,91 @@ func TestAccountPanelResizeKeepsTheCursorAndTheGauges(t *testing.T) {
 	f.Complete()
 	if got := f.Pin(); got != "alpha-2" {
 		t.Errorf("Pin() = %q after three renders, want alpha-2", got)
+	}
+}
+
+// figureColumns is the cell each profile's `5h` and `7d` figures start in, or
+// -1 for one that is not drawn.
+func figureColumns(f *AccountField, width int) []int {
+	const entriesAboveProfiles = 2 // `auto` and `active`
+	var columns []int
+	rows := accountPanelRows(f, width)[entriesAboveProfiles:]
+	for i := range f.status.Profiles {
+		for _, label := range accountWindowLabels {
+			before, _, isDrawn := strings.Cut(rows[i], "  "+label+" ")
+			column := -1
+			if isDrawn {
+				column = ansi.StringWidth(before)
+			}
+			columns = append(columns, column)
+		}
+	}
+	return columns
+}
+
+// The figures stay where they are while the picker is asked and answers
+// (#396), at both sizes and for every name length up to 22 cells. There, at
+// 80 columns, the answer's own badge already cuts `7d 65%` to `7d 6…` in
+// place, and a longer name cuts more. One profile's name is four cells, so an
+// answer is also a short name beside longer ones.
+func TestAccountPanelFiguresStayPutWhenThePickerAnswers(t *testing.T) {
+	const (
+		shortestName, longestName = 4, 22
+		shortNameProfile          = 2
+	)
+	for _, width := range []int{popupPanelWidth, smallPanelWidth} {
+		for _, sessionWindow := range []string{fableWindowLabel, ""} {
+			for _, isRateLimited := range []bool{true, false} {
+				for nameCells := shortestName; nameCells <= longestName; nameCells++ {
+					status := modelWindowStatusNamed(nameCells)
+					status.Profiles[shortNameProfile].Name = "west"
+					if !isRateLimited {
+						status.Profiles[0].Windows[2].UtilizationPct = 60
+					}
+					f := accountFieldOver(status, sessionWindow)
+					f.SetPickerAvailable(true)
+					notAsked := figureColumns(f, width)
+					if slices.Contains(notAsked, -1) {
+						t.Fatalf("setup: width %d, names of %d cells: a figure is not drawn: %v", width, nameCells, notAsked)
+					}
+
+					previews := map[string]AccountPickerPreview{"pending": {Pending: true}}
+					for _, profile := range status.Profiles {
+						previews["picked "+profile.Name] = AccountPickerPreview{
+							Profile: profile.Name, Tier: "Max 20x", FiveHourPct: pct(3), WeeklyPct: pct(40),
+						}
+					}
+					for state, preview := range previews {
+						f.SetPickerPreview(preview)
+						if got := figureColumns(f, width); !slices.Equal(got, notAsked) {
+							t.Errorf("width %d, window %q, rate limited %v, names of %d cells, %s: figures at %v, want %v as before the picker was asked",
+								width, sessionWindow, isRateLimited, nameCells, state, got, notAsked)
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+// A refusal names no profile, so the list does not keep room for one.
+func TestAccountPanelKeepsNoRoomForAPickThePickerRefused(t *testing.T) {
+	const nameCells = 10 // ten-cell gauges beside `refused`, five beside `→ <profile>`
+	status := modelWindowStatusNamed(nameCells)
+	status.Profiles[0].Windows[2].UtilizationPct = 60
+	f := accountFieldOver(status, fableWindowLabel)
+	f.SetPickerAvailable(true)
+	for _, tc := range []struct {
+		preview    AccountPickerPreview
+		gaugeCells int
+	}{
+		{AccountPickerPreview{Pending: true}, gaugeShortWidth},
+		{AccountPickerPreview{Refusal: "pool exhausted"}, gaugeWidth},
+	} {
+		f.SetPickerPreview(tc.preview)
+		gauges := gaugesIn(accountPanelRows(f, popupPanelWidth)[2])
+		if len(gauges) == 0 || ansi.StringWidth(gauges[0]) != tc.gaugeCells {
+			t.Errorf("%+v: gauges %q, want %d cells each", tc.preview, gauges, tc.gaugeCells)
+		}
 	}
 }

@@ -661,8 +661,10 @@ across fonts and buy nothing at this size.
 > cell is 20%, and one that still does not fit draws neither. Both always
 > have the same width, and a gauge is never drawn without its figure. Only
 > then does the list give up the reset time, and after it the session model's
-> window. A list that fits with ten cells is unchanged. `AccountField` makes
-> the choice; the picker still knows nothing of gauges.
+> window. A list that fits with ten cells is unchanged. With an account picker
+> that has not refused, the fit allows for an `auto` badge naming the longest
+> profile, so the figures do not move when the picker answers. `AccountField`
+> makes the choice; the list widget still knows nothing of gauges or of `auto`.
 
 It returns plain text into a `Cell`, so the picker tones and aligns it like
 any other column. Colour the *word* — the `Badge` in `ToneWarning` /

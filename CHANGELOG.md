@@ -104,9 +104,11 @@ for why a heading here may read `unreleased`.
   and the session model's window, so at 80x24 a row could read
   `rate limited` beside `5h 12%` and `7d 65%` with the window that caused it
   off the screen. Now both bars shorten to five cells, then both go, and only
-  then the reset time. At 80x24 a list with no model window has five-cell
-  bars and gains the reset time. A bar is never drawn without its figure. A
-  list that fits with ten-cell bars looks the same as before.
+  then the reset time, so most lists at 80x24 now keep it. A bar is never
+  drawn without its figure. A list that fits with ten-cell bars looks the
+  same as before. With an account picker, the list keeps room for the
+  longest name it could pick, and the `auto` entry's badge reads `asking…`
+  while it is asked, so the figures stay in place when the answer comes.
 
 ### Fixed
 
