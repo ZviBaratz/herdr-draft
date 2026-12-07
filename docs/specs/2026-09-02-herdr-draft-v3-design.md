@@ -863,6 +863,14 @@ Read windows by label from an ordered list rather than hard-coding `"5h"`, so
 the third window is dropped by an explicit decision rather than by a constant
 nobody remembers.
 
+> **Amended, #385 (2026-12-03): the session model's own window is shown.**
+> clauth's third window limits one model (`7d fable`), and an account can
+> read `7d 65%` while that window is spent. When the session launches with a
+> model that has a window of its own, the row carries it after the shared
+> week, and so does §10.2's list, as a figure with no gauge: a third gauge
+> does not fit at the popup's width. The figure is drawn whole or dropped.
+> Every other per-model window is still left out.
+
 ### 10.2 The panel
 
 ```

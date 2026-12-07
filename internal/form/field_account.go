@@ -178,22 +178,36 @@ const (
 	accountResetDue    = "due"
 )
 
-// accountWindowLabels is the ORDERED list of clauth usage windows this
-// field renders, most immediate first (v3 spec §10.1: "read windows by
-// label from an ordered list rather than hard-coding 5h, so the third
-// window is dropped by an explicit decision rather than by a constant
-// nobody remembers").
+// accountWindowLabels is the ORDERED list of the usage windows every
+// session shares, which this field renders as a gauge and a figure each,
+// most immediate first (v3 spec §10.1: "read windows by label from an
+// ordered list rather than hard-coding 5h").
 //
-// clauth reports THREE windows per profile -- "5h", "7d" and "7d fable".
-// The third is left out on purpose: it measures a model this form does not
-// launch, and a third gauge would cost the panel ten cells it does not
-// have. v2 rendered only the first, not by decision but because a single
-// constant named it and nothing else was ever read.
+// clauth also reports a weekly window per model, such as "7d fable". Which
+// of those applies depends on the session's model, so it is not in this
+// list: the app layer names it (SetSessionModelWindow, #385), and the field
+// draws it as a figure after these, with no gauge. A third gauge would cost
+// the panel the ten cells it does not have even at the popup's own width.
+// With no window named, the field draws only these two.
 //
 // A var rather than a const array because the row, the panel's cells and
 // the panel's own COLUMN declaration all iterate it -- adding a window is
 // meant to be one edit here, not four in step.
 var accountWindowLabels = []string{"5h", "7d"}
+
+// accountCellCount is how many cells an account list row has: the name, the
+// plan, a gauge and a figure per shared window, the session model's window,
+// and the reset time. The auto row and every profile row have all of them,
+// so the columns measure across every row (autoItem). The `active` row has
+// only the cell that names it, and so does a profile of a degraded status.
+var accountCellCount = 4 + 2*len(accountWindowLabels)
+
+// accountModelWindowDropBelow is the model window column's DropBelow: past
+// any width a cell can have, so the column is drawn whole or dropped and
+// never cut. `7d fab…` says nothing, and it hides the figure the column is
+// there for. widgets.Picker drops a column when what a squeeze would leave
+// of it falls below its DropBelow, and nothing a squeeze leaves reaches this.
+const accountModelWindowDropBelow = math.MaxInt
 
 const (
 	// accountRowLabel is v2's row label (v2 spec §6).
@@ -370,6 +384,11 @@ type AccountField struct {
 	// launched: a picker that could not be trusted, and the [clauth] keys
 	// config.Load refused. See SetNotes.
 	notes []string
+
+	// sessionModelWindow is the label of the usage window that applies to
+	// the session's model alone, as clauth spells it (`7d fable`), or ""
+	// when none does. See SetSessionModelWindow.
+	sessionModelWindow string
 }
 
 // AccountPickerPreview is an account picker's last answer for the current
@@ -460,6 +479,21 @@ func (f *AccountField) SetPickerPreview(p AccountPickerPreview) {
 	f.refreshItems()
 }
 
+// SetSessionModelWindow names the usage window that applies to the session's
+// model alone (#385), as clauth labels it, or "" when none does. The app layer
+// decides which window that is (clauth.ModelWindowLabel), so this package
+// knows nothing of clauth's label vocabulary beyond the label it is handed.
+//
+// The app layer calls it on every routed message, so an unchanged label
+// rebuilds nothing.
+func (f *AccountField) SetSessionModelWindow(label string) {
+	if label == f.sessionModelWindow {
+		return
+	}
+	f.sessionModelWindow = label
+	f.refreshItems()
+}
+
 // IsAuto reports whether the picker row is the committed selection -- the
 // third state beside Pin()=="" (active) and Pin()!="" (a named profile).
 //
@@ -494,13 +528,18 @@ func (f *AccountField) SetPalette(p theme.Palette) {
 
 // accountColumns declares the panel table's columns (v3 spec §8.1/§10.2):
 // the profile name, the plan, then a gauge and a labelled percentage per
-// window in accountWindowLabels, then the reset time.
+// window in accountWindowLabels, then the session model's own window as a
+// labelled percentage alone, then the reset time.
 //
 // NOTHING flexes, which is a decision rather than an omission: the name is
 // the only column a reader picks a row BY, so it must be the last to give
 // up width, and the picker's fallback shrink order (right to left among
 // the inflexible) is exactly that -- the reset time goes first, then the
-// longer window, and the name survives longest. Flexing the name -- tried,
+// model's window, whole (accountModelWindowDropBelow), then the longer
+// shared window, and the name survives longest. The model's window sits
+// left of the reset because for a session that has one it says more: it
+// decides whether the session runs at all, where the reset says when the
+// five-hour window frees up. Flexing the name -- tried,
 // and it looks wrong at 40 cells -- elides every profile name to "…" while
 // "Max 20x" keeps every cell it asked for.
 //
@@ -511,7 +550,7 @@ func (f *AccountField) SetPalette(p theme.Palette) {
 // picker. Self-labelling each cell is what keeps two anonymous bars from
 // sitting side by side.
 func accountColumns() []widgets.PickerColumn {
-	cols := make([]widgets.PickerColumn, 0, 3+2*len(accountWindowLabels))
+	cols := make([]widgets.PickerColumn, 0, accountCellCount)
 	cols = append(cols,
 		widgets.PickerColumn{},                        // profile name, plus ● when clauth calls it active
 		widgets.PickerColumn{Tone: widgets.ToneMuted}, // plan/tier
@@ -522,8 +561,12 @@ func accountColumns() []widgets.PickerColumn {
 			widgets.PickerColumn{},                        // `5h 12%` -- the number is what is read
 		)
 	}
+	// `7d fable 38%`, empty on every row -- and so zero wide, gap and all --
+	// unless the app named a window for the session's model.
+	cols = append(cols, widgets.PickerColumn{DropBelow: accountModelWindowDropBelow})
 	// The reset time is the one column here that is genuinely optional,
-	// and the only one that declares a DropBelow. At 80 cells the table
+	// and the only one that declares a DropBelow to be cut down to (the
+	// model window column's says "whole or not at all"). At 80 cells the table
 	// does not fit and the shrink loop floored this column at one, so
 	// every row ended in a lone `…` -- three cells spent saying nothing,
 	// which is exactly what v3 spec §8.1 refuses for the badge. Below
@@ -846,7 +889,8 @@ func (f *AccountField) buildItems() []widgets.PickerItem {
 
 // autoItem is the picker row, built with profileItem's exact cell layout so
 // the table's columns measure across it -- name, plan, then a gauge and a
-// labelled percentage per window, then the reset cell. A row with a different
+// labelled percentage per window, the session model's window, then the reset
+// cell. A row with a different
 // arity would set every column's width against a shape no other row has.
 //
 // All three of its states put their text in the BADGE and leave the name cell
@@ -900,7 +944,7 @@ func (f *AccountField) autoItem() widgets.PickerItem {
 		}
 	}
 
-	cells := make([]string, 0, 3+2*len(accountWindowLabels))
+	cells := make([]string, 0, accountCellCount)
 	cells = append(cells, AccountAutoLabel, accountAutoTierCell)
 	for i, label := range accountWindowLabels {
 		pct := f.autoWindowPct(i)
@@ -915,7 +959,7 @@ func (f *AccountField) autoItem() widgets.PickerItem {
 
 	return widgets.PickerItem{
 		ID:        accountAutoID,
-		Cells:     append(cells, ""),
+		Cells:     append(cells, f.autoModelWindowCell(), ""),
 		Badge:     badge,
 		BadgeTone: tone,
 		Marker:    marker,
@@ -943,6 +987,12 @@ func (f *AccountField) autoPickNeedsAttention() bool {
 // about the picked account: the picker's class, and the session model's
 // window when that is a spent one. "" when there is neither. The shared
 // windows are not repeated, since the auto row's own gauges show them.
+//
+// The model's window is named here even when the list has a column for it
+// (#385), because that column is dropped whole where it does not fit and the
+// auto entry fills it only when the app named a window too
+// (autoModelWindowCell). This line is the one place a spent window the
+// picker reported is said at every width.
 //
 // A line of its own and not the auto row's badge, where this was first put:
 // every row of the list is held clear of the widest badge, and
@@ -994,8 +1044,9 @@ func (f *AccountField) autoWindowPct(i int) *float64 {
 // profileItem builds one profile's picker row (v3 spec §10.2): the name --
 // carrying `●` when clauth reports it as the ACTIVE profile -- the plan,
 // then a gauge and a labelled percentage per window in
-// accountWindowLabels, then when that window reports one, how long until
-// it resets. Name-only when the status was degraded (see buildItems).
+// accountWindowLabels, then the session model's own window as a labelled
+// percentage (#385), then how long until the first window in
+// accountWindowLabels that reports a reset time resets (resetHint). Name-only when the status was degraded (see buildItems).
 //
 // A profile accountWarning has anything to say about carries a warning
 // Marker plus that warning as its badge -- spec §6 field 7:
@@ -1039,7 +1090,7 @@ func (f *AccountField) profileItem(p clauth.Profile) widgets.PickerItem {
 		name += " " + accountLiveGlyph
 	}
 
-	cells := make([]string, 0, 3+2*len(accountWindowLabels))
+	cells := make([]string, 0, accountCellCount)
 	cells = append(cells, name, p.Tier)
 	for _, label := range accountWindowLabels {
 		w, ok := accountWindow(p, label)
@@ -1056,7 +1107,7 @@ func (f *AccountField) profileItem(p clauth.Profile) widgets.PickerItem {
 
 	return widgets.PickerItem{
 		ID:        p.Name,
-		Cells:     append(cells, f.resetHint(p)),
+		Cells:     append(cells, f.modelWindowCell(p), f.resetHint(p)),
 		Badge:     warning,
 		BadgeTone: tone,
 		Marker:    marker,
@@ -1121,6 +1172,27 @@ func unrecognizedAuthWord(status string) string {
 		return status[:len(accountWarnRateLimited)]
 	}
 	return status
+}
+
+// modelWindowCell is p's cell in the model window column: its window for
+// the session's model, `7d fable 38%`, or "" when no window is named for the
+// session or p does not report the one that is. Empty rather than `0%`, for
+// the reason profileItem leaves a missing shared window empty.
+func (f *AccountField) modelWindowCell(p clauth.Profile) string {
+	w, reported := f.sessionModelWindowOf(p)
+	if !reported {
+		return ""
+	}
+	return accountWindowPercent(w.Label, w.UtilizationPct)
+}
+
+// sessionModelWindowOf is p's window for the session's model, and whether
+// it reports one. A window is only looked for once the app has named one.
+func (f *AccountField) sessionModelWindowOf(p clauth.Profile) (clauth.Window, bool) {
+	if f.sessionModelWindow == "" {
+		return clauth.Window{}, false
+	}
+	return accountWindow(p, f.sessionModelWindow)
 }
 
 // accountWindow returns the profile's window carrying label, or
@@ -1560,6 +1632,18 @@ func (f *AccountField) autoModelWindow() (label string, pct float64, reported bo
 	return f.preview.ModelWindowLabel, *f.preview.ModelWindowPct, true
 }
 
+// autoModelWindowCell is the auto entry's cell in the model window column:
+// the window the picker reported for the session's model, under the picker's
+// own label. Empty while the column is not shown, so the list does not grow
+// a column for this one row, and empty when the picker reported none.
+func (f *AccountField) autoModelWindowCell() string {
+	label, pct, reported := f.autoModelWindow()
+	if f.sessionModelWindow == "" || !reported {
+		return ""
+	}
+	return modelWindowText(label, pct)
+}
+
 // accountRowPart is one `·`-separated piece of the stack row past the
 // profile name, with the color it is drawn in. A slice of these is what
 // lets Row measure the whole tail before deciding how many cells the name
@@ -1591,7 +1675,8 @@ func (f *AccountField) windowPart(label string, utilizationPct float64) accountR
 }
 
 // rowParts builds the row's tail (v3 spec §10.1): the plan, then one part
-// per reported window in accountWindowLabels, then -- only when it is not
+// per reported window in accountWindowLabels and one for the session model's
+// own window when the app named one (#385), then -- only when it is not
 // "ok" -- the auth status, in the three shapes accountWarning draws it in:
 // `sign in again` in Danger for a dead credential, `expired` in Warning for
 // a token between refreshes, and an unfamiliar value in Warning spelled the
@@ -1608,7 +1693,7 @@ func (f *AccountField) windowPart(label string, utilizationPct float64) accountR
 // to say does not get a separator.
 func (f *AccountField) rowParts(p clauth.Profile) []accountRowPart {
 	plain := lipgloss.NewStyle().Foreground(f.palette.Text)
-	parts := make([]accountRowPart, 0, 2+len(accountWindowLabels))
+	parts := make([]accountRowPart, 0, 3+len(accountWindowLabels))
 	if p.Tier != "" {
 		parts = append(parts, accountRowPart{text: p.Tier, style: plain})
 	}
@@ -1618,6 +1703,9 @@ func (f *AccountField) rowParts(p clauth.Profile) []accountRowPart {
 			continue
 		}
 		parts = append(parts, f.windowPart(label, w.UtilizationPct))
+	}
+	if w, reported := f.sessionModelWindowOf(p); reported {
+		parts = append(parts, f.windowPart(w.Label, w.UtilizationPct))
 	}
 	switch f.status.AuthOf(p.Name) {
 	case clauth.AuthSelfHealing:

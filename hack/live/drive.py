@@ -30,6 +30,7 @@ import os
 import pty
 import re
 import select
+import shlex
 import shutil
 import signal
 import struct
@@ -465,7 +466,7 @@ def write_exec(path, body):
     os.chmod(path, 0o755)
 
 
-def build_tree(root, fresh, keep_state, config, herdr_stub, slow=None):
+def build_tree(root, fresh, keep_state, config, herdr_stub, slow=None, clauth_status=None):
     """Make the scratch tree: a HOME with nothing in it, the two stubs, the
     plugin's config and state directories, and a throwaway git repo.
 
@@ -508,6 +509,14 @@ def build_tree(root, fresh, keep_state, config, herdr_stub, slow=None):
             stub = f.read()
     write_exec(os.path.join(root, "bin", "herdr"), stub)
     clauth_stub = STUB_CLAUTH
+    if clauth_status is not None:
+        # --clauth: the stub prints these bytes instead of its own two
+        # profiles. They are the bytes main checked, written here rather than
+        # read from the path again, for the reason the config is (README).
+        status_path = os.path.join(os.path.abspath(root), "clauth-status.json")
+        with open(status_path, "wb") as f:
+            f.write(clauth_status)
+        clauth_stub = "#!/bin/sh\nexec cat %s\n" % shlex.quote(status_path)
     if slow is not None:
         # clauth cannot exec its sleep: it has to print afterwards. Nothing
         # asserts what kills THIS one, so the shell is fine here.
@@ -751,6 +760,9 @@ def main(argv):
                         "talks to it -- `just live` does both halves; without this the issue row is absent")
     p.add_argument("--linear", metavar="FILE", default=os.path.join(HERE, "linear-issues.json"),
                    help="the assignedIssues response the stub Linear serves (default: hack/live/linear-issues.json)")
+    p.add_argument("--clauth", metavar="FILE",
+                   help="answer `clauth status --json` with FILE instead of the stub's own two profiles -- "
+                        "hack/live/clauth-model-window.json is the per-model window (#385)")
     p.add_argument("--herdr", metavar="FILE",
                    help="install FILE as the stub herdr instead of the built-in one -- which is how you "
                         "answer more subcommands, and how you reproduce the envelope failure the README describes")
@@ -788,6 +800,20 @@ def main(argv):
         except OSError as e:
             raise SystemExit("drive.py: cannot read %s: %s" % (args.config, e.strerror))
     refuse_real_linear(args, config)  # before anything is written to the scratch tree
+    clauth_status = None
+    if args.clauth:
+        # Checked here, before the form runs: a file that does not parse
+        # would reach the screen as the account row's `unavailable`, which
+        # reads as a finding about the form rather than about the fixture.
+        try:
+            with open(args.clauth, "rb") as f:
+                clauth_status = f.read()
+        except OSError as e:
+            raise SystemExit("drive.py: cannot read %s: %s" % (args.clauth, e.strerror))
+        try:
+            json.loads(clauth_status.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as e:
+            raise SystemExit("drive.py: %s is not JSON: %s" % (args.clauth, e))
 
     try:
         import pyte  # noqa: F401
@@ -801,7 +827,7 @@ def main(argv):
 
     lock = hold_root(args.root)  # noqa: F841 -- held for this process's life
     home, state, repo = build_tree(args.root, args.fresh, args.keep_state, config, args.herdr,
-                                   slow=args.slow_startup)
+                                   slow=args.slow_startup, clauth_status=clauth_status)
     if args.repo:
         repo = os.path.abspath(args.repo)
     args.repo = repo

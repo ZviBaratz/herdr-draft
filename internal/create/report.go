@@ -469,8 +469,10 @@ func jsonWorkerFor(w *workerOutcome) *jsonWorker {
 // because Account cannot: Account is the pin, and absent when nothing is
 // pinned, which is exactly when the windows belong to whichever profile
 // clauth has active. Windows are every window clauth reports for it, in
-// clauth's order -- the popup draws only `5h` and `7d` for want of width,
-// but `7d fable` is the one that matters when a spawner picks fable.
+// clauth's order. The popup draws `5h`, `7d` and the session model's own
+// window (#385), since its width is short and its model is known; whoever
+// reads this report may be about to pick another model, and `7d fable` is the
+// one that matters when a spawner picks fable.
 //
 // It is this report's own type rather than clauth.Window, so the --json
 // contract does not grow a key because the parser did. There is no verdict
