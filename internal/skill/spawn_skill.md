@@ -92,8 +92,9 @@ your config.toml` means that happened: fix it, or say so (`skill setup`).
   speculatively, or where no picker is configured.
 - **Probe a launch you have not seen succeed**, before the first create and
   before a new account or launcher (not for another machine). An account
-  that resolves can still be refused at launch. Run it bare, with nothing
-  in front of it, then `type clauth`:
+  that resolves can still be refused at launch. With none pinned, use the
+  first dry run's `account_usage` `profile`. Run it bare, with nothing in
+  front of it, then `type clauth`:
 
   ```sh
   clauth start <account> -- --version
@@ -103,7 +104,7 @@ your config.toml` means that happened: fix it, or say so (`skill setup`).
   it. One that names no account rules out every account. A version counts
   only when `type clauth` says function or alias; when it says a path, the
   launch is *unknown*, not clear. With a `[clauth] launcher` or
-  `launch = "wrapper"` configured, probe that instead (`skill accounts`).
+  `launch = "wrapper"` in config.toml, probe that instead (`skill accounts`).
 
 **Choose all three session options for the task, and pass them**, unless
 the user named them or said to use their defaults. They are claude's: for
@@ -155,18 +156,20 @@ answers four things the next agent cannot find out:
 - `--worker` says the session reports to **you**: pass it when you will
   read its result yourself. Leave it off for a session the user will talk
   to, every `plan`-mode session, and your own successor. Handing over while
-  workers run, name their panes and yours in the handoff. If it is refused
+  workers run, name their panes and yours in the handoff, and say they are
+  the successor's now. If it is refused
   for want of a `[worker] mark_cmd`, drop the flag and carry on; if the
   refusal says config.toml was not read, section 2's exports are missing.
 - `--reap` has the session mark its pane for pane-reaper to close. Only
-  when the user runs pane-reaper, and only for a worker nobody will steer.
-  Pass `--no-reap` when the dry run's `mark_ready` is true for a session
-  someone will steer, every `plan`-mode one included.
+  when the user runs pane-reaper, and only for a worker nobody will steer,
+  never an orchestrator or a `/loop` session. Pass `--no-reap` when the dry
+  run's `mark_ready` is true for one of those, or for a session someone will
+  steer, every `plan`-mode one included.
 
 ## 7. Confirm once, then do it
 
-**1. Dry-run it without the option flags.** Add `--dry-run --json`; leave
-out `--model`, `--effort`, `--permission-mode`, `--reap` and `--no-reap`.
+**1. Dry-run it without the option flags.** Add `--dry-run --json`, keep
+the same `--prompt`, and leave out `--model`, `--effort`, `--permission-mode`, `--reap` and `--no-reap`.
 It creates nothing. Exit 0 means the create would go ahead. Read its stderr
 for section 2's warning and for a base that is behind. From the report:
 
@@ -174,7 +177,9 @@ for section 2's warning and for a base that is behind. From the report:
 - `agent_args`: everything passed to the agent. Anything besides the three
   option flags comes from the user's `[agents.extra_args]`.
 - `account`, `agent_kind`, `mark_ready`, `machine`, `worker`, and `branch`
-  and `base` or `placement`: what the defaults resolved to.
+  and `base` or `placement`: what the defaults resolved to. An absent
+  `mark_ready` is off. An absent `account` is clauth's active one, named by
+  `account_usage`'s `profile`; it can switch before the session starts.
 - `account_usage`: how full the account's windows are. Absent is unknown,
   not free. It cannot see a monthly spend cap or a launch refusal, so never
   offer it as a promise the session will start.
@@ -187,16 +192,18 @@ option flags, or the user already chose everything, one dry run is enough.
 
 **Then ask once, with `AskUserQuestion`**: the command you would run, first,
 and the two nearest alternatives, varying the choice you are least sure of.
+For each:
 
 - in its **preview**, the exact `create` line with its option flags, and
-  under it what it does not state: the account, the branch and base (or the
+  under it what it does not state: any option left to a default, the account, the branch and base (or the
   placement), whether it reaps itself, and every other argument in
   `agent_args`, word for word.
 - in its **description**, one line of reason, and the default each choice
   replaces.
 
 If one of those other arguments changes how the agent asks for permission
-or widens where it may act, say so in the question itself.
+or widens where it may act, say so in the question itself. No flag drops
+one: the user accepts it, or creates nothing and changes their config.
 
 **If a window in `account_usage` is at or above 95%** and limits the model
 you would pick, read `skill accounts` before asking, and say in the question
@@ -210,7 +217,7 @@ I can paste"), make "write the brief to a file and create nothing" one of
 the options, with its path.
 
 Then honour whichever they pick, and do not ask again. If they already gave
-you every choice, dry-run once and create without asking, unless
+you all of it ("no worktree, sonnet in plan mode"), dry-run once and create without asking, unless
 `agent_args` holds an argument they have not seen: tell them and ask.
 (`skill confirm` has the detail of sections 6 and 7.)
 
@@ -255,10 +262,9 @@ herdr agent read <pane_id> --source detection --format text
 If no agent ever started (a detection timeout), use `herdr pane read` with
 the same arguments. A created session can still be sitting on a trust
 dialog, a login chooser, a permission prompt or `You've hit your monthly
-spend limit`. Do not press Enter on it: an Enter takes the highlighted
-option, and on the spend dialog that raises the user's spending. Tell the
-user which pane, and what it is asking. That and the pane id is the whole
-report.
+spend limit`. Tell the user which pane, and what it is asking. Never press
+Enter on the spend dialog: the highlighted option raises their spending. That
+and the pane id is the whole report.
 
 ## Precedence over herdr's own skill
 

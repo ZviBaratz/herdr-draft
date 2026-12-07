@@ -117,7 +117,7 @@ A dry run resolves and checks everything a create would, reports what it
 would create, and stops. Nothing is created or remembered, and
 `--account auto` asks the picker without spending a pick, although the
 real pick can still come out differently. The exit code is 0 when the
-create would go ahead. Otherwise it is 2 or 3, with the reason the real
+create would go ahead. Otherwise it is 2, 3 or 5, with the reason the real
 create would give. Read its stderr too: section 2's warning appears there,
 and so does section 3's line about a local base behind its upstream. A dry
 run is the cheapest place to catch either. The report is section 8's

@@ -259,8 +259,8 @@ Layering, outermost to innermost:
 - **`internal/skill`** — not a client: the embedded `spawn_skill.md` that
   `herdr-draft skill` prints, the `references/` that `skill <topic>` prints
   (#405: a rule's operative line goes in `spawn_skill.md`, which a test
-  keeps under 15 KB, and its reasons in a reference), the renderer that stamps the binary path,
-  version and content digest into it, and `--check` (#311). No interface
+  keeps under 15 KB, and its reasons in a reference), the renderer that
+  stamps the binary path, version and content digest into it, and `--check` (#311). No interface
   and no I/O beyond what `Run` is handed (the writers, `os.Executable`,
   and the `os.ReadFile` that `--check` reads through), and it imports
   nothing else from this module, because prose about the CLI must not

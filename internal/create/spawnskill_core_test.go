@@ -57,11 +57,13 @@ func TestCoreHoldsTheOperativeRules(t *testing.T) {
 		{"the mode when unknown", "assume `manual`"},
 		{"a successor is no worker", "Leave it off for a session the user will talk to, every `plan`-mode session, and your own successor."},
 		{"a steered session is not reaped", "Pass `--no-reap` when the dry run's `mark_ready` is true"},
+		{"an orchestrator is not reaped", "never an orchestrator or a `/loop` session"},
 		{"two dry runs", "**1. Dry-run it without the option flags.**"},
 		{"usage is not a promise", "It cannot see a monthly spend cap or a launch refusal"},
 		{"ask once", "**Then ask once, with `AskUserQuestion`**"},
 		{"every other argument is shown", "every other argument in `agent_args`, word for word"},
 		{"a permission-changing argument", "say so in the question itself"},
+		{"an extra argument cannot be dropped", "No flag drops one"},
 		{"no silent account swap", "Never swap an account silently."},
 		{"a document may be all they want", "write the brief to a file and create nothing"},
 		{"unsent is not resent blind", "**read the pane first**"},
@@ -69,7 +71,7 @@ func TestCoreHoldsTheOperativeRules(t *testing.T) {
 		{"ids belong to the machine", "start each command `herdr --machine <machine.id>`"},
 		{"a kept branch may hold work", "never delete a `kept_branch` without reading `kept_branch_reason`"},
 		{"the pane is the proof", "**Finish by looking at the pane**"},
-		{"a dialog is not answered", "Do not press Enter on it"},
+		{"the spend dialog is not answered", "Never press Enter on the spend dialog"},
 	} {
 		if !strings.Contains(core, rule.line) {
 			t.Errorf("the core no longer holds the rule %q: want %q", rule.name, rule.line)
