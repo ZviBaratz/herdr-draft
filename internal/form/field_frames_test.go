@@ -488,8 +488,8 @@ func TestFrames_AccountInert(t *testing.T) {
 // marking clauth's live profile, and a reset countdown.
 //
 // It is the other side of a boundary account-panel-80x24 pins: there the
-// reset column cannot be given accountResetMinCells and is dropped
-// outright rather than elided to a lone `…` on every row.
+// same list does not fit with ten-cell gauges, so both are five cells and
+// every figure and the reset time are still whole (#396).
 func TestFrames_AccountGauge(t *testing.T) {
 	assertFrame(t, "account-gauge-101x30", buildAccountPanelForm(theme.Default()), 101, 30)
 }
@@ -540,18 +540,38 @@ func buildAccountModelWindowForm(palette theme.Palette) Model {
 }
 
 // TestFrames_AccountModelWindow is the list at the popup's own size: every
-// profile's Fable figure after its shared week, no gauge, the reset time
-// giving up the cells it took; and the row above, whose spent `7d fable
-// 100%` is in the warning colour.
+// profile's Fable figure after its shared week, with no gauge, and the two
+// shared gauges shortened to five cells to make the room (#396); and the row
+// above, whose spent `7d fable 100%` is in the warning colour.
 func TestFrames_AccountModelWindow(t *testing.T) {
 	assertFrame(t, "account-model-window-101x30", buildAccountModelWindowForm(theme.Default()), 101, 30)
 }
 
-// TestFrames_AccountModelWindowNarrow is the same list at 80 columns, where
-// the figure does not fit: it is dropped whole, the list reads as it does
-// with no window named, and the row above still carries the spent window.
+// TestFrames_AccountModelWindowNarrow is the same list at 80 columns: no
+// gauges, and every figure and the reset time whole. The window that puts
+// `rate limited` on alpha-1 is on alpha-1's own line.
 func TestFrames_AccountModelWindowNarrow(t *testing.T) {
 	assertFrame(t, "account-model-window-80x24", buildAccountModelWindowForm(theme.Default()), 80, 24)
+}
+
+// TestFrames_AccountModelWindowAutoPicked is the widest ordinary list at the
+// popup's own size: names of 13 cells, whose `→ <profile>` badge on the auto
+// entry is wider than `rate limited`. It used to drop the model's window and
+// keep both gauges (#396). Five-cell gauges miss by one cell, so it has none.
+func TestFrames_AccountModelWindowAutoPicked(t *testing.T) {
+	status := modelWindowStatus()
+	for i, name := range []string{"studio-east-1", "studio-east-2", "studio-west-1"} {
+		status.Profiles[i].Name = name
+	}
+	status.ActiveProfile = status.Profiles[0].Name
+	f := accountFieldOver(status, fableWindowLabel)
+	f.SetPickerAvailable(true)
+	f.SetPickerPreview(AccountPickerPreview{
+		Profile: status.Profiles[1].Name, Tier: "Max 20x", FiveHourPct: pct(3), WeeklyPct: pct(40),
+		ModelWindowLabel: fableWindowLabel, ModelWindowPct: pct(38),
+	})
+	f.Focus()
+	assertFrame(t, "account-model-window-auto-picked-101x30", fieldFrame(theme.Default(), f), 101, 30)
 }
 
 // buildAgentPanelForm focuses AgentField over more kinds than fit its

@@ -41,8 +41,13 @@ week is spent, and a Fable session will not run there. When the session
 launches with a model, from the `options` row or a `--model` in
 `[agents.extra_args]`, the row and the account list show that model's window
 too: `alpha-1 · Max 20x · 5h 12% · 7d 65% · 7d fable 100%`. In the list it is
-a figure with no gauge, after the shared week. A list too narrow for it drops
-it whole and reads as it would without it.
+a figure with no gauge, after the shared week.
+
+**A list too narrow for everything** gives up its bars first: both shorten from
+ten cells to five, then both go, and each figure stays, since it carries its own
+label (`5h 12%`). The reset time goes next, and then the model's window, which
+is drawn whole or not at all. Where the model's window is left out, the list
+reads as it would without one.
 
 A window is the model's when its label is `7d` followed by a word of the
 model's name: `fable` and `claude-fable-5-2` both find `7d fable`, and

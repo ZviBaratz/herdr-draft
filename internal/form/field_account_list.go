@@ -1,0 +1,74 @@
+package form
+
+// accountListContent is which of its optional parts the account list draws:
+// the parts a list too narrow for everything gives up (#396). It is one
+// answer for every entry, so the columns line up and both gauges always have
+// the same width.
+type accountListContent struct {
+	// gaugeCells is the width of each shared window's gauge, 0 for none.
+	gaugeCells int
+	// modelWindow is whether the session model's own window has a column.
+	modelWindow bool
+	// reset is whether the reset time has one.
+	reset bool
+}
+
+// accountListWhole is the list with nothing given up.
+var accountListWhole = accountListContent{gaugeCells: gaugeWidth, modelWindow: true, reset: true}
+
+// accountGaugeWidths is the widths a gauge is drawn at, widest first. The
+// last is no gauge at all: each figure carries its own label (`5h 12%`), so
+// it can stand without one, where a gauge without its figure is a fraction
+// of nothing (#69).
+var accountGaugeWidths = []int{gaugeWidth, gaugeShortWidth, 0}
+
+// listContentFor is the most the list can draw in a width by rows render.
+// Width is given up in this order (#396): both gauges shorten, both gauges
+// go, the reset time goes, and then the model's window, whole. A cut
+// `7d fab…` would hide the one figure that column is there for.
+//
+// Where the model's window does not fit even without those, the list is
+// fitted again as one that has no such column, so the room it could not use
+// goes back to the reset time and the gauges. That matters for a long label:
+// an account picker's own name for the window can be wider than all of them.
+//
+// The choice is made here and not in widgets.Picker, which shrinks or drops
+// one column at a time and cannot say that two shorten together. What is left
+// to the picker is cutting the reset time to the room there is, down to
+// accountResetMinCells, and shrinking the other columns of a list too narrow
+// even for its figures.
+//
+// It measures by feeding the picker each candidate, so the caller feeds the
+// answer afterwards.
+func (f *AccountField) listContentFor(width, rows int) accountListContent {
+	fits := func(content accountListContent) bool {
+		f.feedList(content)
+		return f.picker.FitsWhole(width, rows)
+	}
+	for _, drawsModelWindow := range []bool{true, false} {
+		for _, gaugeCells := range accountGaugeWidths {
+			content := accountListContent{gaugeCells: gaugeCells, modelWindow: drawsModelWindow, reset: true}
+			if fits(content) {
+				return content
+			}
+		}
+		if fits(accountListContent{modelWindow: drawsModelWindow}) {
+			return accountListContent{modelWindow: drawsModelWindow, reset: true}
+		}
+	}
+	return accountListContent{reset: true}
+}
+
+// feedList re-feeds the picker from the field's CURRENT state, drawing
+// content.
+//
+// Always version 0: this field's picker version is held FIXED, so every
+// call after the first is a same-version refresh and preserves the cursor
+// by row ID (widgets.Picker.SetItems' own contract). That is what spec
+// §8's "clauth profiles ... form-open + on account focus" polling needs --
+// a re-poll must not bounce the user's cursor back to the top -- and what
+// lets commitPin repaint the marks, and a render refit the columns, without
+// moving anything.
+func (f *AccountField) feedList(content accountListContent) {
+	f.picker.SetItems(0, f.buildItems(content))
+}

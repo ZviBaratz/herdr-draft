@@ -154,6 +154,11 @@ func notDisplayable(r rune) bool { return r == utf8.RuneError || unicode.IsContr
 // the profile name, the plan and the reset time.
 const gaugeWidth = 10
 
+// gaugeShortWidth is a gauge's width in an account list that does not fit
+// with gaugeWidth (#396). One cell is 20% there, which still tells a quiet
+// account from a busy one, and the figure beside it has the exact value.
+const gaugeShortWidth = 5
+
 const (
 	// gaugeFilledBlock and gaugeEmptyBlock are the gauge's only two runes.
 	// WHOLE blocks, v3 spec §8.6: the eighth-block partials a smoother bar
