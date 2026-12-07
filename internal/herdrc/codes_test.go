@@ -38,9 +38,9 @@ func TestCLIErrorIsItsCodesSentinel(t *testing.T) {
 
 // TestCLIErrorCodeIsNotItsText is #144. The error's text holds the argv, and
 // the argv holds the caller's own text -- here a title that mentions every
-// code, which a worktree create carries as --label -- so a failure with some OTHER code must match none of them. That
-// is the difference between reading herdr's verdict and grepping a string
-// the user partly wrote.
+// code, which a worktree create carries as --label -- so a failure with some
+// OTHER code must match none of them. That is the difference between reading
+// herdr's verdict and grepping a string the user partly wrote.
 func TestCLIErrorCodeIsNotItsText(t *testing.T) {
 	var mention []string
 	for _, tc := range codeSentinelCases {

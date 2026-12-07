@@ -1710,13 +1710,13 @@ func TestCLIRunnerAgentPromptWaitTimeout(t *testing.T) {
 // TestCLIRunnerAgentPromptTimeoutIsNotSubstringMatched is the test that
 // rules out the obvious implementation of the above.
 //
-// The error string of a prompt failure holds text the user wrote. It used
-// to hold the entire prompt, and #108's own issue text is a prompt that
-// quotes the envelope this package is matching on. Since #395 it leaves the
-// prompt and the `--timeout 120000` flag out, and still names the agent,
-// whose name comes from the title, as herdr's own message does. A
-// `strings.Contains(err, "timeout")` classifier therefore still fires on a
-// session about timeouts. Only herdr's structured stderr may decide it.
+// That is `strings.Contains(err, "timeout")`. The error string used to hold
+// the entire prompt and the `--timeout 120000` flag, and #108's own issue
+// text is a prompt that quotes the envelope this package is matching on.
+// Since #395 it stops at the target, which internal/plan always sets to a
+// pane id, so none of the user's text reaches it today. herdr takes an
+// agent's name as a target too, so this test uses one to put the code in the
+// text. Only herdr's structured stderr may decide it.
 func TestCLIRunnerAgentPromptTimeoutIsNotSubstringMatched(t *testing.T) {
 	// A real failure that is NOT a wait timeout, for a prompt whose text
 	// discusses timeouts and even quotes the envelope, sent to an agent
@@ -1965,10 +1965,10 @@ func TestCLIRunnerAgentPromptAgentGone(t *testing.T) {
 // TestCLIRunnerAgentPromptNotFoundIsNotAgentGone: the pre-dispatch refusal
 // stays unclassified. `agent_not_found` is what herdr answers before it has
 // typed anything, so reading it as ErrPromptAgentGone would mark a prompt
-// typed that never left -- and nor may a session that merely NAMES the codes
-// that do count read as one of them (#144). The error leaves the prompt's
-// text out (#395), so the agent's name carries them: it comes from the
-// title, and the command and herdr's message both quote it.
+// typed that never left -- and nor may an error whose text merely NAMES the
+// codes that do count read as one of them (#144). The prompt is not in that
+// text (#395), and internal/plan's target is a pane id. herdr takes an
+// agent's name as a target too, so this test uses one to put them there.
 func TestCLIRunnerAgentPromptNotFoundIsNotAgentGone(t *testing.T) {
 	const agentName = "why-agent_not_running-or-agent_prompt_failed"
 	bin := fakeHerdrFailEnvelope(t, "agent_not_found", "agent "+agentName+" not found")

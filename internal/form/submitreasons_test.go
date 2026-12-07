@@ -177,6 +177,9 @@ func TestSubmitView_EveryStoppedScreenRepeatsACutReason(t *testing.T) {
 			tc.stop(v)
 			body := explanationLines(t, v, 80, 24)
 			const repeatLines = 2
+			if len(body) <= repeatLines {
+				t.Fatalf("the explanation is %q, want the %d lines of the repeat and then %q", body, repeatLines, tc.next)
+			}
 			if got, want := strings.Join(body[:repeatLines], " "), "worktree: "+reason; got != want {
 				t.Errorf("the explanation starts %q, want %q", got, want)
 			}
@@ -449,6 +452,67 @@ func TestSubmitView_AClippedRepeatSaysWhoseItIs(t *testing.T) {
 				t.Errorf("at 101x30 the repeat lost its end:\n%s", strippedFrame(v, 101, 30))
 			}
 		})
+	}
+}
+
+// TestSubmitView_AClippedRepeatIsAnUnbrokenEndOfItsReason: the words that
+// make way for the label and its marker are the first ones on their line, so
+// the marker stands for everything missing. A word dropped anywhere else
+// would leave a hole in the sentence with nothing to show it.
+func TestSubmitView_AClippedRepeatIsAnUnbrokenEndOfItsReason(t *testing.T) {
+	const (
+		minHeight, maxHeight = 3, 32
+		mark                 = "prompt: … "
+		// wordCount words are more than the tallest, widest window here holds.
+		wordCount = 600
+	)
+	words := make([]string, wordCount)
+	for i := range words {
+		// Each word differs, so a hole cannot pass for the text around it.
+		words[i] = fmt.Sprintf("word%d", i)
+	}
+	reason := strings.Join(words, " ")
+	lastWord := words[wordCount-1]
+
+	v := newSubmitTestView()
+	v.SetSteps([]Step{{Label: "prompt", Detail: reason, State: plan.StepFailed}})
+	v.SetDeadEnd(plan.ExecResult{NothingCreated: true}, "")
+	for _, w := range []int{30, 57, 80, 101} {
+		clippedRepeats := 0
+		for h := minHeight; h <= maxHeight; h++ {
+			repeat, _, hasEnd := strings.Cut(strings.Join(regionText(v, w, h), " "), lastWord)
+			if !hasEnd {
+				continue // no room for any of it
+			}
+			clippedRepeats++
+			shown, isMarked := strings.CutPrefix(repeat+lastWord, mark)
+			if !isMarked || !strings.HasSuffix(reason, " "+shown) {
+				t.Fatalf("%dx%d: the repeat is not %q and an unbroken end of the reason:\n%s", w, h, mark, strippedFrame(v, w, h))
+			}
+		}
+		if clippedRepeats == 0 {
+			t.Errorf("no height at width %d shows a clipped repeat, so nothing was checked", w)
+		}
+	}
+}
+
+// TestContinuedLine_DropsOnlyTheWordsThatDoNotFit: a line that fits exactly
+// behind its mark keeps every word, and one cell less costs it the first.
+func TestContinuedLine_DropsOnlyTheWordsThatDoNotFit(t *testing.T) {
+	const mark, line = "prompt: …", "one two three"
+	exactFit := ansi.StringWidth(mark + " " + line)
+	for _, tc := range []struct {
+		name  string
+		limit int
+		want  string
+	}{
+		{"an exact fit", exactFit, "prompt: … one two three"},
+		{"one cell too few", exactFit - 1, "prompt: … two three"},
+		{"room for the mark alone", ansi.StringWidth(mark), mark},
+	} {
+		if got := continuedLine(mark, line, tc.limit); got != tc.want {
+			t.Errorf("%s: continuedLine(%q, %q, %d) = %q, want %q", tc.name, mark, line, tc.limit, got, tc.want)
+		}
 	}
 }
 

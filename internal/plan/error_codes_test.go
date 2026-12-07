@@ -14,7 +14,7 @@ import (
 // #144: every herdr error this package branches on is classified by the
 // code herdr put in its envelope, which herdrc exposes as a sentinel, and
 // never by the error's text. The text holds the argv, and the argv holds
-// the user's prompt, title and branch.
+// the user's title and branch. Until #395 it held the prompt too.
 
 // herdrErr is a failed herdr call the way herdrc.CLIRunner reports one:
 // the CLI's text, verbatim, and the sentinel for the envelope's code. A
@@ -35,7 +35,8 @@ var busyErr = herdrErr{
 
 // A prompt about #71 fails as a timeout, which says the agent may already
 // be working on it. The prompt names agent_pane_busy; the code does not.
-// A resend is the #108 injury.
+// A resend is the #108 injury. The fake's message is the one from before
+// #395, which quoted the prompt, so that its text names the code.
 func TestExecuteDoesNotResendAPromptThatNamesBusy(t *testing.T) {
 	withBusyRetryOverrides(t, 0, fakeAdvancingClock(time.Second))
 	in := validInput()

@@ -377,8 +377,8 @@ func cmdError(verb string, err error, stderr string) error {
 //
 // What it adds is code, herdr's own `error.code`, parsed HERE where the
 // stderr envelope is still a discrete value. That is the whole difference
-// between reading herdr's verdict and grepping a string that also contains
-// the caller's prompt text and the flags this package chose -- see
+// between reading herdr's verdict and grepping a string that can also
+// contain the caller's own text and the flags this package chose -- see
 // ErrPromptWaitTimeout (#108) and Is below.
 type cliError struct {
 	verb   string
@@ -511,16 +511,15 @@ const promptWaitTimeoutCode = "timeout"
 //
 // A typed sentinel for the same reason ErrAgentBlocked is one: callers
 // must be able to tell this apart from every other prompt failure without
-// grepping prose. Here the reason is sharper still -- the prose in
-// question embeds the caller's own prompt text.
+// grepping prose. The code is also an ordinary word, which any message may
+// use.
 var ErrPromptWaitTimeout = errors.New("timed out waiting for the agent's status to change, so delivery is unconfirmed")
 
 // promptStalledCode is herdr's `error.code` for `agent prompt` observing no
 // lifecycle change at all within its five-second window
 // (herdr:src/app/api/agents.rs). Unlike promptWaitTimeoutCode beside it this
 // one is specific enough to be unmistakable, but it is read from the parsed
-// envelope for the same reason: the error's own text carries the caller's
-// prompt.
+// envelope all the same: an error is never classified by its text (#144).
 const promptStalledCode = "agent_prompt_stalled"
 
 // ErrPromptStalled reports that herdr sent the prompt and then saw the agent
