@@ -111,7 +111,9 @@ for why a heading here may read `unreleased`.
   - When `remove` is refused because the worktree has commits its base does
     not, the reason names the base as you chose it and a short id:
     `worktree has 1 commit(s) not on main (78803a0)`, or `HEAD (78803a0)`
-    when you chose none (#206). It named a 40-digit commit id alone.
+    when you chose none (#206). For a session on another machine it names
+    origin's branch, such as `origin/main`. It named a 40-digit commit id
+    alone.
     `create` says the same on stderr and in `clean_refused`, so a script
     that read the full id there now gets git's short one, which resolves in
     the repository.

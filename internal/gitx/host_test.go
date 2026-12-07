@@ -251,6 +251,26 @@ func TestOverCleansTheRemoteRepository(t *testing.T) {
 	}
 }
 
+// TestOverShortensTheBaseOnTheRemote: the short id in a refused clean comes
+// from the repository the worktree is in (#397). Asked here, where that
+// checkout does not exist, git would fail and the sentence would fall back to
+// the full id without a word. The fake's far end is this machine, so only its
+// log can tell the two apart.
+func TestOverShortensTheBaseOnTheRemote(t *testing.T) {
+	repo := mkRepo(t)
+	base := revParse(t, repo, "HEAD")
+	gitRun(t, repo, "commit", "-q", "--allow-empty", "-m", "real work")
+	logPath := fakeSSH(t, "")
+
+	ok, reason, err := Over("devbox").Disposable(context.Background(), repo, base, "origin/main")
+	if err != nil || ok || !strings.HasPrefix(reason, "worktree has 1 commit(s) not on origin/main (") {
+		t.Fatalf("Disposable over ssh = %v, %q, %v, want it refused, naming origin/main", ok, reason, err)
+	}
+	if sent := readArgvRaw(t, logPath); !strings.Contains(sent, "--short") {
+		t.Errorf("the short id was not asked for over ssh:\n%s", sent)
+	}
+}
+
 // remoteHome makes a fake remote home, $HOME for the fake ssh's shell, with
 // a clone at quantivly/hub whose origin is set and which has a branch of its
 // own -- the shape §7's clone probe reads on dev.
