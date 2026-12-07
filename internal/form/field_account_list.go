@@ -33,9 +33,9 @@ var accountGaugeWidths = []int{gaugeWidth, gaugeShortWidth}
 // go, the reset time goes, and then the model's window, whole. A cut
 // `7d fab…` would hide the one figure that column is there for.
 //
-// Where the model's window does not fit even without those, the list is
-// fitted as one that has no such column, so the room it could not use goes
-// back to the reset time and the gauges. That matters for a long label: an
+// Where the model's window does not fit even without those, the room it could
+// not use goes back to the reset time, and to the gauges too if it fits
+// beside no badge the auto entry can have. That matters for a long label: an
 // account picker's own name for the window can be wider than all of them.
 //
 // With an account picker the GAUGES are chosen for every badge the auto entry
@@ -45,7 +45,9 @@ var accountGaugeWidths = []int{gaugeWidth, gaugeShortWidth}
 // the reset time stand to the right of the figures and move nothing, so they
 // are fitted to the badge that is drawn. The cost is therefore gauges alone,
 // shorter than they need to be or absent, while the badge drawn is not the
-// widest. See autoBadgeRange.
+// widest. With a very long window label they can be absent beside any badge,
+// the widest included: where the drawn badge takes the model's window out and
+// a narrower one would not, the gauges stay out as well. See autoBadgeRange.
 //
 // The choice is made here and not in widgets.Picker, which shrinks or drops
 // one column at a time and cannot say that two shorten together. What is left

@@ -508,7 +508,8 @@ popup path.
    live, and a relative reset (`in 2h11m`, or `in 4d14h` for a weekly
    window). A profile at or past 95% reads
    `rate limited`; at 100% only, it is the pre-v3 threshold and a
-   regression.
+   regression. Such a profile shows a reset only when the window it belongs
+   to is the only one at or past 95% (#399).
 10. `⌃S` to submit (or `⇥` to the create button and `↵`).
 
 **Expected:** the screen replaces the row stack with the progress stack —

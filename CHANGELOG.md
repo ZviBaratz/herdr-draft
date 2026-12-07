@@ -145,6 +145,12 @@ for why a heading here may read `unreleased`.
   prompt itself is handed back as before: in the file the popup names, below
   the error on `create`'s stderr, and under `unsent_prompt` or
   `unconfirmed_prompt` in `--json`.
+- **A `rate limited` account no longer counts down for the wrong window**
+  (#399). The time at the end of an entry in the account list is the
+  five-hour window's, or the weekly one's when the five-hour window has none.
+  An account whose week or model window was spent still showed it, and read
+  as if it came back then. A `rate limited` entry now shows the time only
+  when its window is the only one at 95% or more. Other entries are unchanged.
 
 - **An `auto` account pick is no longer drawn as healthy when the picker
   says it is not** (#384). On 2026-12-01 the account row read

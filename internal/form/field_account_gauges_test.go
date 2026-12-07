@@ -21,8 +21,10 @@ const (
 	// scrollbarThumbAtLineEnd is the scrollbar's thumb, which is drawn with
 	// the gauges' own filled block.
 	scrollbarThumbAtLineEnd = "█\n"
-	// resetOfAlpha1 is alpha-1's whole reset time in modelWindowStatus.
-	resetOfAlpha1 = "in 2h11m"
+	// resetOfAlpha2 is alpha-2's whole reset time in modelWindowStatus, and
+	// the width of the reset column. alpha-1 draws none: it is marked `rate
+	// limited` for its Fable window (#399).
+	resetOfAlpha2 = "in 4h02m"
 )
 
 // modelWindowStatusNamed is modelWindowStatus with every profile's name
@@ -61,17 +63,19 @@ type listShape struct {
 	reset       bool
 }
 
-// shapeOf reads the first profile's line, which carries every column.
+// shapeOf reads the first profile's line, which carries every column but the
+// reset time, and that one from the second profile's.
 func shapeOf(t *testing.T, f *AccountField, width int) listShape {
 	t.Helper()
 	firstProfileRow := 1 // under `active`
 	if f.pickerAvailable {
 		firstProfileRow++ // and `auto`
 	}
-	line := accountPanelRows(f, width)[firstProfileRow]
+	rows := accountPanelRows(f, width)
+	line := rows[firstProfileRow]
 	shape := listShape{
 		modelWindow: strings.Contains(line, "7d fable 100%"),
-		reset:       strings.Contains(line, resetOfAlpha1),
+		reset:       strings.Contains(rows[firstProfileRow+1], resetOfAlpha2),
 	}
 	gauges := gaugesIn(line)
 	if len(gauges) == 0 {
@@ -97,12 +101,12 @@ func TestAccountPanelShortensItsGaugesBeforeItDropsAFigure(t *testing.T) {
 		want  []string
 	}{
 		{popupPanelWidth, []string{
-			"   ! alpha-1 ●  Max 20x  █░░░░  5h 12%  ███░░  7d 65%  7d fable 100%  in 2h11m          rate limited",
+			"   ! alpha-1 ●  Max 20x  █░░░░  5h 12%  ███░░  7d 65%  7d fable 100%                    rate limited",
 			"     alpha-2    Max 20x  ░░░░░  5h 3%   ██░░░  7d 40%  7d fable 38%   in 4h02m",
 			"     beta-1     Max 5x   ████░  5h 71%  ████░  7d 88%  7d fable 91%   in 40m",
 		}},
 		{smallPanelWidth, []string{
-			"   ! alpha-1 ●  Max 20x  5h 12%  7d 65%  7d fable 100%  in 2h11m   rate limited",
+			"   ! alpha-1 ●  Max 20x  5h 12%  7d 65%  7d fable 100%             rate limited",
 			"     alpha-2    Max 20x  5h 3%   7d 40%  7d fable 38%   in 4h02m",
 			"     beta-1     Max 5x   5h 71%  7d 88%  7d fable 91%   in 40m",
 		}},
@@ -152,7 +156,7 @@ func TestAccountPanelGivesUpWidthInOrder(t *testing.T) {
 		tier              = 7  // `Max 20x`
 		sharedFigure      = 6  // `5h 12%`
 		modelWindow       = 13 // `7d fable 100%`
-		resetTime         = 8  // `in 2h11m`
+		resetTime         = 8  // `in 4h02m`
 		rateLimited       = 12 // `rate limited`
 		pickArrow         = 2  // `→ `
 	)
@@ -236,8 +240,10 @@ func TestAccountPanelNeverDrawsAGaugeWithoutItsFigure(t *testing.T) {
 }
 
 // The picker names its own window, under a label of any length, and the
-// column takes the widest. Where that column cannot be drawn, the room goes
-// back to the gauges too, and not only to the reset time.
+// column takes the widest. Where that column fits beside no badge the auto
+// entry can have, the room goes back to the gauges too, and not only to the
+// reset time. Where a narrower badge would leave room for it, the gauges stay
+// out: TestAccountPanelDrawsALongModelWindowBeforeThePickerIsAsked.
 func TestAccountPanelGivesGaugesBackTheRoomOfAModelWindowItDropped(t *testing.T) {
 	const longPickerLabel = "7d the picker's own long name for the window of this model"
 	withFigure := accountFieldOver(modelWindowStatus(), fableWindowLabel)
@@ -273,7 +279,7 @@ func TestAccountPanelCountsTheScrollbarWhenItSizesTheGauges(t *testing.T) {
 	if len(gaugesIn(withoutScrollbar)) != 0 {
 		t.Errorf("gauges are drawn in a list one cell too narrow for them:\n%s", plain)
 	}
-	if !strings.Contains(plain, resetOfAlpha1) {
+	if !strings.Contains(plain, resetOfAlpha2) {
 		t.Errorf("the scrollbar's cell was taken from the reset time, not the gauges:\n%s", plain)
 	}
 }
@@ -320,8 +326,9 @@ func figureColumns(f *AccountField, width int) []int {
 // The figures stay where they are while the picker is asked and answers
 // (#396), at both sizes and for every name length up to 22 cells. There, at
 // 80 columns, the answer's own badge already cuts `7d 65%` to `7d 6…` in
-// place, and a longer name cuts more. The first profile's name is four cells,
-// so an answer is also a short name beside longer ones.
+// place, and a longer name cuts more. The longest name is the middle
+// profile's, between two of four cells, so neither the first profile's name
+// nor the last's can stand in for the longest.
 func TestAccountPanelFiguresStayPutWhenThePickerAnswers(t *testing.T) {
 	const (
 		shortestName, longestName = 4, 22
@@ -331,7 +338,7 @@ func TestAccountPanelFiguresStayPutWhenThePickerAnswers(t *testing.T) {
 			for _, isRateLimited := range []bool{true, false} {
 				for nameCells := shortestName; nameCells <= longestName; nameCells++ {
 					status := modelWindowStatusNamed(nameCells)
-					status.Profiles[0].Name = "west"
+					status.Profiles[0].Name, status.Profiles[2].Name = "west", "east"
 					status.ActiveProfile = status.Profiles[1].Name
 					if !isRateLimited {
 						status.Profiles[0].Windows[2].UtilizationPct = 60
@@ -459,14 +466,16 @@ func TestAccountPanelKeptRoomCostsNoColumn(t *testing.T) {
 	// Wide enough that the list could trade the column for gauges, and fits
 	// beside `rate limited` but not beside a pick of the longest name.
 	const longWindowLabel = "7d fable, weekly allowance"
+	const rateLimitedRow = 2 // the first profile's, under `auto` and `active`
 	for _, tc := range []struct {
 		width, longestName int
 		sessionWindow      string
+		wantRow            int
 		want               string
 	}{
-		{smallPanelWidth, 18, fableWindowLabel, "7d fable 100%"},
-		{smallPanelWidth, 22, "", resetOfAlpha1},
-		{popupPanelWidth, 18, longWindowLabel, longWindowLabel + " 100%"},
+		{smallPanelWidth, 18, fableWindowLabel, rateLimitedRow, "7d fable 100%"},
+		{smallPanelWidth, 22, "", rateLimitedRow + 1, resetOfAlpha2},
+		{popupPanelWidth, 18, longWindowLabel, rateLimitedRow, longWindowLabel + " 100%"},
 	} {
 		status := longNamedStatus(tc.longestName)
 		if tc.sessionWindow != "" {
@@ -482,14 +491,77 @@ func TestAccountPanelKeptRoomCostsNoColumn(t *testing.T) {
 			{Profile: "west", FiveHourPct: pct(3), WeeklyPct: pct(40)},
 		} {
 			f.SetPickerPreview(preview)
-			if line := accountPanelRows(f, tc.width)[2]; !strings.Contains(line, tc.want) || !strings.Contains(line, "rate limited") {
-				t.Errorf("width %d, longest name %d, %+v: want %q beside the badge: %q", tc.width, tc.longestName, preview, tc.want, line)
+			rows := accountPanelRows(f, tc.width)
+			if !strings.Contains(rows[tc.wantRow], tc.want) || !strings.Contains(rows[rateLimitedRow], accountWarnRateLimited) {
+				t.Errorf("width %d, longest name %d, %+v: want %q on row %d of a list with a `rate limited` badge:\n%s",
+					tc.width, tc.longestName, preview, tc.want, tc.wantRow, strings.Join(rows, "\n"))
 			}
 		}
 		// The longest name's own badge may take the column, and moves nothing.
 		f.SetPickerPreview(AccountPickerPreview{Profile: status.Profiles[2].Name, FiveHourPct: pct(3), WeeklyPct: pct(40)})
 		if got := figureColumns(f, tc.width); !slices.Equal(got, notAsked) {
 			t.Errorf("width %d, longest name %d picked: figures at %v, want %v", tc.width, tc.longestName, got, notAsked)
+		}
+	}
+}
+
+// The picker can name an account clauth does not list, with a longer name
+// than any it does. The gauges are fitted to that badge too, so it costs
+// gauge cells and cuts no figure or reset time.
+func TestAccountPanelFitsTheBadgeOfAnAccountClauthDoesNotList(t *testing.T) {
+	const unlistedProfile = "an-account-only-the-picker-knows"
+	f := accountFieldOver(modelWindowStatus(), "")
+	f.SetPickerAvailable(true)
+	if shape := shapeOf(t, f, popupPanelWidth); shape.gaugeCells != gaugeWidth {
+		t.Fatalf("setup: %+v before the picker is asked, want whole gauges for the badge to take", shape)
+	}
+	f.SetPickerPreview(AccountPickerPreview{Profile: unlistedProfile, FiveHourPct: pct(3), WeeklyPct: pct(40)})
+	rows := accountPanelRows(f, popupPanelWidth)
+	if !strings.HasSuffix(rows[0], autoPickBadge(unlistedProfile)) {
+		t.Errorf("the auto entry does not name the pick: %q", rows[0])
+	}
+	if want := (listShape{gaugeCells: gaugeShortWidth, reset: true}); shapeOf(t, f, popupPanelWidth) != want {
+		t.Errorf("the list is %+v, want %+v:\n%s", shapeOf(t, f, popupPanelWidth), want, strings.Join(rows, "\n"))
+	}
+	for _, figure := range []string{"5h 12%", "7d 65%"} {
+		if !strings.Contains(rows[2], figure) {
+			t.Errorf("%q is cut: %q", figure, rows[2])
+		}
+	}
+}
+
+// Before the picker is asked the auto entry has no badge, and a long window
+// label may fit only then. It is drawn there, with no gauges. The pending
+// badge then takes the column out, and the gauges still stay out, so the
+// figures do not move.
+func TestAccountPanelDrawsALongModelWindowBeforeThePickerIsAsked(t *testing.T) {
+	// The popup's list has 61 cells beside its other figures. Two are the
+	// column's gap, and the pending badge takes nine with its own. This label
+	// and its figure take 55, which is between the two.
+	const labelCells = 51
+	longWindowLabel := fableWindowLabel + strings.Repeat("e", labelCells-len(fableWindowLabel))
+	status := modelWindowStatus()
+	status.Profiles[0].Windows[2].UtilizationPct = 60 // nobody rate limited
+	for i := range status.Profiles {
+		status.Profiles[i].Windows[2].Label = longWindowLabel
+	}
+	f := accountFieldOver(status, longWindowLabel)
+	f.SetPickerAvailable(true)
+	notAsked := figureColumns(f, popupPanelWidth)
+	for _, tc := range []struct {
+		preview         AccountPickerPreview
+		wantModelWindow bool
+	}{{AccountPickerPreview{}, true}, {AccountPickerPreview{Pending: true}, false}} {
+		f.SetPickerPreview(tc.preview)
+		line := accountPanelRows(f, popupPanelWidth)[2]
+		if got := strings.Contains(line, longWindowLabel+" 60%"); got != tc.wantModelWindow {
+			t.Errorf("pending %v: model's window drawn = %v, want %v: %q", tc.preview.Pending, got, tc.wantModelWindow, line)
+		}
+		if gauges := gaugesIn(line); len(gauges) != 0 {
+			t.Errorf("pending %v: gauges %q, want none: %q", tc.preview.Pending, gauges, line)
+		}
+		if got := figureColumns(f, popupPanelWidth); !slices.Equal(got, notAsked) {
+			t.Errorf("pending %v: figures at %v, want %v", tc.preview.Pending, got, notAsked)
 		}
 	}
 }

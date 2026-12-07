@@ -1050,7 +1050,9 @@ func (f *AccountField) autoWindowPct(i int) *float64 {
 // then a gauge and a labelled percentage per window in
 // accountWindowLabels, then the session model's own window as a labelled
 // percentage (#385), then how long until the first window in
-// accountWindowLabels that reports a reset time resets (resetHint). Name-only when the status was degraded (see buildItems).
+// accountWindowLabels that reports a reset time resets, unless the row is
+// marked `rate limited` for another window (resetHint). Name-only when the
+// status was degraded (see buildItems).
 //
 // A profile accountWarning has anything to say about carries a warning
 // Marker plus that warning as its badge -- spec §6 field 7:
@@ -1150,10 +1152,8 @@ func (f *AccountField) accountWarning(p clauth.Profile) (text string, tone widge
 	if verdict == clauth.AuthDead {
 		return accountWarnAuthFailed, widgets.ToneDanger
 	}
-	for _, w := range p.Windows {
-		if w.UtilizationPct >= accountWarnThreshold {
-			return accountWarnRateLimited, widgets.ToneWarning
-		}
+	if len(f.rateLimitingWindows(p)) > 0 {
+		return accountWarnRateLimited, widgets.ToneWarning
 	}
 	switch verdict {
 	case clauth.AuthSelfHealing:
@@ -1162,6 +1162,26 @@ func (f *AccountField) accountWarning(p clauth.Profile) (text string, tone widge
 		return unrecognizedAuthWord(p.AuthStatus), widgets.ToneWarning
 	}
 	return "", widgets.ToneWarning
+}
+
+// rateLimitingWindows is the windows that mark p `rate limited`: every one
+// clauth reports for it at or past accountWarnThreshold, whether or not the
+// list draws it. A dead credential has none, because its mark is `auth failed`
+// however full its windows are.
+//
+// The mark (accountWarning) and the countdown beside it (resetHint) both read
+// this list, so a row cannot be marked for a window its countdown ignores.
+func (f *AccountField) rateLimitingWindows(p clauth.Profile) []clauth.Window {
+	if f.status.AuthOf(p.Name) == clauth.AuthDead {
+		return nil
+	}
+	var limiting []clauth.Window
+	for _, w := range p.Windows {
+		if w.UtilizationPct >= accountWarnThreshold {
+			limiting = append(limiting, w)
+		}
+	}
+	return limiting
 }
 
 // unrecognizedAuthWord is what the badge and the row say for a value none
@@ -1240,6 +1260,12 @@ func accountWindowPercent(label string, pct float64) string {
 // 5-hour window's, falling back to the weekly one: with a single unlabelled
 // column the honest thing to show is the reset a user is actually waiting
 // on, and that is the short window in every case where both are running.
+//
+// Except on a row marked `rate limited` (#399). There the countdown reads as
+// when the account comes back, so it is drawn only when its own window is the
+// only one in the way (rateLimitingWindows), and the cell is empty otherwise.
+// It never moves to the window that is in the way: the column has no label, so
+// that reset would be read as the 5-hour window's.
 func (f *AccountField) resetHint(p clauth.Profile) string {
 	if f.now.IsZero() {
 		return ""
@@ -1248,6 +1274,11 @@ func (f *AccountField) resetHint(p clauth.Profile) string {
 		w, ok := accountWindow(p, label)
 		if !ok || w.ResetsAt == nil {
 			continue
+		}
+		limiting := f.rateLimitingWindows(p)
+		isOnlyOneInTheWay := len(limiting) == 1 && limiting[0].Label == label
+		if len(limiting) > 0 && !isOnlyOneInTheWay {
+			return ""
 		}
 		return accountResetText(*w.ResetsAt, f.now)
 	}
