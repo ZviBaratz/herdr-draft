@@ -47,16 +47,22 @@ a figure with no gauge, after the shared week.
 ten cells to five, then both go, and each figure stays, since it carries its own
 label (`5h 12%`). The reset time goes next, and then the model's window, which
 is drawn whole or not at all. Where the model's window is left out, the list
-reads as it would without one. With an account picker, the bars also leave room
+has the columns it would have without one. With an account picker, the bars also leave room
 for the longest name the picker could choose, so the figures stay in place when
-it answers. For the same reason, if a very long window label fits beside a
-shorter `auto` badge but not beside the one shown, the bars stay out too.
+it answers. For the same reason, if the model's window fits beside a shorter
+`auto` badge but not beside the one shown, the bars stay out too.
 
 **The time at the end of an entry** is how long until the five-hour window
 resets, or the weekly one when clauth gives no time for the five-hour window.
 An entry marked `rate limited` shows it only when that window is the only one
-at 95% or more. If another window is spent too, or instead, the account does
+at 95% or more. If another window is spent too, or instead, the account may
 not come back at that time, so the entry shows none.
+
+**A dim entry** is an account that is unlikely to run this session now. It is
+marked `auth failed`, or its `5h` window, its `7d` window or the window of the
+session's model is at 95% or more. An entry that is `rate limited` only for
+another model stays bright, because this session can still run there. A dim
+entry can still be pinned.
 
 A window is the model's when its label is `7d` followed by a word of the
 model's name: `fable` and `claude-fable-5-2` both find `7d fable`, and

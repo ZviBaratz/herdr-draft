@@ -43,6 +43,16 @@ func modelWindowStatus() clauth.Status {
 	}
 }
 
+// modelWindowStatusDimForAnyModel is modelWindowStatus with alpha-1's shared
+// week spent as well, so that its entry is dim whether or not the session
+// names the Fable window (#398). A test that compares the two lists byte for
+// byte then sees only what the window's column does.
+func modelWindowStatusDimForAnyModel() clauth.Status {
+	status := modelWindowStatus()
+	status.Profiles[0].Windows[1].UtilizationPct = 100
+	return status
+}
+
 // withoutWindow is status with every window labelled label taken out: the
 // account list as it reads for a session that has no window of its own.
 func withoutWindow(status clauth.Status, label string) clauth.Status {
@@ -154,8 +164,8 @@ func TestAccountListWithoutTheSessionModelsWindowIsUnchanged(t *testing.T) {
 // not drawn, the list reads exactly as it would without it: the room the
 // figure could not use goes back to the columns it was taken from.
 func TestAccountPanelDrawsTheModelWindowWholeOrNotAtAll(t *testing.T) {
-	f := accountFieldOver(modelWindowStatus(), fableWindowLabel)
-	without := accountFieldOver(modelWindowStatus(), "")
+	f := accountFieldOver(modelWindowStatusDimForAnyModel(), fableWindowLabel)
+	without := accountFieldOver(modelWindowStatusDimForAnyModel(), "")
 	wholeFigures := []string{"7d fable 100%", "7d fable 38%", "7d fable 91%"}
 
 	drawnAtSomeWidth, droppedAtSomeWidth := false, false

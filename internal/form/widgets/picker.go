@@ -249,6 +249,14 @@ type PickerItem struct {
 	// picker cursor -- and where leaving it unset was a live defect: the
 	// panel highlighted one kind while the row above named another.
 	Current bool
+	// Discouraged marks an item that can be chosen but that nothing
+	// recommends now, such as an account with no quota left (#398). The whole
+	// row is dim: each cell that would be in ToneDefault is in ToneDim. A
+	// column with any other tone keeps it, because a ToneMuted cell is quieter
+	// than dim already. The mark and the badge keep their colours, since they
+	// say why. The cursor row and a match are drawn as on any other item, and
+	// nothing is disabled.
+	Discouraged bool
 	// Match is the span to highlight, for v3 spec §8.4. Ownership, since
 	// two parties can fill it: applyFilter computes it for every item it
 	// keeps whenever a query is active, overwriting whatever the caller
@@ -1166,6 +1174,9 @@ func (p *Picker) scrollbarCell(lay rowLayout, row, thumbTop, thumbLength int) st
 // §8.4, which is most cells on most rows -- Match is unset except on a
 // filtered list.
 //
+// Off the cursor row, a Discouraged item's ToneDefault cells are drawn in
+// ToneDim, around a match as well; the matched run keeps matchStyle.
+//
 // The badge keeps its own tone on the cursor row -- bolded like the
 // cells, but not repainted in Text -- because that tone IS the row's
 // state: a Danger badge flattened to plain text would hide a failure
@@ -1174,6 +1185,9 @@ func (p *Picker) renderRow(item PickerItem, lay rowLayout, width int, cursor boo
 	cellStyle := func(t Tone) lipgloss.Style {
 		if cursor {
 			return lipgloss.NewStyle().Foreground(p.palette.Text).Bold(true)
+		}
+		if item.Discouraged && t == ToneDefault {
+			t = ToneDim
 		}
 		return lipgloss.NewStyle().Foreground(t.color(p.palette))
 	}
