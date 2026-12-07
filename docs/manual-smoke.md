@@ -527,7 +527,8 @@ step 2 of 3
 stopping the run (only the `worktree` row can: a branch left tracking the
 base it was cut from, #221),
 blank pending; a step with nothing of its own to say prints the state word
-(`queued`, `working…`, `done`). The label
+(`queued`, `working…`, `done`). After a `✗`, every step that had not started
+reads `not run`. The label
 column is the agent *kind*; the agent step's value is the herdr agent name,
 a slug of the title. Then the popup closes.
 

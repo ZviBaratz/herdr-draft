@@ -72,6 +72,35 @@ func sampleStepsFailed() []Step {
 	return steps
 }
 
+// timedOutStepReason and timedOutCleanReason are what a run writes when the
+// wait for a prompt's landing times out (#108): internal/plan's
+// explainUnconfirmedPrompt around herdr's error, and its reason for refusing
+// the clean.
+const (
+	timedOutStepReason = "the prompt was handed to herdr, but the wait for the agent to change status timed out, " +
+		"so delivery could not be confirmed -- read the pane before resending it, since the agent may already be " +
+		"working on it: timed out waiting for the agent's status to change, so delivery is unconfirmed: " +
+		`herdr agent prompt w9:p1: exit status 1: {"error":{"code":"timeout","message":"timed out waiting for agent status"},"id":"cli:agent:prompt"}`
+	timedOutCleanReason = "the prompt may already have been delivered -- the wait for the agent's status " +
+		"timed out, which is not proof it failed -- so this session may have an agent " +
+		"working in it right now. Read the pane and remove it yourself if it really is idle."
+)
+
+// timedOutPromptView is the failure screen for a prompt whose landing nothing
+// confirmed. The prompt step is the failed one: only a prompt step that
+// started can leave delivery unconfirmed.
+func timedOutPromptView(promptText string) *SubmitView {
+	steps := sampleStepsRunning()
+	steps[2].State = plan.StepDone
+	steps[3] = Step{Label: "prompt", Detail: timedOutStepReason, State: plan.StepFailed}
+	v := newSubmitTestView()
+	v.SetSteps(steps)
+	v.SetFailure(
+		plan.ExecResult{FailedIndex: 3, PromptText: promptText, PromptUnconfirmed: true},
+		plan.CleanDecision{Allowed: false, Reason: timedOutCleanReason})
+	return v
+}
+
 func strippedFrame(v *SubmitView, w, h int) string {
 	return ansi.Strip(v.ViewAt(w, h))
 }
@@ -115,11 +144,11 @@ func TestFrames_FailureCleanOffered(t *testing.T) {
 
 // TestFrames_FailureCleanDenied is the other half: remove is disabled,
 // its key glyph is gone with it, and the reason sits directly above the
-// buttons.
+// buttons. The reason is gitx.Disposable's own sentence (#397).
 func TestFrames_FailureCleanDenied(t *testing.T) {
 	v := newSubmitTestView()
 	v.SetSteps(sampleStepsFailed())
-	v.SetFailure(plan.ExecResult{FailedIndex: 2}, plan.CleanDecision{Allowed: false, Reason: "uncommitted changes"})
+	v.SetFailure(plan.ExecResult{FailedIndex: 2}, plan.CleanDecision{Allowed: false, Reason: "worktree has 1 commit(s) not on main (78803a0)"})
 	assertSubmitFrame(t, "failure-clean-denied-80x24", v, 80, 24)
 }
 
@@ -227,21 +256,11 @@ func TestFrames_DeadEndAtTheSmallestPopup(t *testing.T) {
 // SetFailure rather than SetDeadEnd: a prompt-wait timeout happens at the
 // LAST step, so a session exists and the keep-or-remove choice is live --
 // and `clean` is the choice CleanCheck now refuses, whose reason shows
-// here.
+// here. Until #397 the fixture failed at the agent and left the prompt
+// pending, which no run can do, and which would now say "not run" above
+// "delivery unconfirmed".
 func TestFrames_FailureUnconfirmedPrompt(t *testing.T) {
-	v := newSubmitTestView()
-	v.SetSteps(sampleStepsFailed())
-	v.SetFailure(
-		plan.ExecResult{
-			FailedIndex:       2,
-			PromptText:        "Work on ENG-101: Fix login redirect loop",
-			PromptUnconfirmed: true,
-		},
-		plan.CleanDecision{
-			Allowed: false,
-			Reason:  "the prompt may already have been delivered",
-		},
-	)
+	v := timedOutPromptView("Work on ENG-101: Fix login redirect loop")
 	v.SetUnsentPrompt("/state/herdr/zvibaratz.draft/unsent-prompt.txt", nil)
 	assertSubmitFrame(t, "failure-unconfirmed-prompt-80x24", v, 80, 24)
 	// And at the width the popup actually ships at. Every failure frame in
@@ -397,6 +416,84 @@ func TestSubmitView_PendingStepWithNoDetailReadsQueued(t *testing.T) {
 	v.SetSteps([]Step{{Label: "prompt", State: plan.StepPending}})
 	if frame := strippedFrame(v, 80, 24); !strings.Contains(frame, "prompt     queued") {
 		t.Errorf("ViewAt(80,24) = %q, want a `prompt  queued` row", frame)
+	}
+}
+
+// TestSubmitView_AfterAStopAStepThatNeverStartedReadsNotRun (#397): nothing
+// is queued behind a failed step, on any of the screens it can leave up. A
+// row's own words go too, since they were written for a step that runs:
+// "waiting for the agent" is false once nothing is.
+//
+// The first case is the moment between the step failing and the app saying
+// what that means, while plan.CleanCheck asks git. A create done with
+// warnings is not here: every one of its steps ran.
+func TestSubmitView_AfterAStopAStepThatNeverStartedReadsNotRun(t *testing.T) {
+	keepOrRemove := func(v *SubmitView) {
+		v.SetFailure(plan.ExecResult{}, plan.CleanDecision{Allowed: true, Branch: plan.BranchDeleted})
+	}
+	for _, tc := range []struct {
+		name string
+		stop func(v *SubmitView)
+	}{
+		{"a failed step, before its verdict", func(*SubmitView) {}},
+		{"a dead end", func(v *SubmitView) { v.SetDeadEnd(plan.ExecResult{}, "") }},
+		{"a choice to keep or remove", keepOrRemove},
+		{"a remove that is unavailable", func(v *SubmitView) {
+			v.SetFailure(plan.ExecResult{}, plan.CleanDecision{Reason: "worktree has uncommitted changes"})
+		}},
+		{"a remove that failed", func(v *SubmitView) {
+			keepOrRemove(v)
+			v.SetCleanFailed(errors.New("herdr: workspace not found"))
+		}},
+		{"a remove that kept the branch", func(v *SubmitView) {
+			keepOrRemove(v)
+			v.SetCleanedKeepingBranch("zvi/x", "it holds 1 commit(s) nothing else does")
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			v := newSubmitTestView()
+			v.SetSteps([]Step{
+				{Label: "worktree", Detail: "herdr: boom", State: plan.StepFailed},
+				{Label: "detection", Detail: "waiting for the agent", State: plan.StepPending},
+				{Label: "prompt", State: plan.StepPending},
+			})
+			tc.stop(v)
+
+			frame := strippedFrame(v, 80, 24)
+			for _, want := range []string{"✗ worktree   herdr: boom", "detection  not run", "prompt     not run"} {
+				if !strings.Contains(frame, want) {
+					t.Errorf("no row reads %q:\n%s", want, frame)
+				}
+			}
+			for _, untrue := range []string{"queued", "waiting for the agent"} {
+				if strings.Contains(frame, untrue) {
+					t.Errorf("the pipeline has stopped and a row still says %q:\n%s", untrue, frame)
+				}
+			}
+		})
+	}
+}
+
+// TestSubmitView_WhileThePipelineGoesOnAPendingStepIsQueued is the other
+// half of #397: a step waiting for the user, or one that finished with a
+// warning, has stopped nothing, and the steps after it still run.
+func TestSubmitView_WhileThePipelineGoesOnAPendingStepIsQueued(t *testing.T) {
+	for _, current := range []plan.StepState{plan.StepPending, plan.StepRunning, plan.StepWaiting, plan.StepFailedNonFatal, plan.StepDone} {
+		t.Run(current.String(), func(t *testing.T) {
+			v := newSubmitTestView()
+			v.SetSteps([]Step{
+				{Label: "claude", Detail: "fix-login", State: current},
+				{Label: "detection", Detail: "waiting for the agent", State: plan.StepPending},
+				{Label: "prompt", State: plan.StepPending},
+			})
+
+			frame := strippedFrame(v, 80, 24)
+			for _, want := range []string{"detection  waiting for the agent", "prompt     queued"} {
+				if !strings.Contains(frame, want) {
+					t.Errorf("no row reads %q:\n%s", want, frame)
+				}
+			}
+		})
 	}
 }
 
@@ -659,11 +756,11 @@ func TestSubmitView_DeadEndLinesWrapAtTheSmallestPopup(t *testing.T) {
 func TestSubmitView_CleanDisabledShowsItsReason(t *testing.T) {
 	// Both strings are gitx.Disposable's own verbatim refusals (repo.go:
 	// "worktree has uncommitted changes" / "worktree has %d commit(s) not
-	// on %s"), which is what plan.CleanCheck threads into
+	// on %s", the base by name and short id), which is what plan.CleanCheck threads into
 	// CleanDecision.Reason -- not invented copy.
 	for _, reason := range []string{
 		"worktree has uncommitted changes",
-		"worktree has 3 commit(s) not on main",
+		"worktree has 3 commit(s) not on main (78803a0)",
 	} {
 		v := newSubmitTestView()
 		v.SetSteps(sampleStepsFailed())
@@ -1067,35 +1164,34 @@ func TestSubmitView_EveryLineIsExactlyOneRow(t *testing.T) {
 // So the property is asserted across all three rather than the one that
 // happened to have a fixture: no branch may claim the prompt was not sent,
 // and every branch must carry the instruction that replaces "paste this".
+// Each is looked for in that branch's own words, because the step's reason and
+// the remove line say "read the pane" too. The prompt's row is held to the
+// same rule: "not run" there would be the same false claim (#397).
 func TestSubmitView_UnconfirmedPromptNeverInvitesABlindPaste(t *testing.T) {
 	cases := []struct {
-		name  string
-		setup func(*SubmitView)
+		name        string
+		setup       func(*SubmitView)
+		instruction string
 	}{
-		{"save still in flight", func(*SubmitView) {}},
-		{"save landed", func(v *SubmitView) { v.SetUnsentPrompt("/state/unsent-prompt.txt", nil) }},
-		{"save failed", func(v *SubmitView) { v.SetUnsentPrompt("", errors.New("permission denied")) }},
+		{"save still in flight", func(*SubmitView) {}, "delivery unconfirmed — read the pane; saving the prompt"},
+		{"save landed", func(v *SubmitView) { v.SetUnsentPrompt("/state/unsent-prompt.txt", nil) },
+			"delivery unconfirmed — read the pane, then paste from:"},
+		{"save failed", func(v *SubmitView) { v.SetUnsentPrompt("", errors.New("permission denied")) },
+			"read the pane, then copy: "},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			v := newSubmitTestView()
-			v.SetSteps(sampleStepsFailed())
-			v.SetFailure(
-				plan.ExecResult{
-					FailedIndex:       2,
-					PromptText:        multiParagraphPrompt,
-					PromptUnconfirmed: true,
-				},
-				plan.CleanDecision{Allowed: false, Reason: "the prompt may already have been delivered"},
-			)
+			v := timedOutPromptView(multiParagraphPrompt)
 			tc.setup(v)
 
 			frame := strippedFrame(v, 80, 24)
-			if strings.Contains(frame, "prompt not sent") {
-				t.Errorf("frame claims the prompt was not sent:\n%s", frame)
+			for _, untrue := range []string{"prompt not sent", "not run"} {
+				if strings.Contains(frame, untrue) {
+					t.Errorf("frame says %q of a prompt that may have been delivered:\n%s", untrue, frame)
+				}
 			}
-			if !strings.Contains(frame, "read the pane") {
-				t.Errorf("frame does not tell the user to read the pane before resending:\n%s", frame)
+			if !strings.Contains(frame, tc.instruction) {
+				t.Errorf("frame does not say %q, so nothing tells the user to read the pane before resending:\n%s", tc.instruction, frame)
 			}
 		})
 	}

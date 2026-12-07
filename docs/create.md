@@ -406,7 +406,8 @@ deleted only when all of these hold:
 - this run made it. A branch that already existed, or that could not be
   checked, is kept.
 - it holds no commit its base does not. A checkout with commits of its own
-  refuses the whole clean.
+  refuses the whole clean, and `clean_refused` names the base you chose with
+  the short id of its commit: `worktree has 1 commit(s) not on main (78803a0)`.
 - nothing else holds its commits once the checkout is gone. The agent keeps
   running while herdr removes its checkout, so a commit can still land.
 

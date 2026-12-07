@@ -690,6 +690,12 @@ pane in it. That is §8.2's herdr bug and this section's client-side guard.
   so no new UI is needed, and the two buttons never both appear enabled
   doing the same thing. §11 asks whether the reason should carry the exact
   `git worktree remove` command.
+
+  > **Amended, #67 (2026-12-07).** `<SpaceLabel>` is the workspace's id when
+  > it has no label, as on the placement row. herdr allows an empty one:
+  > `herdr workspace rename <id> ""` stores it (`handle_workspace_rename`,
+  > `herdr:src/app/api/workspaces.rs` at v0.9.0).
+
 - **A claimed agent pane is closed first.** When `AgentPane !=
   Created.PaneID`, `Clean` runs `r.PaneClose(ctx, AgentPane)` before the
   worktree/workspace removal, so nothing is left running an agent in a

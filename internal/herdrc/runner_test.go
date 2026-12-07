@@ -1714,9 +1714,11 @@ func TestCLIRunnerAgentPromptWaitTimeout(t *testing.T) {
 // the entire prompt and the `--timeout 120000` flag, and #108's own issue
 // text is a prompt that quotes the envelope this package is matching on.
 // Since #395 it stops at the target, which internal/plan always sets to a
-// pane id, so none of the user's text reaches it today. herdr takes an
-// agent's name as a target too, so this test uses one to put the code in the
-// text. Only herdr's structured stderr may decide it.
+// pane id, so none of the prompt, the title or the branch reaches it today.
+// The user's words still can: herdr's error for a machine it cannot reach
+// quotes the label they gave it (herdr:src/cli/target.rs at v0.9.1). herdr
+// takes an agent's name as a target too, so this test uses one to put the
+// code in the text. Only herdr's structured stderr may decide it.
 func TestCLIRunnerAgentPromptTimeoutIsNotSubstringMatched(t *testing.T) {
 	// A real failure that is NOT a wait timeout, for a prompt whose text
 	// discusses timeouts and even quotes the envelope, sent to an agent

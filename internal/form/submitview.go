@@ -84,7 +84,8 @@ type CleanMsg struct{}
 //
 // An empty Detail is normal and renders as the state's own word --
 // "queued" for a step that has not started, which is exactly what §12's
-// own mockup shows for the prompt row.
+// own mockup shows for the prompt row. Once a step has failed, the steps
+// after it read "not run" whatever their Detail (stepValue).
 type Step struct {
 	Label  string
 	Detail string
@@ -546,6 +547,10 @@ func stepGlyph(state plan.StepState, p theme.Palette) string {
 // Detail is its error (the app layer writes it there), rendered in
 // Danger.
 //
+// A step that had not started when another failed reads "not run" in place
+// of its Detail (#397): that was written for a step that runs, and "waiting
+// for the agent" is false once nothing is.
+//
 // Long values are cut by cutToValueColumn. A failed step's reason that is
 // cut here is repeated whole under the rule (cutReasonLines).
 func (v *SubmitView) stepValue(s Step, width int) string {
@@ -577,11 +582,28 @@ func (v *SubmitView) stepValue(s Step, width int) string {
 		}
 	default: // StepPending
 		style = dimText(v.palette)
-		if text == "" {
+		switch {
+		case v.hasStopped():
+			text = "not run"
+		case text == "":
 			text = "queued"
 		}
 	}
 	return style.Render(cutToValueColumn(text, width))
+}
+
+// hasStopped reports whether a step failed and left the ones after it never
+// to run. It reads the steps and not SetFailure or SetDeadEnd, which arrive
+// later: the failed row is on screen while plan.CleanCheck still asks git. A
+// step waiting on the user and a StepFailedNonFatal one stop nothing.
+func (v *SubmitView) hasStopped() bool {
+	return v.failedStep() >= 0
+}
+
+// failedStep is the index of the step the pipeline stopped on, or -1. There
+// is at most one: plan.Execute stops at the first.
+func (v *SubmitView) failedStep() int {
+	return slices.IndexFunc(v.steps, func(s Step) bool { return s.State == plan.StepFailed })
 }
 
 // cutToValueColumn is a step's text as its row shows it: whole, or cut at
@@ -708,7 +730,7 @@ func (v *SubmitView) failureBody(width, valueW, rows int) []string {
 // first of those opens `<step>: …`, so it never starts mid-sentence with
 // nothing to say whose it is.
 func (v *SubmitView) cutReasonLines(width, valueW, rows int) []string {
-	failed := slices.IndexFunc(v.steps, func(s Step) bool { return s.State == plan.StepFailed })
+	failed := v.failedStep()
 	if failed < 0 || rows <= 0 {
 		return nil
 	}

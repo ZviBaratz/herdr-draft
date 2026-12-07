@@ -657,6 +657,19 @@ ahead of base. The unsent-prompt path keeps its own row.
 > failed`, `remove unavailable` and the path all stay wherever the popup
 > has a row for each.
 
+> **Amended, #397 (2026-12-07): `queued` only while it is true.** Once a
+> step has failed, every step that had not started reads `not run`, in place
+> of `queued` and of any detail of its own. The first mockup above, where the
+> pipeline still runs, is unchanged, and so is a step behind one that waits
+> on the user or finished with a warning. The reason a clean is refused over
+> commits names the base as it was chosen, `HEAD` when none was, with git's
+> short id for the commit counted from: `worktree has 1 commit(s) not on
+> main (78803a0)`. For a session on another machine the name is the origin
+> branch the choice was mapped to (machine spec §6.4), so no choice reads
+> `origin/main`, say. The commit counted from is the one the create recorded,
+> even if the name has moved since. If it could not record one, it is where
+> the name points when the clean is checked.
+
 Unchanged safety property: Esc and Ctrl+C must not quit mid-pipeline, only in
 the step-one dead end. Quitting strands `plan.Execute` on an unbuffered
 channel send.

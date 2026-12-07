@@ -222,6 +222,52 @@ func TestOnFailureCleanReportsABranchItHadToKeep(t *testing.T) {
 	}
 }
 
+// The refusal's sentence is the popup's, on stderr and in clean_refused: the
+// base as it was chosen, and a short id (#206). `--json` has no key for the
+// full id, because the short one is git's own and resolves in the repository.
+func TestOnFailureCleanRefusalNamesTheBaseAsChosen(t *testing.T) {
+	for _, tc := range []struct {
+		name, wantBase string
+		flags          []string
+	}{
+		{"a chosen base", "develop", []string{"--base", "develop"}},
+		{"no base", "HEAD", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := gitRepo(t)
+			gitDo(t, repo, "branch", "develop")
+			base := gitRev(t, repo, "HEAD")
+			refusedCreate := func(flags ...string) *harness {
+				h, _ := failingWorktreeCreate(t, repo)
+				h.git.commits = map[string]string{repo + " HEAD": base, repo + " develop": base}
+				add := h.runner.worktreeAdd
+				h.runner.worktreeAdd = func(req herdrc.WorktreeCreateReq) string {
+					path := add(req)
+					gitDo(t, path, "commit", "-q", "--allow-empty", "-m", "the agent's")
+					return path
+				}
+				args := append([]string{"--title", "work", "--worktree", "--project", repo, "--on-failure", "clean"}, flags...)
+				if code := h.run(append(args, tc.flags...)...); code != ExitFailed {
+					t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitFailed, h.stderr)
+				}
+				return h
+			}
+
+			refused := cleanReport(t, refusedCreate("--branch", "zvi/json", "--json")).CleanRefused
+			lead, shortID := "worktree has 1 commit(s) not on "+tc.wantBase+" (", ""
+			if rest, ok := strings.CutPrefix(refused, lead); ok {
+				shortID = strings.TrimSuffix(rest, ")")
+			}
+			if shortID == "" || len(shortID) >= len(base) || gitRev(t, repo, shortID) != base {
+				t.Fatalf("clean_refused = %q, want %q and a short id of %s", refused, lead, base)
+			}
+			if h := refusedCreate("--branch", "zvi/human"); !strings.Contains(h.stderr.String(), refused) {
+				t.Errorf("stderr = %q, want the same sentence, %q", h.stderr, refused)
+			}
+		})
+	}
+}
+
 // A refusal before anything is removed is reported as clean_refused, with
 // the plain reason: the session is exactly as it was. The fixture reaches
 // it the only way a headless run can, since nothing runs between the check

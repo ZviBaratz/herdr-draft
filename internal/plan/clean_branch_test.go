@@ -1,6 +1,7 @@
 package plan
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -468,6 +469,87 @@ func TestCleanGateCountsFromTheCommitTheBaseNamed(t *testing.T) {
 					}
 				})
 			}
+		}
+	}
+}
+
+// abbreviateToSevenDigits fixes the length of repo's short ids, which is
+// otherwise whatever core.abbrev the machine running the test sets.
+func abbreviateToSevenDigits(t *testing.T, repo string) {
+	t.Helper()
+	gitIn(t, repo, "config", "core.abbrev", "7")
+}
+
+// The refusal names the base as it was chosen, HEAD when none was, with the
+// commit the count was made from (#206). It used to name that commit alone,
+// as 40 digits nobody had typed.
+//
+// The base moves after the create here, as a branch does while the failure
+// screen is up. The id stays the recorded one, which the count was made
+// from. With no record the gate counts from where the base is now, and the
+// id says that instead.
+func TestCleanRefusalNamesTheBaseAsChosen(t *testing.T) {
+	for _, tc := range []struct{ base, wantName string }{
+		{"", "HEAD"},
+		{"main", "main"},
+		{"origin/main", "origin/main"},
+		{"HEAD~1", "HEAD~1"},
+	} {
+		for _, recorded := range []bool{true, false} {
+			t.Run(fmt.Sprintf("base %q, recorded %v", tc.base, recorded), func(t *testing.T) {
+				repo := mkRepo(t)
+				abbreviateToSevenDigits(t, repo)
+				gitIn(t, repo, "commit", "-q", "--allow-empty", "-m", "second")
+				gitIn(t, repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+				path := filepath.Join(t.TempDir(), "wt")
+				m := &mockRunner{topo: createdTopo(path, "zvi/new"), onWorktreeCreate: herdrWorktreeAdd(t, repo, path)}
+				in := worktreeInput(repo, "zvi/new")
+				in.BaseRef = tc.base
+				resolvable := cmp.Or(tc.base, "HEAD")
+				cutFrom := revOf(t, repo, resolvable)
+				result := executeWorktree(t, in, m)
+				gitIn(t, path, "commit", "-q", "--allow-empty", "-m", "the agent's")
+
+				gitIn(t, repo, "commit", "-q", "--allow-empty", "-m", "the base moves")
+				gitIn(t, repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+				countedFrom := cutFrom
+				if !recorded {
+					result.BaseCommit = ""
+					countedFrom = revOf(t, repo, resolvable)
+					if countedFrom == cutFrom {
+						t.Fatalf("fixture: %s did not move", resolvable)
+					}
+				}
+
+				decision := CleanCheck(context.Background(), in, result)
+				want := "worktree has 1 commit(s) not on " + tc.wantName + " (" + countedFrom[:7] + ")"
+				if decision.Allowed || decision.Reason != want {
+					t.Errorf("decision = %+v, want a refusal reading %q", decision, want)
+				}
+			})
+		}
+	}
+}
+
+// From a linked checkout the base is resolved there, and what was chosen is
+// still the name: the commit beside it says which HEAD is meant.
+func TestCleanRefusalNamesALanesBaseAsChosen(t *testing.T) {
+	for _, tc := range []struct{ base, wantName string }{{"", "HEAD"}, {"main", "main"}} {
+		repo := mkRepo(t)
+		abbreviateToSevenDigits(t, repo)
+		cutFrom := revOf(t, repo, "HEAD")
+		wt := mkWorktree(t, repo, "zvi/new")
+		gitIn(t, wt, "commit", "-q", "--allow-empty", "-m", "the agent's")
+		in := worktreeInput(filepath.Join(t.TempDir(), "lane"), "zvi/new")
+		in.BaseRef = tc.base
+		in.Linked = LinkedCheckout{RepoRoot: repo, Commit: cutFrom}
+		created := createdTopo(wt, "zvi/new")
+		result := ExecResult{Created: &created, AgentAt: &created, CreatedBranch: "zvi/new", BaseCommit: cutFrom}
+
+		decision := CleanCheck(context.Background(), in, result)
+		want := "not on " + tc.wantName + " (" + cutFrom[:7] + ")"
+		if decision.Allowed || !strings.HasSuffix(decision.Reason, want) {
+			t.Errorf("base %q: decision = %+v, want a refusal ending %q", tc.base, decision, want)
 		}
 	}
 }

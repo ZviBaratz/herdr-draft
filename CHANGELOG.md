@@ -112,6 +112,23 @@ for why a heading here may read `unreleased`.
 
 ### Fixed
 
+- **Once a create stops, every line of the failure screen says what is true
+  now** (#397).
+  - A step that never started reads `not run`. It read `queued`, or words
+    written for a step that runs, such as `waiting for the agent`. While the
+    create goes on, such a step still reads as before.
+  - When `remove` is refused because the worktree has commits its base does
+    not, the reason names the base as you chose it and a short id:
+    `worktree has 1 commit(s) not on main (78803a0)`, or `HEAD (78803a0)`
+    when you chose none (#206). For a session on another machine it names
+    origin's branch, such as `origin/main`. It named a 40-digit commit id
+    alone.
+    `create` says the same on stderr and in `clean_refused`, so a script
+    that read the full id there now gets git's short one, which resolves in
+    the repository.
+  - When `remove` is refused because the session joined a space that was
+    already open and has no label, the reason names the space by its id,
+    not as `""` (#67).
 - **The failure screen shows its reasons in full** (#395). When a create
   stopped, the failed step's reason was cut at the end of its row, and the
   reason `remove` was unavailable was cut mid-word with no mark, while the
