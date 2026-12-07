@@ -1397,3 +1397,16 @@ func TestPicker_MatchOnADiscouragedRowKeepsItsAccent(t *testing.T) {
 		t.Errorf("the letters around the match are not dim: %q, want %q in it", line, want)
 	}
 }
+
+// The `✓` of a discouraged item that has no mark of its own keeps its colour.
+func TestPicker_DiscouragedCurrentItemKeepsItsTick(t *testing.T) {
+	p := NewPicker(testPalette())
+	p.SetItems(1, []PickerItem{
+		{ID: "1", Cells: []string{"alpha"}},
+		{ID: "2", Cells: []string{"beta"}, Current: true, Discouraged: true},
+	})
+	line := strings.Split(p.View(40, 2), "\n")[1]
+	if tick := lipgloss.NewStyle().Foreground(testPalette().Accent).Render(markerCurrent); !strings.Contains(line, tick) {
+		t.Errorf("the tick is not in Accent: %q", line)
+	}
+}
