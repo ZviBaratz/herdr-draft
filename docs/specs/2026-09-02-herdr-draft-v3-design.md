@@ -931,14 +931,14 @@ clock inside the view.
 > when its `5h` window, its `7d` window or the window of the session's model
 > is at or past the threshold. A spent window of another model marks the row
 > and leaves it bright, and so do `expired` and a state the form does not
-> recognise. When the form cannot tell which window is the model's, no
-> model's window dims a row. The `!` and the badge keep their colours. The
-> plan is in `DimText` (#306) and the gauges in `Overlay0` on every row, dim
-> or not, so it is the name and the figures that differ. The cursor row (§8.2) is drawn as any other, `auto` and `active`
-> are never dim, and a dim row can still be pinned. The list widget also
-> keeps the colour of a `✓` and of a match (§8.4) on a dim row. This list
-> shows neither there: a dim row's `!` takes the place of its `✓`, and
-> nothing filters it.
+> recognise. When the form cannot tell which window is the model's, no model's
+> window dims a row. The `!` and the badge keep their colours. The plan is in
+> `DimText` (#306) and the gauges in `Overlay0` on every row, dim or not, so
+> it is the name and the figures that differ. The cursor row (§8.2) is drawn
+> as any other, `auto` and `active` are never dim, and a dim row can still be
+> pinned. The list widget also keeps the colour of a `✓` and of a match (§8.4)
+> on a dim row. This list shows neither there: a dim row's `!` takes the place
+> of its `✓`, and nothing filters it.
 
 **The warning threshold drops from 100% to 95%**, matching clauth's own
 default auto-switch trip point. Today `:467` fires only at `>= 100`, so a
