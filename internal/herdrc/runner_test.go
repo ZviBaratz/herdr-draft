@@ -1710,27 +1710,32 @@ func TestCLIRunnerAgentPromptWaitTimeout(t *testing.T) {
 // TestCLIRunnerAgentPromptTimeoutIsNotSubstringMatched is the test that
 // rules out the obvious implementation of the above.
 //
-// AgentPrompt puts the prompt TEXT in its argv, and cmdError formats
-// `herdr <joined argv>: <exit>: <stderr>` -- so the error string for ANY
-// prompt failure contains both the echoed `--timeout 120000` flag and the
-// user's entire prompt, verbatim. A `strings.Contains(err, "timeout")`
-// classifier therefore fires on a prompt that merely mentions the word,
-// and #108's own issue text is such a prompt: it quotes the envelope this
-// package is matching on. Only herdr's structured stderr may decide it.
+// The error string of a prompt failure holds text the user wrote. It used
+// to hold the entire prompt, and #108's own issue text is a prompt that
+// quotes the envelope this package is matching on. Since #395 it leaves the
+// prompt and the `--timeout 120000` flag out, and still names the agent,
+// whose name comes from the title, as herdr's own message does. A
+// `strings.Contains(err, "timeout")` classifier therefore still fires on a
+// session about timeouts. Only herdr's structured stderr may decide it.
 func TestCLIRunnerAgentPromptTimeoutIsNotSubstringMatched(t *testing.T) {
 	// A real failure that is NOT a wait timeout, for a prompt whose text
-	// discusses timeouts and even quotes the envelope.
-	bin := fakeHerdrFailEnvelope(t, "agent_blocked", "agent is blocked")
+	// discusses timeouts and even quotes the envelope, sent to an agent
+	// named for the same subject.
+	const agentName = "fix-the-timeout"
+	bin := fakeHerdrFailEnvelope(t, "agent_blocked", "agent "+agentName+" is blocked")
 	r := &CLIRunner{Bin: bin}
 
 	err := r.AgentPrompt(context.Background(), AgentPromptReq{
-		Target: "w1:p1",
+		Target: agentName,
 		Text:   `investigate: {"error":{"code":"timeout","message":"timed out waiting for agent status"}}`,
 		// A set WaitTimeout also puts `--timeout 120000` in the argv.
 		WaitTimeout: 120 * time.Second,
 	})
 	if err == nil {
 		t.Fatal("expected an error, got nil")
+	}
+	if !strings.Contains(err.Error(), promptWaitTimeoutCode) {
+		t.Fatalf("error = %v, want it to mention the code -- the scenario needs it", err)
 	}
 	if errors.Is(err, ErrPromptWaitTimeout) {
 		t.Errorf("a prompt whose TEXT mentions the timeout envelope was classified as a wait "+
@@ -1960,17 +1965,20 @@ func TestCLIRunnerAgentPromptAgentGone(t *testing.T) {
 // TestCLIRunnerAgentPromptNotFoundIsNotAgentGone: the pre-dispatch refusal
 // stays unclassified. `agent_not_found` is what herdr answers before it has
 // typed anything, so reading it as ErrPromptAgentGone would mark a prompt
-// typed that never left -- and nor may a prompt that merely NAMES the codes
-// that do count read as one of them (#144).
+// typed that never left -- and nor may a session that merely NAMES the codes
+// that do count read as one of them (#144). The error leaves the prompt's
+// text out (#395), so the agent's name carries them: it comes from the
+// title, and the command and herdr's message both quote it.
 func TestCLIRunnerAgentPromptNotFoundIsNotAgentGone(t *testing.T) {
-	bin := fakeHerdrFailEnvelope(t, "agent_not_found", "agent w1:p2 not found")
+	const agentName = "why-agent_not_running-or-agent_prompt_failed"
+	bin := fakeHerdrFailEnvelope(t, "agent_not_found", "agent "+agentName+" not found")
 	r := &CLIRunner{Bin: bin}
 
-	err := r.AgentPrompt(context.Background(), AgentPromptReq{Target: "w1:p2",
+	err := r.AgentPrompt(context.Background(), AgentPromptReq{Target: agentName,
 		Text: "why does agent_not_running or agent_prompt_failed happen?", WaitTimeout: time.Second})
 
-	if err == nil || !strings.Contains(err.Error(), "agent_prompt_failed") {
-		t.Fatalf("error %v, want a failure carrying the prompt's text -- the scenario needs it", err)
+	if err == nil || !strings.Contains(err.Error(), "agent_not_running") || !strings.Contains(err.Error(), "agent_prompt_failed") {
+		t.Fatalf("error %v, want a failure naming both codes -- the scenario needs it", err)
 	}
 	if errors.Is(err, ErrPromptAgentGone) || errors.Is(err, ErrPromptSendFailed) {
 		t.Fatalf("error %v, want a failure that is neither ErrPromptAgentGone nor ErrPromptSendFailed", err)

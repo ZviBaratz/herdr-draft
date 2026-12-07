@@ -272,8 +272,14 @@ type paneRef struct {
 // stdout contract is exactly why a PaneRun that failed against every real
 // invocation still passed its own unit test.
 func (r *CLIRunner) runJSON(ctx context.Context, args ...string) (json.RawMessage, error) {
+	return r.runJSONNamed(ctx, args, args)
+}
+
+// runJSONNamed is runJSON for a command whose error must not quote all of
+// its argv: an error names it by errorArgs instead.
+func (r *CLIRunner) runJSONNamed(ctx context.Context, args, errorArgs []string) (json.RawMessage, error) {
 	args = r.argv(args...)
-	verb := strings.Join(args, " ")
+	verb := strings.Join(r.argv(errorArgs...), " ")
 
 	cmd := exec.CommandContext(ctx, r.Bin, args...)
 	var stdout, stderr bytes.Buffer
@@ -359,13 +365,15 @@ func cmdError(verb string, err error, stderr string) error {
 
 // cliError is a failed herdr CLI invocation.
 //
-// Its message is byte-for-byte what cmdError has always produced --
-// `herdr <verb>: <exit status>: <stderr>` -- because that text is what
-// `create` prints and what a failed step shows. Nothing may classify the
-// error by it (#144): the verb holds the argv, and the argv holds the
-// caller's own text -- the prompt, the title, the branch -- so a prompt
-// that merely mentions agent_pane_busy used to read as a busy pane and get
-// sent again.
+// Its message is `herdr <verb>: <exit status>: <stderr>`, which is what
+// `create` prints and what a failed step shows. The verb is the argv, for
+// every command but one: AgentPrompt's stops at the target and leaves the
+// prompt out (#395).
+//
+// Nothing may classify the error by its message (#144): the argv holds the
+// caller's own text -- the title, the branch -- so a title that merely
+// mentions agent_pane_busy would read as a busy pane. A prompt that did
+// used to get sent again, when the message still quoted it.
 //
 // What it adds is code, herdr's own `error.code`, parsed HERE where the
 // stderr envelope is still a discrete value. That is the whole difference
@@ -417,7 +425,7 @@ var codeSentinels = map[string]error{
 // (herdr:src/cli.rs's send_request / send_ok_request), which is how the
 // code reaches this package at all. Reading stderr and only stderr is the
 // point: the error's own message additionally contains the verb, and the
-// verb contains whatever text the caller asked to send.
+// verb can contain text the caller wrote, such as a title.
 func herdrEnvelopeCode(stderr string) string {
 	s := strings.TrimSpace(stderr)
 	if !strings.HasPrefix(s, "{") {
@@ -1088,7 +1096,13 @@ func appendUntil(args []string, statuses []AgentStatus) ([]string, error) {
 // AgentPrompt runs `herdr agent prompt --wait --until working --until
 // blocked` (spec §9 step 3): it returns once the agent has reacted to the
 // prompt, not once the agent's turn is over (PromptLandedStatuses).
+//
+// Its error names the command as far as the target. The prompt after it can
+// run to pages, which pushed herdr's own words out of sight, and on the
+// popup's failure screen it read as instructions from herdr-draft (#395).
+// The text is not lost with it: plan.ExecResult.PromptText hands it back.
 func (r *CLIRunner) AgentPrompt(ctx context.Context, req AgentPromptReq) error {
+	errorArgs := []string{"agent", "prompt", req.Target}
 	args, err := appendUntil([]string{"agent", "prompt", req.Target, req.Text, "--wait"}, PromptLandedStatuses())
 	if err != nil {
 		return err
@@ -1101,7 +1115,7 @@ func (r *CLIRunner) AgentPrompt(ctx context.Context, req AgentPromptReq) error {
 			return err
 		}
 	}
-	if _, err = r.runJSON(ctx, args...); err != nil {
+	if _, err = r.runJSONNamed(ctx, args, errorArgs); err != nil {
 		switch herdrErrorCode(err) {
 		case promptWaitTimeoutCode:
 			return fmt.Errorf("%w: %w", ErrPromptWaitTimeout, err)

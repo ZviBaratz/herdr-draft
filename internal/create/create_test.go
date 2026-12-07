@@ -1303,6 +1303,41 @@ func TestUnsentPromptIsRecoverable(t *testing.T) {
 	}
 }
 
+// TestARefusedPromptIsHandedBack: herdr refusing `agent prompt` before
+// typing anything. Its error no longer quotes the prompt (#395), so the
+// report is the only copy a headless caller has, in both output modes.
+// TestAFirstSendTheCheckRejectsIsUnconfirmed covers a send that went out.
+func TestARefusedPromptIsHandedBack(t *testing.T) {
+	const prompt = "Work on ENG-101\n\nthe long body a caller would hate to retype"
+	refuse := func(h *harness) {
+		h.runner.failAt = "AgentPrompt"
+		h.runner.failErr = codedErr{msg: "herdr agent prompt wS1:pP1: exit status 1: " +
+			`{"error":{"code":"agent_blocked","message":"agent is blocked"},"id":"cli:agent:prompt"}`}
+	}
+
+	inJSON := newHarness(t)
+	refuse(inJSON)
+	if code := inJSON.run("--title", "t", "--no-worktree", "--prompt", prompt, "--json"); code != ExitFailed {
+		t.Fatalf("exit = %d, want %d", code, ExitFailed)
+	}
+	var out jsonReport
+	if err := json.Unmarshal([]byte(inJSON.stdout.String()), &out); err != nil {
+		t.Fatalf("stdout is not JSON: %v\n%s", err, inJSON.stdout)
+	}
+	if out.UnsentPrompt != prompt || out.UnconfirmedPrompt != "" {
+		t.Errorf("unsent_prompt = %q, unconfirmed_prompt = %q, want the prompt under the first", out.UnsentPrompt, out.UnconfirmedPrompt)
+	}
+
+	inText := newHarness(t)
+	refuse(inText)
+	if code := inText.run("--title", "t", "--no-worktree", "--prompt", prompt); code != ExitFailed {
+		t.Fatalf("exit = %d, want %d", code, ExitFailed)
+	}
+	if !strings.Contains(inText.stderr.String(), prompt) {
+		t.Errorf("stderr does not hand the prompt back:\n%s", inText.stderr)
+	}
+}
+
 // TestUnsentPromptSurvivesAFailureBeforeTheAgentStarts is the same recovery
 // one step earlier, and it used to be broken in the most misleading way
 // available: `prompt_sent` is derived from PromptText being empty, and

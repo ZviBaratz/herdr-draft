@@ -440,8 +440,11 @@ Layering, outermost to innermost:
   evidence; the exported flag stays the posture every other package reads.
 - **A herdr error is classified by its code, never by its text (#144).**
   `cliError`'s message embeds the argv, and the argv carries the user's
-  prompt, title and branch, so text that mentions a code is not that code:
-  a prompt about `agent_pane_busy` once bought itself a resend. `herdrc`
+  title and branch, so text that mentions a code is not that code: a prompt
+  about `agent_pane_busy` once bought itself a resend. (That message quoted
+  the prompt too. Since #395 `AgentPrompt`'s stops at the target, because
+  the popup shows the whole error and the prompt's words read as
+  herdr-draft's own; `ExecResult.PromptText` hands the text back.) `herdrc`
   parses `error.code` from the stderr envelope and exposes each code a
   caller branches on as a sentinel (`ErrPaneBusy`, `ErrAgentNameTaken`,
   `ErrAgentNotReady`) that `cliError.Is` matches, so `errors.Is` finds it
