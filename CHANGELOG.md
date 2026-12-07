@@ -15,6 +15,13 @@ for why a heading here may read `unreleased`.
 
 ### Added
 
+- **The spawn skill is a quarter of its size, and `herdr-draft skill
+  <topic>` prints the rest.** The installed `SKILL.md` was 54.9 KB, about
+  14K tokens that every agent using it then carried. It is now under 15 KB
+  and holds every rule. The reasons and the rare cases are five references
+  the binary prints when a rule sends an agent there: `setup`, `placement`,
+  `accounts`, `confirm` and `result`. The install is still one redirected
+  file. Regenerate it after upgrading, as always (#405).
 - **`create --worker` marks a session as reporting to the one that spawned
   it.** An agent that spawns several sessions and reads their results
   itself is their lead, and to you each of them is one more row to look

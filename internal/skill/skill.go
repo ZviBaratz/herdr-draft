@@ -1,5 +1,6 @@
 // Package skill holds the agent-facing document `herdr-draft skill`
-// prints, and nothing else. It imports nothing from the rest of this
+// prints, the references `herdr-draft skill <topic>` prints beside it, and
+// nothing else. It imports nothing from the rest of this
 // module -- the document is prose about a CLI, so the package that
 // holds it must not grow a dependency on the code that CLI drives. The
 // tests that hold the prose to that code live in package create instead,
@@ -14,20 +15,38 @@ package skill
 
 import (
 	"crypto/sha256"
-	_ "embed"
+	"embed"
 	"encoding/hex"
 	"fmt"
 	"io"
 	"regexp"
+	"slices"
 	"strings"
 )
 
-// spawnSkillDoc is the shipped document. Embedded rather than generated so
+// spawnSkillDoc is the shipped document: the core an agent carries for the
+// rest of its session once it loads the skill, so it holds every rule and
+// none of the evidence (its size is held by TestCoreStaysSmall). Embedded rather than generated so
 // the prose is reviewed as prose and reads like the rest of this
 // repository's documentation.
 //
 //go:embed spawn_skill.md
 var spawnSkillDoc string
+
+// referenceFiles holds the detail moved out of the core, one file a topic.
+// The binary prints them rather than the install writing them beside
+// SKILL.md: the install stays one redirected file, and a reference is
+// always the running binary's own, so it cannot go stale.
+//
+//go:embed references/*.md
+var referenceFiles embed.FS
+
+// referenceTopics are the topics `herdr-draft skill <topic>` accepts, in the
+// order of the core's sections they extend.
+var referenceTopics = []string{"setup", "placement", "accounts", "confirm", "result"}
+
+// Topics returns the reference topics, in the core's section order.
+func Topics() []string { return slices.Clone(referenceTopics) }
 
 // The three placeholders Render substitutes. Constants because each is
 // written in the markdown and read here, and a typo in one of them is not
@@ -39,7 +58,7 @@ const (
 	digestPlaceholder  = "{{DIGEST}}"
 )
 
-// Digest identifies the skill's content, which the version cannot (#311):
+// Digest identifies the core's content, which the version cannot (#311):
 // within one unreleased version the document changed 26 times in six days
 // while every copy of it, current or not, said the same version.
 //
@@ -51,7 +70,8 @@ const (
 // one per machine, which is what lets `herdr-draft version` print it
 // without knowing where the reader installed their copy. What it
 // deliberately does not cover -- the binary path and the version, the two
-// values a render fills in -- `--check` compares directly.
+// values a render fills in -- `--check` compares directly. Nor does it
+// cover the references: no installed file holds them.
 func Digest() string { return digestOf(spawnSkillDoc) }
 
 // digestOf is Digest over any text, so a test can show the digest moves
@@ -74,11 +94,29 @@ func digestOf(doc string) string {
 // is stale, or after a switch between a GitHub install and a linked one,
 // which moves it.
 func Render(binPath, version string) string {
+	return substitute(spawnSkillDoc, binPath, version)
+}
+
+// RenderReference returns the reference for topic with the same values
+// substituted, or an error when there is no such topic.
+func RenderReference(topic, binPath, version string) (string, error) {
+	if !slices.Contains(referenceTopics, topic) {
+		return "", fmt.Errorf("no reference named %q", topic)
+	}
+	reference, err := referenceFiles.ReadFile("references/" + topic + ".md")
+	if err != nil {
+		return "", fmt.Errorf("read the %s reference: %w", topic, err)
+	}
+	return substitute(string(reference), binPath, version), nil
+}
+
+// substitute fills the three placeholders in one of this package's documents.
+func substitute(doc, binPath, version string) string {
 	return strings.NewReplacer(
 		binPlaceholder, binPath,
 		versionPlaceholder, version,
 		digestPlaceholder, Digest(),
-	).Replace(spawnSkillDoc)
+	).Replace(doc)
 }
 
 // fallbackBinName is what the document says when os.Executable fails --
@@ -88,13 +126,15 @@ func Render(binPath, version string) string {
 const fallbackBinName = "herdr-draft"
 
 // usage is the verb's own, printed on a usage error. Short because the
-// verb is: one form prints, one form checks.
-const usage = "usage: herdr-draft skill                   print the spawn skill\n" +
+// verb is: two forms print, one form checks.
+var usage = "usage: herdr-draft skill                   print the spawn skill\n" +
+	"       herdr-draft skill <topic>           print one of its references: " + strings.Join(referenceTopics, ", ") + "\n" +
 	"       herdr-draft skill --check <path>    exit 0 if <path> is what this binary would print,\n" +
 	"                                           1 if it is stale, 2 if that cannot be answered\n"
 
 // Run is the `skill` verb. With no arguments it writes the rendered
-// document to stdout and returns 0. With `--check <path>` it compares the
+// document to stdout and returns 0; with a reference topic, that reference.
+// With `--check <path>` it compares the
 // file at path against that same render instead (#311), and returns 0 when
 // they match, 1 when they do not, and 2 for a usage error or a file it
 // could not read.
@@ -108,9 +148,11 @@ const usage = "usage: herdr-draft skill                   print the spawn skill\
 //
 // readFile is os.ReadFile in production, and is only called for --check.
 func Run(args []string, stdout, stderr io.Writer, exe func() (string, error), readFile func(string) ([]byte, error), version string) int {
-	var checkPath string
+	var checkPath, topic string
 	switch {
 	case len(args) == 0:
+	case len(args) == 1 && slices.Contains(referenceTopics, args[0]):
+		topic = args[0]
 	case len(args) == 2 && args[0] == "--check":
 		checkPath = args[1]
 	case len(args) == 1 && (args[0] == "-h" || args[0] == "--help" || args[0] == "help"):
@@ -135,6 +177,15 @@ func Run(args []string, stdout, stderr io.Writer, exe func() (string, error), re
 		fmt.Fprintf(stderr,
 			"herdr-draft skill: could not resolve this binary's own path (%v) -- the document names %q instead; put the binary on PATH under that name, or edit the path in the installed file\n",
 			err, fallbackBinName)
+	}
+	if topic != "" {
+		reference, err := RenderReference(topic, bin, version)
+		if err != nil {
+			fmt.Fprintf(stderr, "herdr-draft skill: %v\n", err)
+			return 2
+		}
+		fmt.Fprint(stdout, reference)
+		return 0
 	}
 	if checkPath == "" {
 		fmt.Fprint(stdout, Render(bin, version))

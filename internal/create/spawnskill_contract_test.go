@@ -25,7 +25,30 @@ import (
 // the other way (spec 2026-09-16 §8.1).
 
 // renderedSkill is the document as a user installs it.
-func renderedSkill() string { return skill.Render("/x/bin/herdr-draft", "0.0.0-test") }
+//
+// It is the core and every reference, in the order the core's sections name
+// them. Most tests below hold the whole text: a flag invented in a reference
+// misleads as surely as one in the core. What an agent must know without
+// opening a reference is held by the tests that read renderedCore.
+func renderedSkill() string {
+	doc := renderedCore()
+	for _, topic := range skill.Topics() {
+		doc += "\n" + renderedReference(topic)
+	}
+	return doc
+}
+
+// renderedCore is SKILL.md alone: what an agent has after loading the skill.
+func renderedCore() string { return skill.Render("/x/bin/herdr-draft", "0.0.0-test") }
+
+// renderedReference is what `herdr-draft skill <topic>` prints.
+func renderedReference(topic string) string {
+	reference, err := skill.RenderReference(topic, "/x/bin/herdr-draft", "0.0.0-test")
+	if err != nil {
+		panic(err)
+	}
+	return reference
+}
 
 var flagPattern = regexp.MustCompile(`--[a-z][a-z-]+`)
 
@@ -82,7 +105,7 @@ func createFlags(t *testing.T) map[string]bool {
 // a prefix of the longer one, and a substring test would call the longer
 // one's every mention a sighting of the shorter.
 func TestSkillNamesEveryCreateFlag(t *testing.T) {
-	doc := renderedSkill()
+	doc := renderedCore()
 	seen := map[string]bool{}
 	for _, f := range flagPattern.FindAllString(doc, -1) {
 		seen[f] = true
@@ -120,7 +143,7 @@ func TestSkillInventsNoFlag(t *testing.T) {
 // branch on. Getting one wrong is how a caller resends a prompt that was
 // already delivered (#108).
 func TestSkillNamesEveryPromptStatus(t *testing.T) {
-	doc := renderedSkill()
+	doc := renderedCore()
 	for _, s := range []string{promptStatusSent, promptStatusUnsent, promptStatusUnconfirmed} {
 		if !strings.Contains(doc, s) {
 			t.Errorf("the skill never names prompt_status %q", s)
@@ -135,7 +158,7 @@ func TestSkillNamesEveryPromptStatus(t *testing.T) {
 // keep: each exit code appears either as "exit N" in prose or as its own
 // leading table cell.
 func TestSkillNamesEveryExitCode(t *testing.T) {
-	doc := strings.ReplaceAll(renderedSkill(), "`", "")
+	doc := strings.ReplaceAll(renderedCore(), "`", "")
 	for _, c := range []string{"0", "1", "2", "3", "4", "5"} {
 		if !strings.Contains(doc, "exit "+c) && !strings.Contains(doc, "| "+c+" ") {
 			t.Errorf("the skill does not document exit code %s", c)
@@ -541,7 +564,7 @@ func TestRenderedSkillHasNoFormattingError(t *testing.T) {
 // and `auto` in other senses; the line that introduces the flag is where a
 // reader looks for what it takes.
 func TestSkillListsEveryDeclaredValue(t *testing.T) {
-	lines := strings.Split(renderedSkill(), "\n")
+	lines := strings.Split(renderedCore(), "\n")
 	opts := agentopts.For("claude")
 	if len(opts) == 0 {
 		t.Fatal("claude declares no options -- every assertion below would pass vacuously")
@@ -595,12 +618,16 @@ func backticked(line string) []string {
 // linesBetween returns the lines from the one starting with from, up to
 // and not including the next one starting with to, failing the test when
 // either is missing -- the section this test reads has moved, and the test
-// must move with it rather than pass on nothing.
+// must move with it rather than pass on nothing. An empty to runs to the end
+// of the document.
 func linesBetween(t *testing.T, lines []string, from, to string) []string {
 	t.Helper()
 	for i, line := range lines {
 		if !strings.HasPrefix(line, from) {
 			continue
+		}
+		if to == "" {
+			return lines[i:]
 		}
 		for j := i + 1; j < len(lines); j++ {
 			if strings.HasPrefix(lines[j], to) {
@@ -625,7 +652,21 @@ func linesBetween(t *testing.T, lines []string, from, to string) []string {
 // the declaration stops offering still passes for the model: create accepts
 // it as a typed model id.
 func TestSkillRecommendsOnlyAcceptedValues(t *testing.T) {
-	lines := strings.Split(renderedSkill(), "\n")
+	for _, doc := range []struct{ name, text, afterTable, afterModes string }{
+		{"the core", renderedCore(), "Take the lower effort", "**Never pass a more permissive"},
+		{"the accounts reference", renderedReference("accounts"), "Each row down the table", "These options are claude's."},
+	} {
+		t.Run(doc.name, func(t *testing.T) {
+			checkRecommendedValues(t, strings.Split(doc.text, "\n"), doc.afterTable, doc.afterModes)
+		})
+	}
+}
+
+// checkRecommendedValues holds one document's flag lines, task table and
+// permission-mode guidance to the values create accepts. afterTable and
+// afterModes start the line that follows each of the last two.
+func checkRecommendedValues(t *testing.T, lines []string, afterTable, afterModes string) {
+	t.Helper()
 	check := func(option, value, where string) {
 		if v, err := agentopts.Normalize("claude", option, value); err != nil || v == "" {
 			t.Errorf("%s recommends %s `%s`, which create does not accept: %v", where, option, value, err)
@@ -643,7 +684,7 @@ func TestSkillRecommendsOnlyAcceptedValues(t *testing.T) {
 	}
 
 	rows := 0
-	for _, row := range linesBetween(t, lines, "| the task | model | effort |", "Each row down the table")[2:] {
+	for _, row := range linesBetween(t, lines, "| the task | model | effort |", afterTable)[2:] {
 		cells := strings.Split(row, "|")
 		if len(cells) < 5 {
 			continue
@@ -660,7 +701,7 @@ func TestSkillRecommendsOnlyAcceptedValues(t *testing.T) {
 		t.Fatal("the task table has no rows -- every assertion on it passed vacuously")
 	}
 
-	for _, line := range linesBetween(t, lines, "**Permission mode follows who decides first:**", "These options are claude's.") {
+	for _, line := range linesBetween(t, lines, "**Permission mode follows who decides first:**", afterModes) {
 		for _, v := range backticked(line) {
 			check("permission_mode", v, "the permission-mode guidance")
 		}
@@ -736,18 +777,17 @@ func TestSkillNamesOnlyRealJSONKeys(t *testing.T) {
 // the create. Without any one of them, an argument that skips permission
 // prompts can be read and never shown, or never read at all.
 func TestSkillShowsTheWholeArgumentList(t *testing.T) {
-	lines := strings.Split(renderedSkill(), "\n")
 	for _, where := range []struct {
-		name, from, to string
-		want           []string
+		name, topic, from, to string
+		want                  []string
 	}{
-		{"the first dry run's reading list", "**1. Dry-run it without the option flags.**", "**2. Choose the three options**", []string{"`agent_args`"}},
-		{"the preview", "- in its **preview**", "- in its **description**", []string{"`agent_args`"}},
-		{"the rule for an argument that changes permissions", "**Then ask.**", "A label is not reviewable.", []string{"permission", "in the question itself"}},
-		{"the path where the user already answered", "Then honour whichever they pick.", "## 8. Read the result", []string{"dry run", "`agent_args`"}},
-		{"the check after the create", "## 8. Read the result", "**The ids name the agent, not the space.**", []string{"`agent_args`"}},
+		{"the first dry run's reading list", "confirm", "**1. Dry-run it without the option flags.**", "**2. Choose the three options**", []string{"`agent_args`"}},
+		{"the preview", "confirm", "- in its **preview**", "- in its **description**", []string{"`agent_args`"}},
+		{"the rule for an argument that changes permissions", "confirm", "**Then ask.**", "A label is not reviewable.", []string{"permission", "in the question itself"}},
+		{"the path where the user already answered", "confirm", "Then honour whichever they pick.", "", []string{"dry run", "`agent_args`"}},
+		{"the check after the create", "result", "## 8. Read the result", "**The ids name the agent, not the space.**", []string{"`agent_args`"}},
 	} {
-		text := strings.Join(linesBetween(t, lines, where.from, where.to), "\n")
+		text := strings.Join(linesBetween(t, strings.Split(renderedReference(where.topic), "\n"), where.from, where.to), "\n")
 		for _, w := range where.want {
 			if !strings.Contains(text, w) {
 				t.Errorf("%s never says %q", where.name, w)
@@ -764,13 +804,12 @@ func TestSkillShowsTheWholeArgumentList(t *testing.T) {
 // to talk to has hidden it, and one that never reads the mark's outcome
 // believes it has a worker when it has not.
 func TestSkillSaysWhenASessionIsAWorker(t *testing.T) {
-	lines := strings.Split(renderedSkill(), "\n")
 	for _, where := range []struct {
-		name, from, to string
-		want           []string
+		name, topic, from, to string
+		want                  []string
 	}{
 		{
-			"the rule for when to pass it",
+			"the rule for when to pass it", "confirm",
 			"`--worker` says the new session reports to **you**", "## 7. Confirm once, then do it",
 			// Whose session it is; the one mode that is never a worker's;
 			// what the flag needs; and what to do when that is missing.
@@ -779,18 +818,18 @@ func TestSkillSaysWhenASessionIsAWorker(t *testing.T) {
 			[]string{"you will read", "`plan`-mode", "`[worker] mark_cmd`", "drop the flag", "was not read"},
 		},
 		{
-			"the first dry run's reading list",
+			"the first dry run's reading list", "confirm",
 			"**1. Dry-run it without the option flags.**", "**2. Choose the three options**",
 			[]string{"`worker`", "`lead_pane_id`"},
 		},
 		{
-			"the check after the create",
+			"the check after the create", "result",
 			"## 8. Read the result", "**On another machine, the ids are that machine's.**",
 			// Absent is the third answer: a failed create whose session was kept.
 			[]string{"`marked`", "`mark_error`", "not a worker", "never marked"},
 		},
 	} {
-		text := strings.Join(linesBetween(t, lines, where.from, where.to), "\n")
+		text := strings.Join(linesBetween(t, strings.Split(renderedReference(where.topic), "\n"), where.from, where.to), "\n")
 		for _, w := range where.want {
 			if !strings.Contains(text, w) {
 				t.Errorf("%s never says %q", where.name, w)
@@ -834,16 +873,15 @@ func TestSkillStatesTheUsageThreshold(t *testing.T) {
 // room, and a cheaper model once it was spent -- and every phrase the test
 // required was still present, so it stayed green.
 func TestSkillWeighsTheAccountUsage(t *testing.T) {
-	lines := strings.Split(renderedSkill(), "\n")
 	for _, where := range []struct {
-		name, from, to string
-		want           []string
+		name, topic, from, to string
+		want                  []string
 		// order is phrases that must appear, each after the one before it.
 		order []string
 	}{
-		{name: "the first dry run's reading list", from: "**1. Dry-run it without the option flags.**", to: "**2. Choose the three options**", want: []string{"`account_usage`"}},
+		{name: "the first dry run's reading list", topic: "confirm", from: "**1. Dry-run it without the option flags.**", to: "**2. Choose the three options**", want: []string{"`account_usage`"}},
 		{
-			name: "section 5's cost judgement",
+			name: "section 5's cost judgement", topic: "accounts",
 			from: "**Model and effort follow the shape of the task:**",
 			to:   "**Keep the user's own model id.**",
 			// Section 5 states the ranking itself. Pointing at section 7 sent
@@ -856,9 +894,9 @@ func TestSkillWeighsTheAccountUsage(t *testing.T) {
 		// Its own paragraph, not the whole of "Then ask": that section also
 		// says "once, in the question" about the exports.
 		{
-			name: "the rule for a window at the threshold",
+			name: "the rule for a window at the threshold", topic: "accounts",
 			from: "**If a window in `account_usage`",
-			to:   "A label is not reviewable.",
+			to:   "",
 			want: []string{
 				"say so in the question", "when it resets",
 				// While a label-less window has room, cheaper spends what is
@@ -896,7 +934,7 @@ func TestSkillWeighsTheAccountUsage(t *testing.T) {
 		},
 	} {
 		// One line, so a phrase the prose wraps still matches.
-		text := strings.Join(strings.Fields(strings.Join(linesBetween(t, lines, where.from, where.to), " ")), " ")
+		text := strings.Join(strings.Fields(strings.Join(linesBetween(t, strings.Split(renderedReference(where.topic), "\n"), where.from, where.to), " ")), " ")
 		for _, w := range where.want {
 			if !strings.Contains(text, w) {
 				t.Errorf("%s never says %q", where.name, w)
@@ -927,10 +965,9 @@ func TestSkillWeighsTheAccountUsage(t *testing.T) {
 // filed anywhere but beside `account_usage` is a sentence nobody reaches
 // while reading a clean `account_usage`.
 func TestSkillSaysWhatADryRunCannotSettle(t *testing.T) {
-	lines := strings.Split(renderedSkill(), "\n")
 	for _, where := range []struct {
-		name, from, to string
-		want           []string
+		name, topic, from, to string
+		want                  []string
 	}{
 		{
 			// #351: the placement advice was right; what it never said is
@@ -938,7 +975,7 @@ func TestSkillSaysWhatADryRunCannotSettle(t *testing.T) {
 			// place, whatever the flag. Sibling sessions with worktrees
 			// are what made overriding the rule look safe, so the
 			// document names that reasoning too.
-			name: "section 4 on what a --no-worktree session cannot be grouped by",
+			name: "section 4 on what a --no-worktree session cannot be grouped by", topic: "placement",
 			from: "**A `--no-worktree` session also loses the grouping.**",
 			to:   "**Any other existing workspace can be named outright:**",
 			want: []string{
@@ -952,7 +989,7 @@ func TestSkillSaysWhatADryRunCannotSettle(t *testing.T) {
 			// #349 and #350 together: the two refusals a resolved account
 			// can still meet, and the probe that answers for the second.
 			// The probe's own spelling is TestSkillProbesAnAccountBare's.
-			name: "section 5 on an account that resolves but cannot launch",
+			name: "section 5 on an account that resolves but cannot launch", topic: "accounts",
 			from: "**An account that resolves is not an account that can launch.**",
 			to:   "If the user has not said anything about accounts",
 			want: []string{
@@ -974,7 +1011,7 @@ func TestSkillSaysWhatADryRunCannotSettle(t *testing.T) {
 			// #349: section 7 builds the whole quota ritual on this
 			// object, so the limit of what it models belongs in the
 			// sentence that describes it, not in a footnote.
-			name: "section 7's account_usage reading",
+			name: "section 7's account_usage reading", topic: "confirm",
 			from: "- `account_usage`: how full the account the session would bill is.",
 			to:   "**2. Choose the three options**",
 			want: []string{
@@ -987,9 +1024,9 @@ func TestSkillSaysWhatADryRunCannotSettle(t *testing.T) {
 			// for a trust dialog and a login chooser. This screen reports
 			// `sent`, truthfully, which is what makes it the one worth
 			// showing rather than describing.
-			name: "section 8's pane read",
+			name: "section 8's pane read", topic: "result",
 			from: "**Finish by looking at the pane**",
-			to:   "## Precedence over herdr's own skill",
+			to:   "",
 			want: []string{
 				"spend-limit dialog",
 				"You've hit your monthly spend limit",
@@ -1001,7 +1038,7 @@ func TestSkillSaysWhatADryRunCannotSettle(t *testing.T) {
 			// A detection timeout is the shape the refusal arrives in,
 			// and it reads as a slow agent. Exit 1 also means something
 			// was created, which the retry advice has to account for.
-			name: "section 8 on a detection timeout",
+			name: "section 8 on a detection timeout", topic: "result",
 			from: "**A failure at the detection step is not a slow agent.**",
 			to:   "**Check `launch_options` and `agent_args`",
 			want: []string{
@@ -1030,7 +1067,7 @@ func TestSkillSaysWhatADryRunCannotSettle(t *testing.T) {
 			},
 		},
 	} {
-		text := strings.Join(linesBetween(t, lines, where.from, where.to), "\n")
+		text := strings.Join(linesBetween(t, strings.Split(renderedReference(where.topic), "\n"), where.from, where.to), "\n")
 		for _, w := range where.want {
 			if !strings.Contains(text, w) {
 				t.Errorf("%s never says %q", where.name, w)

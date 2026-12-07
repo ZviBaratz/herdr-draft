@@ -249,6 +249,15 @@ outliving Atrium").
 
 Reconsider if the version stamp shows staleness is a real problem.
 
+> **Amendment, 2026-12-07 (#405).** The verb also takes a topic:
+> `herdr-draft skill <topic>` prints one of five references. The document
+> had grown to 54.9 KB, about 14K tokens a load, so it is now a core under
+> 15 KB that holds every rule, with the reasons in the references. The
+> binary prints them, rather than an install writing them beside
+> `SKILL.md`, so the install stays one redirected file and a reference
+> cannot go stale. The digest and `--check` cover the core alone, because
+> no installed file holds a reference.
+
 > **Amendment, 2026-09-21 (#311).** It did. Within one unreleased version
 > the stamp cannot move: `spawn_skill.md` changed 26 times in six days,
 > and an installed copy missing exit 5 entirely still matched
