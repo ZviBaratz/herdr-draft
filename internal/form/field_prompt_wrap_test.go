@@ -89,8 +89,9 @@ func (s *widthRecordingSection) Panel(w, h int) string {
 }
 
 // TestRenderPanelRegion_CountsAtTheWidthItDrawsAt holds the form to one width
-// for both questions. The prompt cannot show a count made a cell off: its
-// spare row takes up the one row of difference that usually makes.
+// for both questions. The prompt usually does not show a count made a cell
+// off: ordinary text then wraps to the same rows or to one more, which its
+// spare row takes up. Long words can make it more than one.
 func TestRenderPanelRegion_CountsAtTheWidthItDrawsAt(t *testing.T) {
 	for _, size := range []struct{ w, h int }{{popupWidth, popupHeight}, {terminalWidth, terminalHeight}} {
 		s := &widthRecordingSection{stubSection: newStub("prompt")}
