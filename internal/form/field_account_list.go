@@ -16,11 +16,11 @@ type accountListContent struct {
 // accountListWhole is the list with nothing given up.
 var accountListWhole = accountListContent{gaugeCells: gaugeWidth, modelWindow: true, reset: true}
 
-// accountGaugeWidths is the widths a gauge is drawn at, widest first. The
-// last is no gauge at all: each figure carries its own label (`5h 12%`), so
-// it can stand without one, where a gauge without its figure is a fraction
-// of nothing (#69).
-var accountGaugeWidths = []int{gaugeWidth, gaugeShortWidth, 0}
+// accountGaugeWidths is the widths a gauge is drawn at, widest first. Past
+// the last there is no gauge at all: each figure carries its own label
+// (`5h 12%`), so it can stand without one, where a gauge without its figure
+// is a fraction of nothing (#69).
+var accountGaugeWidths = []int{gaugeWidth, gaugeShortWidth}
 
 // listContentFor is the most the list can draw in a width by rows render.
 // Width is given up in this order (#396): both gauges shorten, both gauges
@@ -52,11 +52,13 @@ func (f *AccountField) listContentFor(width, rows int) accountListContent {
 				return content
 			}
 		}
+		// No gauges. If the figures fit, the reset time goes back in for the
+		// picker to draw whole, cut or drop in the room beside them.
 		if fits(accountListContent{modelWindow: drawsModelWindow}) {
 			return accountListContent{modelWindow: drawsModelWindow, reset: true}
 		}
 	}
-	return accountListContent{reset: true}
+	return accountListContent{}
 }
 
 // feedList re-feeds the picker from the field's CURRENT state, drawing
