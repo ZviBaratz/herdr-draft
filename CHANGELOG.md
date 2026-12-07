@@ -180,6 +180,13 @@ for why a heading here may read `unreleased`.
   and a success held to show a warning, waited where nobody was looking.
   Until it was answered, herdr refused to open another popup. herdr-draft
   now brings you back to the popup's tab when either screen appears.
+- **A long paragraph in the prompt is no longer squeezed into five rows**
+  (#150). The prompt panel grew with the line breaks in the text, not with
+  the rows the text wraps to, so a prompt that was one long paragraph
+  scrolled inside five rows above a blank space. It now takes the rows it
+  needs, and scrolls only when the panel has no more. A prompt pasted into
+  the panel is shown from its first line whenever all of it fits. Before,
+  the panel could stay scrolled to the end.
 
 ## 0.2.0 — 2026-10-14
 

@@ -564,6 +564,32 @@ func TestAssembledForm_Frames(t *testing.T) {
 	}
 }
 
+// longParagraphPrompt is a prompt with no line break in it: eight rows of text
+// at the popup's width and eleven at 80 columns.
+const longParagraphPrompt = "After signing in, some users are sent back to the login page instead of the page they asked for. " +
+	"It happens when the session cookie is set on the callback response and the browser follows the redirect before it has stored the cookie, " +
+	"so the next request arrives without a session and the middleware sends it to the login page again. " +
+	"Start with the callback handler, and check the cookie's SameSite and Secure attributes against what the proxy in front of it forwards. " +
+	"Then look at the middleware: it should tell a request with no session from one whose session is still being written. " +
+	"Write a test that fails today, with a client that follows the redirect at once, before you change either of them. " +
+	"Leave the token refresh alone; it has its own issue."
+
+// TestAssembledForm_LongParagraphPrompt pins #150 with the whole row stack
+// above the panel: a pasted paragraph is shown whole where the panel has the
+// rows for it, as at the popup's size, and fills the panel and scrolls to the
+// cursor where it does not, as at 80x24.
+func TestAssembledForm_LongParagraphPrompt(t *testing.T) {
+	for _, size := range []struct{ w, h int }{{framePopupW, framePopupH}, {80, 24}} {
+		m := filledFrameModel(t, true, true)
+		m.prompt.SetValue("", false)
+		m.form.FocusByID("prompt")
+		m.form.ViewAt(size.w, size.h) // the paste lands in a panel already drawn
+		updated, _ := m.Update(tea.PasteMsg{Content: longParagraphPrompt})
+		m = updated.(Model)
+		assertAppFrame(t, fmt.Sprintf("prompt-long-paragraph-%dx%d", size.w, size.h), m, size.w, size.h)
+	}
+}
+
 // TestAssembledForm_Oversized is the ONE deliberately oversized frame
 // (v3 spec §12). No terminal produces it -- the popup is a fixed 104x32
 // and herdr clamps it downward, never up -- and that is the point: its

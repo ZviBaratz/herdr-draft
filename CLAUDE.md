@@ -194,12 +194,12 @@ Layering, outermost to innermost:
   `Row(w)` — exactly one line, always, focused or not — and
   `Panel(w, h)`/`PanelRows()`, rendered only for the focused section. One
   line per field and one panel for the whole form is what makes the row
-  positions fixed. Four optional interfaces sit beside it (`titleValuer`,
-  `completer`, `newliner`, `footerHinter`), all checked by type assertion
-  on the focused section. Every verdict and candidate list is pushed in
-  from `internal/app` via setters on each field's own *concrete* type
-  (`field_*.go`) — the `Section` interface itself deliberately does not
-  expose them.
+  positions fixed. Optional interfaces sit beside it (`titleValuer`,
+  `completer`, `newliner`, `footerHinter`, `widthSizedPanel` and a few
+  more), checked by type assertion, nearly all on the focused section.
+  Every verdict and candidate list is pushed in from `internal/app` via
+  setters on each field's own *concrete* type (`field_*.go`) — the
+  `Section` interface itself deliberately does not expose them.
 - **`internal/plan`** — `build.go` maps a completed form (`plan.Input`) to
   an ordered `[]Op` with **no I/O at all**; `exec.go` (`Execute`) is the
   separate executor that runs those ops against a `herdrc.Runner`, threads

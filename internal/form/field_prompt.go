@@ -33,6 +33,12 @@ const (
 	promptPanelMinRows = 6
 	promptPanelMaxRows = 20
 
+	// promptPanelSpareRows is the empty row kept under the text, so the
+	// next line has somewhere to go before the panel has to grow for it.
+	// promptPanelReapRows is the keep · reap line above it (reap spec §5.4).
+	promptPanelSpareRows = 1
+	promptPanelReapRows  = 1
+
 	// promptPanelMaxWidth caps the measure the textarea WRAPS at, and it
 	// is the one thing v2's deleted maxContentWidth was silently
 	// protecting (v3 spec §6.3). Prose is the only content on this screen
@@ -386,8 +392,8 @@ func promptSummary(value string) (first string, more int) {
 }
 
 // Panel is the keep · reap line over the textarea (reap spec §5.1). The line
-// goes FIRST because PanelRows grows with the text: a line under the
-// textarea would move down the screen as the user typed newlines. With a
+// goes FIRST because PanelRowsAt grows with the text: a line under the
+// textarea would move down the screen as the user typed. With a
 // one-row panel the textarea keeps the row -- it is where the user types,
 // and the row still states the choice (reap spec §5.4).
 //
@@ -406,25 +412,37 @@ func (f *PromptField) Panel(w, h int) string {
 		textRows = h - 1
 	}
 	f.area.SetRows(textRows)
-	inner := panelInner(w)
-	if inner > promptPanelMaxWidth {
-		inner = promptPanelMaxWidth
-	}
-	rendered := strings.Split(f.area.View(inner), "\n")
+	rendered := strings.Split(f.area.View(promptWrapWidth(w)), "\n")
 	for i := 0; i < textRows && i < len(rendered); i++ {
 		lines = append(lines, panelText(rendered[i], w))
 	}
 	return panelBlock(w, h, lines...)
 }
 
-// PanelRows grows with the text: one row per line, one to type the next
-// line into, and one for the keep · reap line -- never fewer than
-// promptPanelMinRows and never more than promptPanelMaxRows.
+// promptWrapWidth is the width the prompt's text wraps at in a panel w cells
+// wide. Panel draws at it and PanelRowsAt counts at it.
+func promptWrapWidth(w int) int {
+	return min(panelInner(w), promptPanelMaxWidth)
+}
+
+// PanelRowsAt implements form.go's widthSizedPanel: the panel grows with the
+// text, by the rows the text WRAPS to at width w (#150). It books those rows,
+// promptPanelSpareRows to type into and promptPanelReapRows for the keep ·
+// reap line, never fewer than promptPanelMinRows and never more than
+// promptPanelMaxRows.
+//
+// The count is over the whole text and never asks where the cursor is, so
+// moving through a prompt does not resize its panel.
+func (f *PromptField) PanelRowsAt(w int) int {
+	textRows := f.area.WrappedRows(promptWrapWidth(w))
+	want := textRows + promptPanelSpareRows + promptPanelReapRows
+	return capRows(max(want, promptPanelMinRows), promptPanelMaxRows)
+}
+
+// PanelRows is PanelRowsAt for a panel wide enough that promptPanelMaxWidth
+// decides the wrapping, which is the fewest rows this text can take. The form
+// never sizes this field by it (see panelRowsAt in form.go); it is Section's
+// width-free question, answered by the same rule.
 func (f *PromptField) PanelRows() int {
-	lines := strings.Count(f.area.Value(), "\n") + 1
-	want := lines + 2
-	if want < promptPanelMinRows {
-		want = promptPanelMinRows
-	}
-	return capRows(want, promptPanelMaxRows)
+	return f.PanelRowsAt(gutterWidth + promptPanelMaxWidth)
 }

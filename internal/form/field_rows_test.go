@@ -441,9 +441,11 @@ func panelRowsCases(p theme.Palette) []panelRowsCase {
 			return f
 		}, 3 + titleSessionsMaxRows},
 
-		// prompt: one row per line of text, one to type the next line into
-		// and one for the keep · reap line (reap spec §5.4), floored at
-		// promptPanelMinRows and capped at promptPanelMaxRows.
+		// prompt: one row per row the text wraps to (#150), one to type the
+		// next line into and one for the keep · reap line (reap spec §5.4),
+		// floored at promptPanelMinRows and capped at promptPanelMaxRows.
+		// PanelRows wraps at promptPanelMaxWidth; what the form asks for,
+		// at the width it draws at, is field_prompt_wrap_test.go's.
 		{"prompt/empty", func() Section { return NewPromptField(p) }, promptPanelMinRows},
 		{"prompt/under-the-floor", func() Section {
 			f := NewPromptField(p)
@@ -455,6 +457,12 @@ func panelRowsCases(p theme.Palette) []panelRowsCase {
 			f.SetValue(textLines(8), false)
 			return f
 		}, 8 + 2},
+		{"prompt/one-wrapped-line", func() Section {
+			f := NewPromptField(p)
+			wordFillingOneRow := strings.Repeat("x", promptPanelMaxWidth-1) + " "
+			f.SetValue(strings.Repeat(wordFillingOneRow, 7)+"end", false)
+			return f
+		}, 7 + 1 + 2},
 		{"prompt/over-the-cap", func() Section {
 			f := NewPromptField(p)
 			f.SetValue(textLines(capOverflowItems), false)

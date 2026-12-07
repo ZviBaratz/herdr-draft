@@ -144,7 +144,8 @@ type Section interface {
 	// render focus-only affordances. w is the full content box INCLUDING
 	// the two-cell gutter (so a picker's own cursor glyph lands in the
 	// same column the row stack indents past, matching v2 spec §4's
-	// mockups); h is min(PanelRows(), the frame's Region) and is never
+	// mockups); h is min(PanelRows(), the frame's Region), with
+	// PanelRowsAt(w) for PanelRows() in a widthSizedPanel, and is never
 	// < 1, because the form does not call Panel at all when the layout
 	// kept no region.
 	Panel(w, h int) string
@@ -263,6 +264,14 @@ type (
 	// startup value, arriving after the draw instead of before it, which is
 	// what draw-first spec §3.1 asks of everything slow.
 	paletteSetter interface{ SetPalette(theme.Palette) }
+
+	// widthSizedPanel lets a Section whose panel WRAPS say how many rows it
+	// can use at the width it is about to be drawn at (#150). Only the
+	// prompt has it: every other panel is a list or a fixed set of lines,
+	// as tall at one width as at another, which is why PanelRows is not
+	// given a width. w is the width Panel gets. The answer means what
+	// PanelRows' does, and renderPanelRegion takes it in that one's place.
+	widthSizedPanel interface{ PanelRowsAt(w int) int }
 )
 
 // zoneKindByID maps a Section's canonical ID() (see Section's own doc
@@ -1007,10 +1016,20 @@ func renderStackRow(s Section, labelW, valueW int, focused bool, p theme.Palette
 	return rowGutter(focused, p) + label + value
 }
 
+// panelRowsAt is how many rows s can use in a panel width cells wide:
+// widthSizedPanel's answer where s has one, and PanelRows for every other
+// section, whose height does not depend on the width.
+func panelRowsAt(s Section, width int) int {
+	if sized, ok := s.(widthSizedPanel); ok {
+		return sized.PanelRowsAt(width)
+	}
+	return s.PanelRows()
+}
+
 // renderPanelRegion renders exactly region lines of the focused
 // section's detail panel, width cells wide.
 //
-// The focused field is handed min(PanelRows(), region) lines and this
+// The focused field is handed min(panelRowsAt, region) lines and this
 // function blank-fills whatever is left over. That asymmetry is
 // deliberate and load-bearing: a field with little to show does NOT
 // shrink the region, so the rule above the panel and the footer below it
@@ -1021,7 +1040,7 @@ func renderStackRow(s Section, labelW, valueW int, focused bool, p theme.Palette
 func (m Model) renderPanelRegion(width, region int) []string {
 	lines := make([]string, 0, region)
 	if s := m.ring.current(); s != nil && region > 0 {
-		if want := s.PanelRows(); want > 0 {
+		if want := panelRowsAt(s, width); want > 0 {
 			if want > region {
 				want = region
 			}

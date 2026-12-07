@@ -113,6 +113,21 @@ type PromptArea struct {
 // -- is untouched by it and still out of scope; what changed is that the
 // startup palette can now arrive a few milliseconds after the widget does.
 func NewPromptArea(palette theme.Palette) *PromptArea {
+	ta := newUndecoratedTextarea()
+	ta.SetStyles(paletteStyles(palette))
+	ta.SetHeight(PromptAreaPreferredRows)
+	disableSelection(&ta.KeyMap)
+
+	return &PromptArea{
+		ta:   ta,
+		rows: PromptAreaPreferredRows,
+	}
+}
+
+// newUndecoratedTextarea returns a textarea that gives its text every cell
+// of the width it is set to. NewPromptArea draws with one and WrappedRows
+// measures with another, so the two cannot wrap at different widths.
+func newUndecoratedTextarea() textarea.Model {
 	ta := textarea.New()
 	// No left-hand prompt glyph and no line-number gutter: both consume
 	// width computed into textarea's own reservedInner (see SetWidth in
@@ -124,14 +139,7 @@ func NewPromptArea(palette theme.Palette) *PromptArea {
 	// needing to replicate bubbles' own reserved-width arithmetic here.
 	ta.Prompt = ""
 	ta.ShowLineNumbers = false
-	ta.SetStyles(paletteStyles(palette))
-	ta.SetHeight(PromptAreaPreferredRows)
-	disableSelection(&ta.KeyMap)
-
-	return &PromptArea{
-		ta:   ta,
-		rows: PromptAreaPreferredRows,
-	}
+	return ta
 }
 
 // disableSelection switches off the text selection bubbles v2.2.0 added to
@@ -340,8 +348,7 @@ func (p *PromptArea) View(width int) string {
 		return strings.Join(make([]string, p.rows), "\n")
 	}
 
-	p.ta.SetWidth(width)
-	p.ta.SetHeight(p.rows)
+	p.layOut(width)
 	p.ta.Placeholder = selectPlaceholder(p.ladder, width)
 
 	rendered := p.ta.View()
@@ -353,6 +360,59 @@ func (p *PromptArea) View(width int) string {
 		lines[i] = PaintLine(line, width, p.fill)
 	}
 	return strings.Join(lines, "\n")
+}
+
+// layOut gives the textarea its width and its p.rows height, and scrolls it
+// back up when it is further down than its text needs, so that no row is
+// hidden above while the rows below the text are blank.
+//
+// It gets there because Update runs at the height of the LAST View. A pasted
+// paragraph is inserted into the few rows the panel had for an empty prompt,
+// the textarea scrolls down to its cursor, and the caller's SetRows makes
+// room for all of it afterwards (#150). Growing the textarea alone does not
+// undo the scroll: bubbles pads its content with a screenful of blank rows,
+// so to its viewport the old offset is still a valid one.
+//
+// DynamicHeight is the one exported thing that does. With its minimum and its
+// maximum both p.rows it leaves the height alone, and it still caps the
+// offset at the text's own last row and then scrolls to the cursor. It is on
+// for this call only, because MaxHeight means something else to Update: it is
+// also the number of lines past which the textarea's own newline key stops
+// working.
+func (p *PromptArea) layOut(width int) {
+	dynamicHeight, minHeight, maxHeight := p.ta.DynamicHeight, p.ta.MinHeight, p.ta.MaxHeight
+	p.ta.DynamicHeight, p.ta.MinHeight, p.ta.MaxHeight = true, p.rows, p.rows
+	p.ta.SetWidth(width)
+	p.ta.DynamicHeight, p.ta.MinHeight, p.ta.MaxHeight = dynamicHeight, minHeight, maxHeight
+}
+
+// WrappedRows is how many rows the text takes when View draws it at width,
+// before any scrolling: every logical line's soft-wrapped rows added up,
+// including the empty row the textarea opens for its cursor under a line
+// that exactly fills the width. An empty text is one row, and so is any text
+// at a width View draws nothing at.
+//
+// The count is the textarea's own. bubbles does not export its wrapping, but
+// a textarea with DynamicHeight on sets its height to exactly this number, so
+// a second one is given the text and asked. Two things that look simpler are
+// wrong. A wrapping function written here would agree with bubbles' at most
+// widths and not at all of them. And asking p.ta itself would scroll it:
+// DynamicHeight moves the viewport, and nothing exported moves it back.
+//
+// The second textarea is made for each call rather than kept, because bubbles
+// remembers the wrapping of every text a textarea has held, up to ten
+// thousand of them, and only a focused Update lowers that limit. A kept one
+// would hold a copy of the prompt for every key typed into it.
+func (p *PromptArea) WrappedRows(width int) int {
+	if width <= 0 {
+		return PromptAreaMinRows
+	}
+	measured := newUndecoratedTextarea()
+	measured.DynamicHeight = true
+	measured.MaxHeight = 0 // no limit
+	measured.SetWidth(width)
+	measured.SetValue(p.ta.Value())
+	return measured.Height()
 }
 
 // Value returns the textarea's current text.
