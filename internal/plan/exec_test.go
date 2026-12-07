@@ -754,6 +754,34 @@ func TestExecute_WorktreeReusedClaimsAFreshTab(t *testing.T) {
 	}
 }
 
+// herdr lets a workspace have an empty label: `herdr workspace rename w9 ""`
+// stores it (handle_workspace_rename, herdr:src/app/api/workspaces.rs at
+// v0.9.0). The refusal to remove a joined one then names it by its id, as the
+// placement row does (spaceOf), and not as `joined ""` (#67).
+func TestExecute_AReusedSpaceWithNoLabelIsNamedByItsID(t *testing.T) {
+	for _, label := range []string{"", "  "} {
+		in := validInput()
+		in.UseWorktree = true
+		ops, err := Build(in)
+		if err != nil {
+			t.Fatalf("Build: %v", err)
+		}
+		m := &mockRunner{
+			workspacesBeforeCreate: []herdrc.WorkspaceInfo{{WorkspaceID: "w9", Label: label}},
+			topo:                   herdrc.CreatedTopology{WorkspaceID: "w9", TabID: "t1", PaneID: "p1", CheckoutPath: "/tmp/wt"},
+		}
+		result := Execute(context.Background(), m, ops, ExecOpts{}, nil)
+		if !result.SpaceReused {
+			t.Fatal("fixture: the space was not reused")
+		}
+
+		decision := CleanCheck(context.Background(), in, result)
+		if want := `this session joined "w9", a workspace that was already open`; !strings.HasPrefix(decision.Reason, want) {
+			t.Errorf("label %q: Reason = %q, want it to start %q", label, decision.Reason, want)
+		}
+	}
+}
+
 // agentPlacedApart hand-builds a plan whose agent pane is a second topology
 // op after the worktree's space: the shape placement spec §5.3 had Build
 // produce and §14 took away. Execute's contract for that shape still
@@ -1826,7 +1854,7 @@ func TestDisposableRejectsAnEmptyBaseRef(t *testing.T) {
 	wt := mkWorktree(t, repo, "feature")
 	gitIn(t, wt, "commit", "-q", "--allow-empty", "-m", "real work")
 
-	ok, _, err := gitx.Disposable(context.Background(), wt, "")
+	ok, _, err := gitx.Disposable(context.Background(), wt, "", "HEAD")
 	if err == nil {
 		t.Fatalf("Disposable(worktree, \"\") returned ok=%v with no error, want a refusal", ok)
 	}

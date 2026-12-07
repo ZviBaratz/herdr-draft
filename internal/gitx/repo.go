@@ -667,10 +667,13 @@ func (h Host) ResolveRef(ctx context.Context, repoDir, ref string) (string, erro
 // base where the worktree was created from, which makes a ref arriving here
 // their bug.
 //
+// baseName is what the user chose, and only words the reason: the count is
+// always from base, so a name that has moved since is never counted from.
+//
 // worktreeDir must be named too: git given no directory answers about
 // whichever repository the process is in (#186), which judged a pristine
 // primary checkout in place of a worktree holding work.
-func (h Host) Disposable(ctx context.Context, worktreeDir, base string) (ok bool, reason string, err error) {
+func (h Host) Disposable(ctx context.Context, worktreeDir, base, baseName string) (ok bool, reason string, err error) {
 	if worktreeDir == "" {
 		return false, "", errors.New("disposable: no worktree directory to judge")
 	}
@@ -691,10 +694,34 @@ func (h Host) Disposable(ctx context.Context, worktreeDir, base string) (ok bool
 		return false, "", err
 	}
 	if count != 0 {
-		return false, fmt.Sprintf("worktree has %d commit(s) not on %s", count, base), nil
+		namedBase := h.nameCommit(ctx, worktreeDir, base, baseName)
+		return false, fmt.Sprintf("worktree has %d commit(s) not on %s", count, namedBase), nil
 	}
 
 	return true, "", nil
+}
+
+// minCommitIDDigits is the shortest abbreviation git reads as a commit id.
+// Anything shorter is a ref's name, whatever letters it has.
+const minCommitIDDigits = 4
+
+// nameCommit is commit for a person to read: the name they chose it by and
+// its short id, as in `main (78803a0)`, or the id alone when they chose it by
+// its id or by nothing (#206).
+//
+// The id is git's own abbreviation in dir, so it is long enough to name one
+// commit there. If git cannot shorten it, it is given in full: the caller is
+// explaining an answer it already has, which this must not turn into an error.
+func (h Host) nameCommit(ctx context.Context, dir, commit, name string) string {
+	shortID, err := h.run(ctx, dir, "rev-parse", "--short", commit)
+	if err != nil || shortID == "" {
+		shortID = commit
+	}
+	isItsID := len(name) >= minCommitIDDigits && strings.HasPrefix(commit, strings.ToLower(name))
+	if name == "" || isItsID {
+		return shortID
+	}
+	return name + " (" + shortID + ")"
 }
 
 // isCommitID reports whether s is a full commit id as git prints one: 40
@@ -804,8 +831,8 @@ func ResolveRef(ctx context.Context, repoDir, ref string) (string, error) {
 }
 
 // Disposable is Here.Disposable.
-func Disposable(ctx context.Context, worktreeDir, base string) (ok bool, reason string, err error) {
-	return Here.Disposable(ctx, worktreeDir, base)
+func Disposable(ctx context.Context, worktreeDir, base, baseName string) (ok bool, reason string, err error) {
+	return Here.Disposable(ctx, worktreeDir, base, baseName)
 }
 
 // CommitsAhead is Here.CommitsAhead.

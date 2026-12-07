@@ -5,6 +5,7 @@
 package plan
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -190,6 +191,8 @@ type ExecResult struct {
 	// workspace-id set comparison, not an inference. SpaceLabel is that
 	// workspace's own Label, for CleanCheck's refusal message (§5.4):
 	// Clean must never remove a space the user, not herdr-draft, opened.
+	// It is the workspace's id when herdr reports no label (spaceOf), so it
+	// is never empty beside a true SpaceReused (#67).
 	SpaceReused bool
 	SpaceLabel  string
 
@@ -1644,7 +1647,7 @@ func Execute(ctx context.Context, r herdrc.Runner, ops []Op, opts ExecOpts, onPr
 				labelOf := make(map[string]string, len(before))
 				for _, w := range before {
 					existed[w.WorkspaceID] = true
-					labelOf[w.WorkspaceID] = w.Label
+					labelOf[w.WorkspaceID] = spaceOf(w).Label
 				}
 				// The same kind of evidence for the branch, taken at the
 				// same moment (#173): herdr's reply cannot say whether it
@@ -2217,7 +2220,7 @@ func CleanCheck(ctx context.Context, in Input, result ExecResult) CleanDecision 
 		}
 	}
 
-	ok, reason, err := in.Machine.Git().Disposable(ctx, checkout, base)
+	ok, reason, err := in.Machine.Git().Disposable(ctx, checkout, base, chosenBase(in))
 	if err != nil {
 		return CleanDecision{
 			Allowed: false,
@@ -2402,6 +2405,15 @@ func cleanBase(ctx context.Context, in Input, result ExecResult) (string, error)
 		return result.BaseCommit, nil
 	}
 	return resolveBaseRef(ctx, in)
+}
+
+// chosenBase is the base as the user chose it, for a sentence to name: HEAD
+// when they chose none, from a linked checkout too, where WorktreeBase is a
+// commit nobody typed. For a session on another machine it is the origin
+// branch that choice was mapped to (machine spec §6.4). It is never counted
+// from (cleanBase).
+func chosenBase(in Input) string {
+	return cmp.Or(in.BaseRef, "HEAD")
 }
 
 // branchName is the worktree's branch as herdr named it in its reply, which

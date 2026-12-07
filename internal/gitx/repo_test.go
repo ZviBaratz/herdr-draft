@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -742,7 +743,7 @@ func TestDisposable(t *testing.T) {
 	base := revParse(t, repo, "main")
 
 	// Pristine worktree at its base: disposable.
-	ok, reason, err := Disposable(ctx, repo, base)
+	ok, reason, err := Disposable(ctx, repo, base, "main")
 	if err != nil {
 		t.Fatalf("Disposable: %v", err)
 	}
@@ -757,7 +758,7 @@ func TestDisposable(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(repo, "f"), []byte("changed"), 0o644); err != nil {
 		t.Fatalf("write: %v", err)
 	}
-	ok, reason, err = Disposable(ctx, repo, base)
+	ok, reason, err = Disposable(ctx, repo, base, "main")
 	if err != nil {
 		t.Fatalf("Disposable: %v", err)
 	}
@@ -773,7 +774,7 @@ func TestDisposable(t *testing.T) {
 	// HEAD has diverged from the base ref.
 	gitRun(t, repo, "checkout", "-qb", "feature")
 	gitRun(t, repo, "commit", "-qm", "extra", "--allow-empty")
-	ok, reason, err = Disposable(ctx, repo, base)
+	ok, reason, err = Disposable(ctx, repo, base, "main")
 	if err != nil {
 		t.Fatalf("Disposable: %v", err)
 	}
@@ -803,12 +804,12 @@ func TestDisposableCountsOnlyFromACommit(t *testing.T) {
 	gitRun(t, repo, "commit", "-q", "--allow-empty", "-m", "real work")
 
 	for _, ref := range []string{"", "HEAD", "@", "HEAD~1", "HEAD@{0}", "main", base[:12]} {
-		if ok, reason, err := Disposable(ctx, repo, ref); err == nil || ok {
+		if ok, reason, err := Disposable(ctx, repo, ref, ref); err == nil || ok {
 			t.Errorf("Disposable(%q) = %v, %q, %v, want an error -- it counted from something other than a commit", ref, ok, reason, err)
 		}
 	}
 
-	ok, reason, err := Disposable(ctx, repo, base)
+	ok, reason, err := Disposable(ctx, repo, base, "main")
 	if err != nil || ok || !strings.Contains(reason, "1 commit") {
 		t.Errorf("Disposable(<base commit>) = %v, %q, %v, want the one commit beyond it counted", ok, reason, err)
 	}
@@ -821,9 +822,67 @@ func TestDisposableCountsOnlyFromACommit(t *testing.T) {
 		t.Fatalf("fixture: HEAD = %q, want a SHA-256 id", base)
 	}
 	gitRun(t, sha256, "commit", "-q", "--allow-empty", "-m", "real work")
-	ok, reason, err = Disposable(ctx, sha256, base)
+	ok, reason, err = Disposable(ctx, sha256, base, "main")
 	if err != nil || ok || !strings.Contains(reason, "1 commit") {
 		t.Errorf("Disposable(<SHA-256 base commit>) = %v, %q, %v, want the one commit beyond it counted", ok, reason, err)
+	}
+}
+
+// TestDisposableNamesTheBaseItWasGiven: the sentence names the base as it was
+// chosen and the commit it was counted from (#206). The id is git's own
+// abbreviation, so it resolves in that repository however many digits it
+// takes there. A base that was chosen by its id has no other name, and is
+// not said twice.
+func TestDisposableNamesTheBaseItWasGiven(t *testing.T) {
+	const configuredDigits = 12
+	repo := mkRepo(t)
+	gitRun(t, repo, "config", "core.abbrev", strconv.Itoa(configuredDigits))
+	base := revParse(t, repo, "HEAD")
+	short := base[:configuredDigits]
+	gitRun(t, repo, "commit", "-q", "--allow-empty", "-m", "real work")
+
+	for _, tc := range []struct{ name, baseName, want string }{
+		{"a branch", "main", "main (" + short + ")"},
+		{"a remote's branch", "origin/main", "origin/main (" + short + ")"},
+		{"a relative ref", "HEAD~1", "HEAD~1 (" + short + ")"},
+		{"the full id", base, short},
+		{"a shorter id than git's", base[:7], short},
+		{"an id in capitals", strings.ToUpper(base[:7]), short},
+		{"the shortest id git reads", base[:4], short},
+		// One digit less is a ref's name, though the id starts with it.
+		{"a name the id happens to start with", base[:3], base[:3] + " (" + short + ")"},
+		{"no name", "", short},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ok, reason, err := Disposable(context.Background(), repo, base, tc.baseName)
+			if want := "worktree has 1 commit(s) not on " + tc.want; ok || err != nil || reason != want {
+				t.Errorf("Disposable = %v, %q, %v, want it refused with %q", ok, reason, err, want)
+			}
+		})
+	}
+}
+
+// TestDisposableStillRefusesWhenGitCannotShortenTheID: the id is wording, and
+// the commits were already counted, so a failure there costs the short form
+// and not the reason.
+func TestDisposableStillRefusesWhenGitCannotShortenTheID(t *testing.T) {
+	repo := mkRepo(t)
+	base := revParse(t, repo, "HEAD")
+	gitRun(t, repo, "commit", "-q", "--allow-empty", "-m", "real work")
+	realGit, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatalf("no git: %v", err)
+	}
+	binDir := t.TempDir()
+	script := "#!/bin/sh\nfor arg; do [ \"$arg\" = --short ] && exit 1; done\nexec '" + realGit + "' \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(binDir, "git"), []byte(script), 0o755); err != nil {
+		t.Fatalf("write the git stand-in: %v", err)
+	}
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	ok, reason, err := Disposable(context.Background(), repo, base, "main")
+	if want := "worktree has 1 commit(s) not on main (" + base + ")"; ok || err != nil || reason != want {
+		t.Errorf("Disposable = %v, %q, %v, want it refused with %q", ok, reason, err, want)
 	}
 }
 
