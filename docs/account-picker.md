@@ -49,7 +49,8 @@ label (`5h 12%`). The reset time goes next, and then the model's window, which
 is drawn whole or not at all. Where the model's window is left out, the list
 reads as it would without one. With an account picker, the bars also leave room
 for the longest name the picker could choose, so the figures stay in place when
-it answers.
+it answers. For the same reason, if a very long window label fits beside a
+shorter `auto` badge but not beside the one shown, the bars stay out too.
 
 **The time at the end of an entry** is how long until the five-hour window
 resets, or the weekly one when clauth gives no time for the five-hour window.
