@@ -255,9 +255,10 @@ func (f frame) lines() int {
 // function of (h, n) alone and never of which field holds focus -- that
 // is what makes "row i is always at row i" true while focus travels, and
 // it is why a focused field whose PanelRows() is smaller than Region does
-// not shrink the region: compose calls Panel(w, min(PanelRows(), Region))
-// and blank-fills the remainder itself. What changed is that beyond
-// panelCapRows the slack stops being blank PANEL and becomes blank
+// not shrink the region: compose calls Panel(w, min(PanelRows(), Region)),
+// with PanelRowsAt(w) for PanelRows() where the field is a widthSizedPanel
+// (the prompt), and blank-fills the remainder itself. What changed is
+// that beyond panelCapRows the slack stops being blank PANEL and becomes blank
 // MARGIN, split between the two ends, so a tall window shows a card
 // rather than a footer nailed to the bottom edge under twenty-two empty
 // rows.

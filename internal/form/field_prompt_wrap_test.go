@@ -41,7 +41,7 @@ func missingWords(screen string, words []string) []string {
 }
 
 // wordsInNineRows wraps to nine rows at the popup's width: eight-cell words,
-// twelve to a 99-cell row. Nine is past the five text rows the panel's floor
+// twelve to a 97-cell row. Nine is past the five text rows the panel's floor
 // gives and inside the thirteen its region has.
 const wordsInNineRows = 9 * 12
 
@@ -50,8 +50,8 @@ const wordsInNineRows = 9 * 12
 // by line breaks stayed at its floor and scrolled the text above rows it left
 // blank.
 //
-// The 80-column size is what holds the FORM to the width it draws at. There
-// the paragraph takes twelve rows, two more than the panel would give it if
+// The 80-column size is what holds the form to asking PanelRowsAt. There the
+// paragraph takes twelve rows, two more than the panel would give it if
 // the form asked the width-free PanelRows, and at the popup's width the two
 // answers are the same.
 func TestPromptPanel_ShowsALongParagraphWhole(t *testing.T) {
@@ -68,6 +68,41 @@ func TestPromptPanel_ShowsALongParagraphWhole(t *testing.T) {
 					len(missing), len(words), missing[0], missing[len(missing)-1], screen)
 			}
 		})
+	}
+}
+
+// widthRecordingSection is a widthSizedPanel that remembers the width of each
+// question the form asked it.
+type widthRecordingSection struct {
+	*stubSection
+	countedAt, drawnAt []int
+}
+
+func (s *widthRecordingSection) PanelRowsAt(w int) int {
+	s.countedAt = append(s.countedAt, w)
+	return s.PanelRows()
+}
+
+func (s *widthRecordingSection) Panel(w, h int) string {
+	s.drawnAt = append(s.drawnAt, w)
+	return s.stubSection.Panel(w, h)
+}
+
+// TestRenderPanelRegion_CountsAtTheWidthItDrawsAt holds the form to one width
+// for both questions. The prompt cannot show a count made a cell off: its
+// spare row takes up the one row of difference that usually makes.
+func TestRenderPanelRegion_CountsAtTheWidthItDrawsAt(t *testing.T) {
+	for _, size := range []struct{ w, h int }{{popupWidth, popupHeight}, {terminalWidth, terminalHeight}} {
+		s := &widthRecordingSection{stubSection: newStub("prompt")}
+		s.panelLines = []string{"one line of panel"}
+		fieldFrame(theme.Default(), s).ViewAt(size.w, size.h)
+
+		if len(s.countedAt) != 1 || len(s.drawnAt) != 1 {
+			t.Fatalf("%dx%d: counted at widths %v and drew at widths %v, want one of each for one draw", size.w, size.h, s.countedAt, s.drawnAt)
+		}
+		if s.countedAt[0] != s.drawnAt[0] {
+			t.Errorf("%dx%d: counted the panel's rows at width %d and drew it at %d", size.w, size.h, s.countedAt[0], s.drawnAt[0])
+		}
 	}
 }
 

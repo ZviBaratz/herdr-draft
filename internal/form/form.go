@@ -152,7 +152,8 @@ type Section interface {
 
 	// PanelRows is the greatest number of rows this field can put to
 	// GOOD USE, 0 meaning it has no panel. The form hands Panel
-	// min(PanelRows(), Region) and blank-fills the rest of the region
+	// min(PanelRows(), Region), or min(PanelRowsAt(w), Region) for a
+	// widthSizedPanel (the prompt), and blank-fills the rest of the region
 	// itself, so a field deriving this from its own item count never
 	// reserves rows it cannot fill -- and, just as importantly, a small
 	// panel never pulls the footer up (rowlayout.go's layoutFrame).
