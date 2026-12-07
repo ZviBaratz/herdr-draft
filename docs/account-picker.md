@@ -178,8 +178,9 @@ word's room: one longer than 24 cells is cut.
 In the account list the same entry is marked `!`, and the class and a model
 window at 95% or more are named on a line under the list. The list has no
 column for a class. It has one for the session model's own window when clauth
-reports one (see [The account row](#the-account-row)), but a narrow popup
-drops that column, so the line under the list names a spent one at any width.
+reports one (see [The account row](#the-account-row)), but that column is
+dropped where it does not fit, so the line under the list names a spent one at
+any width.
 
 `create` prints the class with its reason, and a model window at 95% or
 more, on stderr. Its `--json` carries the class and reason as `account_pick`,

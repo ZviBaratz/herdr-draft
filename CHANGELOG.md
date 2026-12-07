@@ -79,12 +79,14 @@ for why a heading here may read `unreleased`.
   account row and every profile in the account list now carry that model's
   window: `alpha-1 · Max 20x · 5h 12% · 7d 65% · 7d fable 100%`, in the
   warning colour at 95% or more. In the list it is a figure without a gauge,
-  after the shared week; at the popup's own width the reset time gives up
-  the cells it needs, and a terminal too narrow for it drops it whole, so
-  the list reads as before. A window is the model's when its label is `7d` and a
-  word of the model's name, so `fable`, `claude-fable-5-2` and `fable[1m]`
-  all find `7d fable`. With no model on the launch, no window of the
-  model's own, or more than one that could be, nothing changes.
+  after the shared week, and the reset time gives up the cells it needs.
+  Where it still does not fit, it is dropped whole and the list reads as
+  before: in a narrow terminal, or at the popup's own width when long
+  profile names meet the badge of an `auto` pick. A window is the model's
+  when its label is `7d` and a word of the model's name, so `fable`,
+  `claude-fable-5-2` and `fable[1m]` all find `7d fable`. With no model on
+  the launch, no window of the model's own, or more than one that could be,
+  nothing changes.
 
 ### Changed
 

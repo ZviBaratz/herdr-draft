@@ -197,9 +197,9 @@ var accountWindowLabels = []string{"5h", "7d"}
 
 // accountCellCount is how many cells an account list row has: the name, the
 // plan, a gauge and a figure per shared window, the session model's window,
-// and the reset time. Every profile row and the auto row have all of them,
-// so the columns measure across every row (autoItem); the `active` row is
-// the one cell that names it.
+// and the reset time. The auto row and every profile row have all of them,
+// so the columns measure across every row (autoItem). The `active` row has
+// only the cell that names it, and so does a profile of a degraded status.
 var accountCellCount = 4 + 2*len(accountWindowLabels)
 
 // accountModelWindowDropBelow is the model window column's DropBelow: past
@@ -989,7 +989,7 @@ func (f *AccountField) autoPickNeedsAttention() bool {
 // windows are not repeated, since the auto row's own gauges show them.
 //
 // The model's window is named here even when the list has a column for it
-// (#385), because that column is dropped whole on a narrow panel and the
+// (#385), because that column is dropped whole where it does not fit and the
 // auto entry fills it only when the app named a window too
 // (autoModelWindowCell). This line is the one place a spent window the
 // picker reported is said at every width.

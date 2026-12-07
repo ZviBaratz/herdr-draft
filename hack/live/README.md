@@ -131,8 +131,10 @@ The stub clauth answers with two profiles whose windows are labelled `5h`
 and `week`. `--clauth FILE` makes it print FILE instead, as `clauth status
 --json` would; the file is checked for JSON before the form runs, since one
 that does not parse would reach the screen as the account row's
-`unavailable` and read as a finding about the form. `clauth-model-window.json`
-here is three profiles that each report a `7d fable` window (#385). Pair it
+`unavailable` and read as a finding about the form. Like the config, it is read
+once, and the bytes checked are the bytes the stub prints.
+
+`clauth-model-window.json` here is three profiles that each report a `7d fable` window (#385). Pair it
 with a `--config` whose `[agents.options.claude]` sets `model = "fable"`, and
 click the account row (line 11 at the popup's size, 10 at 80x24):
 

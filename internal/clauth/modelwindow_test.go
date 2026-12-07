@@ -42,6 +42,7 @@ func TestModelWindowLabel(t *testing.T) {
 		{"a model with no window of its own", statusWithLabels([]string{"5h", "7d", "7d fable"}), "sonnet", ""},
 		{"a word that only starts with the name", statusWithLabels([]string{"7d fable"}), "fablex", ""},
 		{"a name that only starts with the word", statusWithLabels([]string{"7d fablex"}), "fable", ""},
+		{"another model's label with this model's version", statusWithLabels([]string{"7d opus 5"}), "claude-sonnet-5", ""},
 		{"the shared week", statusWithLabels([]string{"7d"}), "7d", ""},
 		{"a five-hour window", statusWithLabels([]string{"5h fable"}), "fable", ""},
 		{"the vendor word every id starts with", statusWithLabels([]string{"7d claude"}), "claude-fable-5-2", ""},

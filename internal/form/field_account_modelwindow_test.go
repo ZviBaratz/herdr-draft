@@ -222,11 +222,13 @@ func TestAccountNarrowRowKeepsASpentModelWindow(t *testing.T) {
 
 // The auto entry fills the column from the picker's own answer, as its other
 // cells are filled, and only while the column is shown: the list does not
-// grow a column for one row.
+// grow a column for one row. The picker's label and figure both differ from
+// clauth's for the same profile here, so neither can stand in for the other.
 func TestAccountAutoItemFillsTheModelWindowColumnFromThePicker(t *testing.T) {
+	const widthWithRoomForEveryColumn = 120
 	preview := AccountPickerPreview{
 		Profile: "alpha-2", Tier: "Max 20x", FiveHourPct: pct(3), WeeklyPct: pct(40),
-		ModelWindowLabel: fableWindowLabel, ModelWindowPct: pct(38),
+		ModelWindowLabel: "7d fable 5", ModelWindowPct: pct(41),
 	}
 	for _, tc := range []struct {
 		sessionWindow string
@@ -235,11 +237,46 @@ func TestAccountAutoItemFillsTheModelWindowColumnFromThePicker(t *testing.T) {
 		f := accountFieldOver(modelWindowStatus(), tc.sessionWindow)
 		f.SetPickerAvailable(true)
 		f.SetPickerPreview(preview)
-		panel := ansi.Strip(f.Panel(101, f.PanelRows()))
+		panel := ansi.Strip(f.Panel(widthWithRoomForEveryColumn, f.PanelRows()))
 		autoLine := panelLineOf(panel, AccountAutoLabel)
-		if got := strings.Contains(autoLine, "7d fable 38%"); got != tc.wantFigure {
+		if got := strings.Contains(autoLine, "7d fable 5 41%"); got != tc.wantFigure {
 			t.Errorf("session window %q: auto line carries the picker's model window = %v, want %v: %q",
 				tc.sessionWindow, got, tc.wantFigure, autoLine)
 		}
+	}
+}
+
+// The line under the list still names a spent window the picker reported when
+// the list has a column for it: at 80 columns that column is dropped, and the
+// line is then the only place in the panel that says so.
+func TestAccountPickNoteNamesASpentModelWindowBesideTheColumn(t *testing.T) {
+	f := accountFieldOver(modelWindowStatus(), fableWindowLabel)
+	f.SetPickerAvailable(true)
+	f.SetPickerPreview(AccountPickerPreview{
+		Profile: "alpha-1", Tier: "Max 20x", FiveHourPct: pct(12), WeeklyPct: pct(65),
+		ModelWindowLabel: fableWindowLabel, ModelWindowPct: pct(100),
+	})
+	panel := ansi.Strip(f.Panel(80, f.PanelRows()))
+	if line := panelLineOf(panel, "beta-1"); strings.Contains(line, "fable") {
+		t.Fatalf("setup: the column is drawn at 80, so this does not test a dropped one: %q", line)
+	}
+	if want := "alpha-1 · 7d fable 100%"; !strings.Contains(panel, want) {
+		t.Errorf("the panel at 80 does not say %q anywhere:\n%s", want, panel)
+	}
+}
+
+// The reset column stays on the shared windows. It carries no label, so a
+// model window's reset there would read as the 5-hour window's.
+func TestAccountResetColumnIgnoresTheModelWindow(t *testing.T) {
+	status := modelWindowStatus()
+	for i := range status.Profiles {
+		windows := status.Profiles[i].Windows
+		windows[0].ResetsAt = nil
+		windows[2].ResetsAt = resetIn(3 * time.Hour)
+	}
+	f := accountFieldOver(status, fableWindowLabel)
+	panel := ansi.Strip(f.Panel(101, f.PanelRows()))
+	if line := panelLineOf(panel, "alpha-2"); !strings.Contains(line, "7d fable 38%") || strings.Contains(line, " in ") {
+		t.Errorf("alpha-2's line = %q, want its model window and no reset time", line)
 	}
 }

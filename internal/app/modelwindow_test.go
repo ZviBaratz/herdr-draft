@@ -174,3 +174,18 @@ func TestAReloadThatStopsReportingTheWindowTakesItAway(t *testing.T) {
 		t.Errorf("after a reload with no Fable window the account row = %q, want none", row)
 	}
 }
+
+// A model the launch carries from [agents.extra_args] counts like one chosen
+// on the options row, full id included: it is what the session runs on.
+func TestAModelFromExtraArgsNamesItsWindow(t *testing.T) {
+	m := newTestModel(t, testSetup{
+		Clauth:       &fakeClauth{status: fableWindowStatus()},
+		ClauthStatus: fableWindowStatus(),
+		Config: config.Config{Agents: config.AgentsConfig{
+			ExtraArgs: map[string][]string{"claude": {"--model", "claude-fable-5-2"}},
+		}},
+	})
+	if row := accountRowText(m); !strings.Contains(row, spentFableFigure) {
+		t.Errorf("with --model in extra_args the account row = %q, want %q", row, spentFableFigure)
+	}
+}

@@ -31,11 +31,14 @@ const modelContextSuffixStart = "["
 // to a whole word of the model -- the model lowercased, a `[...]` suffix
 // dropped, split on `-` -- so an alias (`fable`) and a full id
 // (`claude-fable-5-2`) both find `7d fable`, and `fablex` finds nothing.
-// It is the rule the account picker documents for its own `model_window`,
-// with two differences. It ignores case, where the picker compares the
-// label's word as clauth wrote it; clauth lowercases its labels today, but
-// its own documentation spells the example `7d Opus`. And where more than
-// one label applies it shows none, where the picker reports the worst.
+// Only the label's first word is compared, so `7d opus 5` is not a
+// `claude-sonnet-5` session's for sharing a version with it. Case is ignored:
+// clauth lowercases its labels today, but its own documentation spells the
+// example `7d Opus`.
+//
+// A configured account picker answers this question for itself, as
+// `usage.model_window` (docs/account-picker.md), by whatever rule it has. So
+// the `auto` entry can name a window this does not.
 //
 // It answers "" when it cannot tell: no model, a degraded status, no label
 // that applies, or more than one distinct label that does (`7d opus` and
