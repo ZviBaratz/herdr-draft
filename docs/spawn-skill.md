@@ -8,6 +8,22 @@ Claude Code session on the machine.
 `herdr-draft skill` prints the skill as one `SKILL.md` on stdout. It writes
 nothing itself: you redirect it where Claude Code looks for skills.
 
+An agent that loads the skill carries it for the rest of its session, so
+`SKILL.md` holds the rules and little else. The reasons and the rare cases
+are in references that the agent prints when a rule sends it there, with
+`herdr-draft skill <topic>`:
+
+| Topic | What it covers |
+|---|---|
+| `setup` | the environment exports, checking the installed copy, and when herdr's own skill applies instead |
+| `placement` | the worktree, its base, where the pane goes, and sessions on another machine |
+| `accounts` | accounts, launch refusals, usage windows, and choosing the session options |
+| `confirm` | writing the prompt, workers, the two dry runs, and the question |
+| `result` | exit codes, `prompt_status`, and cleaning up after a failure |
+
+They come from the binary, so there is nothing more to install and they are
+never out of date.
+
 ## Install
 
 ```bash

@@ -1,0 +1,218 @@
+# Spawn skill reference: the prompt and the confirmation
+
+The detail behind sections 6 and 7 of the spawn skill. The skill holds the rules; this
+holds the reasons and the rare cases. Section numbers are the skill's.
+
+## 6. Write the prompt
+
+`--prompt` is the first thing the new agent is told. `--prompt -` reads it
+from stdin, which is how anything longer than a sentence gets in.
+
+For a sentence or two, a **quoted** heredoc — `<<'EOF'`, not `<<EOF`, so
+that a `$`, a backtick or a quote in the text reaches the agent instead of
+being expanded by your own shell:
+
+```bash
+# with section 2's three exports above it, in the same command
+"{{HERDR_DRAFT_BIN}}" create --title "triage the flaky CI job" --no-worktree --placement split-here --prompt - <<'EOF'
+Look at the last three failures of the nightly job on main and tell me
+whether they share a cause.
+EOF
+```
+
+For a real handoff, **write it to a durable file first and pipe that in**:
+
+```bash
+# with section 2's three exports above it, in the same command
+"{{HERDR_DRAFT_BIN}}" create --title "fix the login redirect loop" --worktree --base origin/main --prompt - < ~/handoffs/login-redirect.md
+```
+
+Two reasons, both practical: the user can read the brief before the
+session exists, and if the create fails the brief is still on disk instead
+of only in a shell history.
+
+A handoff prompt earns its length by answering four things the next agent
+cannot find out on its own:
+
+1. **What has already been done**, and where — the branch, the commits, the
+   files.
+2. **Where to start.** One concrete first action, not a goal.
+3. **What "finished" means here** — the repository's own gate. If
+   `CLAUDE.md` or a `justfile` names one, quote it.
+4. **What not to touch.** Files another session owns, work in flight,
+   anything mid-review.
+
+`--issue ID` seeds the title, branch and prompt from a Linear issue, if
+the user has Linear configured and the work has an issue. It is a
+starting point for the prompt, not a substitute for the four things above.
+The issue's title is cleaned and cut like any other. The prompt it seeds
+is not cut.
+
+`--reap` ends the prompt with an instruction to mark the new pane ready
+for **pane-reaper**, which closes it once the agent has saved its work and
+gone idle. Pass it only when the user runs pane-reaper, and only for a
+worker nobody will steer afterwards — never for an orchestrator or a
+`/loop` session, which must not close themselves. It adds nothing to an
+empty prompt or a slash command. `--no-reap` turns it off where the user's
+configuration turned it on. With neither, that configuration decides, and
+the first dry run's `mark_ready` says which way it went (section 7; absent means
+off). When that is
+`true` for a session someone will steer, pass `--no-reap`. Every
+`plan`-mode session is one: it stops to wait for the user's approval.
+
+`--worker` says the new session reports to **you**: you will read what it
+produces and pass on what matters, and the user is not expected to open
+it. Once the session is up, the command the user configured as
+`[worker] mark_cmd` is run to record that. What a mark changes is that
+command's business. Usually the session's questions stop counting as
+waiting on the user, and it leaves their list of sessions to attend to.
+
+Pass it for a session you will read yourself: one lane of several you are
+running, a reviewer whose findings you will relay, a task whose result
+comes back to you. Leave it off for a session the user will talk to: a
+handoff that continues their own conversation, and every `plan`-mode
+session, which stops to wait for their approval. Passing it is a promise
+that it will be read, by you or by whoever takes over from you: a marked
+session whose lead has stopped reading is one nobody answers. So when you
+hand over to a successor while your workers still run, name each worker's
+pane, and your own, in the handoff, and tell the successor they are its
+workers now. The user's setup may have a command that moves the marks;
+it is not herdr-draft's. The successor itself is no worker of yours: leave
+`--worker` off when you spawn it.
+
+It is refused, with exit 2 and nothing created, when the user has no
+`[worker] mark_cmd`, when you are not in a herdr pane, and for a session
+on another machine (section 4). The first dry run refuses the same way
+(section 7). When it does so for want of a `[worker] mark_cmd`, the user
+has not set one up: drop the flag and carry on. That is their setup, not
+a failure to report. The exception is a refusal saying their config.toml
+was not read. That is section 2's exports missing, and the user may well
+have a mark command: put the exports in the same command and run it
+again with the flag.
+
+## 7. Confirm once, then do it
+
+Building the command is your job. Choosing among plausible ones is the
+user's. Before running anything, ask **once**, with `AskUserQuestion`.
+
+Before you ask, dry-run the command twice. **The first cannot be folded
+into the second.** A flag you pass displaces the default it would have
+shown, so a dry run that already carries your choices cannot tell you what
+those choices replace. The confirmation then says something about the
+user's defaults that nobody read. (When you will pass none of those flags,
+because the user said to use their defaults or the agent is not `claude`,
+the first run is already the command you will offer, and it is enough.)
+
+**1. Dry-run it without the option flags.** Add `--dry-run --json` to the
+command you mean to offer, leave `--model`, `--effort`,
+`--permission-mode`, `--reap` and `--no-reap` off, and keep the same
+`--prompt`:
+
+```bash
+# with section 2's three exports above it, in the same command
+"{{HERDR_DRAFT_BIN}}" create --title "fix the login redirect loop" --worktree --base origin/main --prompt - --dry-run --json < ~/handoffs/login-redirect.md
+```
+
+A dry run resolves and checks everything a create would, reports what it
+would create, and stops. Nothing is created or remembered, and
+`--account auto` asks the picker without spending a pick, although the
+real pick can still come out differently. The exit code is 0 when the
+create would go ahead. Otherwise it is 2, 3 or 5, with the reason the real
+create would give. Read its stderr too: section 2's warning appears there,
+and so does section 3's line about a local base behind its upstream. A dry
+run is the cheapest place to catch either. The report is section 8's
+`--json` object, with `dry_run` true and no ids. What you read from it:
+
+- `launch_options`: what each session option would be without your
+  flags, from the user's `[agents.options]` or from whatever
+  `[agents.extra_args]` passes. `provenance` names the source under
+  `option.model` and its siblings: `config.toml`, `extra_args`, or
+  `built-in` for neither, which leaves the option to claude's own
+  settings. These are the defaults your choice replaces.
+- `agent_args`: the whole argument list this command would pass after the
+  agent's command. Any of the three option flags that will be passed is in
+  it with its value, whether you chose it or a default did. Anything else
+  came from `[agents.extra_args]` and reaches the agent whatever the
+  options say, and one of those arguments can override the permission
+  mode. Absent means no arguments. A pinned account's `[clauth] launcher`,
+  or a shell function standing in for the agent's command, can still add
+  arguments of its own or drop these, and nothing here shows that.
+- `account`, `agent_kind`, `mark_ready` (absent means off), and either
+  `branch` and `base` or `placement`: the values the command line leaves
+  to the defaults.
+- `worker`, when you passed `--worker`: its `lead_pane_id` is the pane the
+  session would report to, which is yours. Nothing is marked by a dry run.
+- `account_usage`: how full the account the session would bill is. The
+  account is under `profile`, and each of its usage `windows` has a
+  `label`, a `utilization_pct` and, when one is scheduled, a `resets_at`.
+  With nothing pinned (`account` absent), `profile` is the account clauth
+  has active now, which clauth can switch before the session starts, so
+  call it the active account rather than promising the name. For
+  `--account auto` it is the dry pick's, and the real pick can differ.
+  Absent means herdr-draft could not say: the usage is unknown, not known
+  to have room, and with nothing pinned so is the account's name. When
+  that is because clauth failed, stderr has a `herdr-draft create:` line
+  naming clauth, which is not section 2's warning. **It covers those
+  windows and nothing else.** A monthly spend cap is invisible to it —
+  clauth reads one from the usage API but does not put it in the status
+  feed this comes from — and so is a launcher that will refuse the account
+  outright (section 5). A clean reading here is not a promise the session
+  will start; do not offer it to the user as one.
+
+**2. Choose the three options** (section 5). If the first dry run's
+`agent_kind` is not `claude`, pass none of them.
+
+**3. Dry-run the command you would run first again,** now with its option
+flags and any `--reap` or `--no-reap`. Then the line the user approves has
+been checked too. Its `launch_options` should read back what you chose.
+Apart from the three option flags and their values, its `agent_args`
+should hold what the first run's held. The option flags move to the end of
+the list, and that is not a change.
+
+**Then ask.** Put the command you would run first, and beside it the two
+nearest alternatives. Let them vary the choice you are least sure of. That
+is often the model or the effort. Otherwise it is the worktree answer, or,
+for a session without a worktree, the placement. For each option:
+
+- in its **preview**, the exact `create` line, with all three option
+  flags. Section 2's exports are the same in every option, so say that
+  once, in the question, instead of repeating them. Under the line, put
+  what it resolves to that it does not state: the account, the branch and
+  base (or the placement), whether the session will reap itself, and every
+  argument in `agent_args` other than the three option flags and their
+  values, word for word.
+- in its **description**, one line of reason for the options, such as
+  `sonnet` at `medium` because the brief spells out the change, and the
+  default each choice replaces where the two differ.
+
+If one of those other arguments changes how the agent asks for
+permission, or widens where it may act without asking (a directory outside
+its worktree, say), say so in the question itself. Do not describe the
+session by its `--permission-mode` alone, since such an argument can
+override it. Show it rather than refusing to create: section 5's ceiling
+binds the flags you pass, not the user's own configuration, and seeing it
+before they approve is the point. No flag drops one of those arguments for
+a single session, so the user's choices are to create the session as it
+stands, or to create nothing while they change `[agents.extra_args]`.
+
+A usage window at or above 95% changes what you offer: the `accounts`
+reference has that rule.
+
+A label is not reviewable. A command, and what it resolves to, is.
+
+**Offer "write the brief to a file and create nothing" as one of the
+options whenever the user's own words asked for a document** — "write a
+handoff", "draft a prompt I can paste", "write this up for the next
+session". They may want the file and no session, and putting it on the
+list is the only way to find out without guessing. Show the path you would
+write.
+
+Then honour whichever they pick. Do not ask again, and do not ask a second
+question about a flag they did not raise. If they already gave you all of
+it ("split it beside me, no worktree, sonnet in plan mode"), they have
+answered, and there is no question to ask. The dry run is still yours to
+make, with `--dry-run --json`. Once is enough: they chose every option, so
+there is no default of theirs to show. If its `agent_args` holds anything
+besides the three option flags and their values, they have not seen it,
+and it can override what they asked for. Tell them what it is and ask
+before you create, with the two choices above.

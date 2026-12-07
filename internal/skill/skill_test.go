@@ -248,3 +248,36 @@ func TestSkillHelpIsNotAUsageError(t *testing.T) {
 		}
 	}
 }
+
+// TestSkillPrintsEachReference: `skill <topic>` prints a whole reference and
+// reads no file, so it works from any install.
+func TestSkillPrintsEachReference(t *testing.T) {
+	exe := func() (string, error) { return "/opt/bin/herdr-draft", nil }
+	for _, topic := range Topics() {
+		var stdout, stderr strings.Builder
+		if code := Run([]string{topic}, &stdout, &stderr, exe, noRead(t), "1.2.3"); code != 0 {
+			t.Errorf("skill %s = %d, want 0 (stderr %q)", topic, code, stderr.String())
+		}
+		if !strings.HasPrefix(stdout.String(), "# Spawn skill reference: ") {
+			t.Errorf("skill %s does not open with a reference heading", topic)
+		}
+		if strings.Contains(stdout.String(), "{{") {
+			t.Errorf("skill %s still contains an unsubstituted placeholder", topic)
+		}
+	}
+}
+
+// TestEveryReferenceFileHasATopic: a file with no topic is embedded and can
+// never be printed.
+func TestEveryReferenceFileHasATopic(t *testing.T) {
+	entries, err := referenceFiles.ReadDir("references")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != len(Topics()) {
+		t.Errorf("references holds %d files for %d topics", len(entries), len(Topics()))
+	}
+	if _, err := RenderReference("no-such-topic", "/b", "1"); err == nil {
+		t.Error("RenderReference accepted a topic that does not exist")
+	}
+}
