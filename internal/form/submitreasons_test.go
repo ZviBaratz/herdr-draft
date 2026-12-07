@@ -459,6 +459,11 @@ func TestSubmitView_AClippedRepeatSaysWhoseItIs(t *testing.T) {
 // make way for the label and its marker are the first ones on their line, so
 // the marker stands for everything missing. A word dropped anywhere else
 // would leave a hole in the sentence with nothing to show it.
+//
+// The widths from 50 to 57 are eight in a row because a word and its space
+// take eight cells here, so the marked line fits exactly at one of them. If
+// the screen allowed it a cell too many, that is where it would be cut, with
+// a second marker.
 func TestSubmitView_AClippedRepeatIsAnUnbrokenEndOfItsReason(t *testing.T) {
 	const (
 		minHeight, maxHeight = 3, 32
@@ -477,7 +482,7 @@ func TestSubmitView_AClippedRepeatIsAnUnbrokenEndOfItsReason(t *testing.T) {
 	v := newSubmitTestView()
 	v.SetSteps([]Step{{Label: "prompt", Detail: reason, State: plan.StepFailed}})
 	v.SetDeadEnd(plan.ExecResult{NothingCreated: true}, "")
-	for _, w := range []int{30, 57, 80, 101} {
+	for _, w := range []int{30, 50, 51, 52, 53, 54, 55, 56, 57, 80, 101} {
 		clippedRepeats := 0
 		for h := minHeight; h <= maxHeight; h++ {
 			repeat, _, hasEnd := strings.Cut(strings.Join(regionText(v, w, h), " "), lastWord)
@@ -488,6 +493,17 @@ func TestSubmitView_AClippedRepeatIsAnUnbrokenEndOfItsReason(t *testing.T) {
 			shown, isMarked := strings.CutPrefix(repeat+lastWord, mark)
 			if !isMarked || !strings.HasSuffix(reason, " "+shown) {
 				t.Fatalf("%dx%d: the repeat is not %q and an unbroken end of the reason:\n%s", w, h, mark, strippedFrame(v, w, h))
+			}
+			markedLine := regionText(v, w, h)[0]
+			if markedLine == mark+shown {
+				continue // the reason's last line, which may have had room to spare
+			}
+			// The mark is wider than a word, so it costs a full line its
+			// first one: the word just before what is shown.
+			missing := strings.Fields(strings.TrimSuffix(reason, shown))
+			lastMissing := missing[len(missing)-1]
+			if _, inner := contentBox(w); ansi.StringWidth(markedLine+" "+lastMissing) <= inner {
+				t.Fatalf("%dx%d: %q made way for the mark, and the line has room for it:\n%s", w, h, lastMissing, strippedFrame(v, w, h))
 			}
 		}
 		if clippedRepeats == 0 {

@@ -4266,7 +4266,7 @@ func TestExecutePromptAgentGoneFromHerdrIsUnconfirmed(t *testing.T) {
 // whether the submission had typed nothing yet or was halfway through (#228).
 func sendFailedPromptErr() error {
 	return fmt.Errorf("%w: %w", herdrc.ErrPromptSendFailed, herdrErr{
-		msg: `herdr agent prompt pane-1 implement the fix --wait: exit status 1: ` +
+		msg: `herdr agent prompt pane-1: exit status 1: ` +
 			`{"error":{"code":"agent_prompt_failed","message":"PTY actor closed during input submission"},"id":"cli:agent:prompt"}`,
 	})
 }
@@ -4340,6 +4340,8 @@ func TestPromptTextMayBeTypedCountsWhatHerdrCannotRuleOut(t *testing.T) {
 		{"the agent gone after the send", fmt.Errorf("%w: herdr agent prompt ...", herdrc.ErrPromptAgentGone), true},
 		{"herdr failing the send (#228)", sendFailedPromptErr(), true},
 		{"a refusal before anything was queued", herdrErr{msg: `herdr agent prompt ...: {"error":{"code":"agent_blocked"}}`}, false},
+		// The message from before #395, which quoted the prompt: text that
+		// names the code is not the code.
 		{"a prompt that names agent_prompt_failed", errors.New("herdr agent prompt pane-1 why agent_prompt_failed?"), false},
 	} {
 		if got := promptTextMayBeTyped(tc.err); got != tc.want {
