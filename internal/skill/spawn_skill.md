@@ -82,8 +82,8 @@ your config.toml` means that happened: fix it, or say so (`skill setup`).
 - **When the dry run's `machine` names another machine, read
   `skill placement` first.** That session sees only what is pushed, and an
   unset `--base`, or `HEAD`, is origin's default branch there, not your
-  current commit: push, then pass `--base origin/<your-branch>`. It takes
-  no `--account`, `--worker`, or placement but a new space.
+  current commit: push, then pass `--base origin/<your-branch>`. It uses
+  that machine's login and takes no `--account`, `--worker`, or placement but a new space.
 
 ## 5. Agent, account and session options
 
@@ -178,8 +178,8 @@ for section 2's warning and for a base that is behind. From the report:
   option flags comes from the user's `[agents.extra_args]`.
 - `account`, `agent_kind`, `mark_ready`, `machine`, `worker`, and `branch`
   and `base` or `placement`: what the defaults resolved to. An absent
-  `mark_ready` is off. An absent `account` is clauth's active one, named by
-  `account_usage`'s `profile`; it can switch before the session starts.
+  `mark_ready` is off. An absent `account` is not pinned: `account_usage`'s
+  `profile` is clauth's active one, and the session may run on another.
 - `account_usage`: how full the account's windows are. Absent is unknown,
   not free. It cannot see a monthly spend cap or a launch refusal, so never
   offer it as a promise the session will start.
@@ -218,7 +218,8 @@ the options, with its path.
 
 Then honour whichever they pick, and do not ask again. If they already gave
 you all of it ("no worktree, sonnet in plan mode"), dry-run once and create without asking, unless
-`agent_args` holds an argument they have not seen: tell them and ask.
+`agent_args` holds anything besides the three option flags and their values:
+tell them and ask.
 (`skill confirm` has the detail of sections 6 and 7.)
 
 ## 8. Read the result
@@ -240,7 +241,7 @@ Create with `--json`, and read the exit code before the JSON: exits 2, 3 and
 | value | what it tells you | what to do |
 |---|---|---|
 | `sent` | the prompt reached the agent | nothing |
-| `unsent` | herdr never accepted the text | **read the pane first**, clear or hand over what it shows, then resend `unsent_prompt` |
+| `unsent` | herdr never accepted the text | **read the pane first**, hand over any dialog, and resend `unsent_prompt` only once it is gone |
 | `unconfirmed` | delivery is **unknown** | **read the pane. Never resend.** Then read `skill result` |
 
 - `launch_options` and `agent_args`: tell the user if either differs from
@@ -262,9 +263,9 @@ herdr agent read <pane_id> --source detection --format text
 If no agent ever started (a detection timeout), use `herdr pane read` with
 the same arguments. A created session can still be sitting on a trust
 dialog, a login chooser, a permission prompt or `You've hit your monthly
-spend limit`. Tell the user which pane, and what it is asking. Never press
-Enter on the spend dialog: the highlighted option raises their spending. That
-and the pane id is the whole report.
+spend limit`. Never press Enter on any of them: it takes the highlighted
+option, which can end the agent or raise the user's spending. Tell the user
+the pane id and, if it is asking something, what. That is the whole report.
 
 ## Precedence over herdr's own skill
 
