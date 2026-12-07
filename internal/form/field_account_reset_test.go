@@ -61,6 +61,8 @@ func TestAccountResetCountsDownOnlyForTheWindowInTheWay(t *testing.T) {
 			[]clauth.Window{withoutReset(fiveHour(100)), weekly(40)}, accountWarnRateLimited, ""},
 		{"expired and spent, which is marked rate limited", clauth.AuthExpired,
 			[]clauth.Window{fiveHour(12), weekly(100)}, accountWarnRateLimited, ""},
+		{"an unfamiliar auth state and spent, which is marked rate limited", "quarantined",
+			[]clauth.Window{fiveHour(12), weekly(100)}, accountWarnRateLimited, ""},
 		{"expired and not spent", clauth.AuthExpired,
 			[]clauth.Window{fiveHour(12), weekly(40)}, accountWarnAuthExpired, fiveHourReset},
 		{"auth failed and spent, which is not", clauth.AuthBroken,

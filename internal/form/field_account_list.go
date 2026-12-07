@@ -45,9 +45,9 @@ var accountGaugeWidths = []int{gaugeWidth, gaugeShortWidth}
 // the reset time stand to the right of the figures and move nothing, so they
 // are fitted to the badge that is drawn. The cost is therefore gauges alone,
 // shorter than they need to be or absent, while the badge drawn is not the
-// widest. With a very long window label they can be absent beside any badge,
-// the widest included: where the drawn badge takes the model's window out and
-// a narrower one would not, the gauges stay out as well. See autoBadgeRange.
+// widest. They can also be absent beside the widest badge: where the drawn badge
+// takes the model's window out and a narrower one would not, the gauges stay
+// out as well. See autoBadgeRange.
 //
 // The choice is made here and not in widgets.Picker, which shrinks or drops
 // one column at a time and cannot say that two shorten together. What is left

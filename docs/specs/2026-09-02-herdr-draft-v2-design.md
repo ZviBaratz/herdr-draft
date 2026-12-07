@@ -668,7 +668,8 @@ ahead of base. The unsent-prompt path keeps its own row.
 > branch the choice was mapped to (machine spec §6.4), so no choice reads
 > `origin/main`, say. The commit counted from is the one the create recorded,
 > even if the name has moved since. If it could not record one, it is where
-> the name points when the clean is checked.
+> the name points when the clean is checked, or, for a create from a linked
+> worktree, the commit fixed at submit.
 
 Unchanged safety property: Esc and Ctrl+C must not quit mid-pipeline, only in
 the step-one dead end. Quitting strands `plan.Execute` on an unbuffered

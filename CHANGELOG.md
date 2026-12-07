@@ -120,9 +120,9 @@ for why a heading here may read `unreleased`.
   - When `remove` is refused because the worktree has commits its base does
     not, the reason names the base as you chose it and a short id:
     `worktree has 1 commit(s) not on main (78803a0)`, or `HEAD (78803a0)`
-    when you chose none (#206). For a session on another machine it names
-    origin's branch, such as `origin/main`. It named a 40-digit commit id
-    alone.
+    when you chose none (#206). It named a 40-digit commit id alone. For a
+    session on another machine it names origin's branch, such as
+    `origin/main`.
     `create` says the same on stderr and in `clean_refused`, so a script
     that read the full id there now gets git's short one, which resolves in
     the repository.
@@ -150,7 +150,8 @@ for why a heading here may read `unreleased`.
   five-hour window's, or the weekly one's when the five-hour window has none.
   An account whose week or model window was spent still showed it, and read
   as if it came back then. A `rate limited` entry now shows the time only
-  when its window is the only one at 95% or more. Other entries are unchanged.
+  when its window is the only one at 95% or more. Other entries keep their
+  time.
 
 - **An `auto` account pick is no longer drawn as healthy when the picker
   says it is not** (#384). On 2026-12-01 the account row read

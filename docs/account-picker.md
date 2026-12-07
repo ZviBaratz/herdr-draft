@@ -49,13 +49,13 @@ label (`5h 12%`). The reset time goes next, and then the model's window, which
 is drawn whole or not at all. Where the model's window is left out, the list
 reads as it would without one. With an account picker, the bars also leave room
 for the longest name the picker could choose, so the figures stay in place when
-it answers. For the same reason, if a very long window label fits beside a
-shorter `auto` badge but not beside the one shown, the bars stay out too.
+it answers. For the same reason, if the model's window fits beside a shorter
+`auto` badge but not beside the one shown, the bars stay out too.
 
 **The time at the end of an entry** is how long until the five-hour window
 resets, or the weekly one when clauth gives no time for the five-hour window.
 An entry marked `rate limited` shows it only when that window is the only one
-at 95% or more. If another window is spent too, or instead, the account does
+at 95% or more. If another window is spent too, or instead, the account may
 not come back at that time, so the entry shows none.
 
 A window is the model's when its label is `7d` followed by a word of the

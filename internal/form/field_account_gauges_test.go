@@ -326,20 +326,33 @@ func figureColumns(f *AccountField, width int) []int {
 // The figures stay where they are while the picker is asked and answers
 // (#396), at both sizes and for every name length up to 22 cells. There, at
 // 80 columns, the answer's own badge already cuts `7d 65%` to `7d 6…` in
-// place, and a longer name cuts more. The longest name is the middle
-// profile's, between two of four cells, so neither the first profile's name
-// nor the last's can stand in for the longest.
+// place, and a longer name cuts more. The longest name is each profile's in
+// turn, beside two of four cells, so the room kept has to count all of them.
 func TestAccountPanelFiguresStayPutWhenThePickerAnswers(t *testing.T) {
-	const (
-		shortestName, longestName = 4, 22
-	)
+	for longNamed, place := range []string{"first", "middle", "last"} {
+		t.Run("the long name "+place, func(t *testing.T) {
+			testFiguresStayPutWhenThePickerAnswers(t, longNamed)
+		})
+	}
+}
+
+// testFiguresStayPutWhenThePickerAnswers is the test above with the long name
+// on the profile at index longNamed.
+func testFiguresStayPutWhenThePickerAnswers(t *testing.T, longNamed int) {
+	t.Helper()
+	const shortestName, longestName = 4, 22
+	shortNames := []string{"west", "main", "east"}
 	for _, width := range []int{popupPanelWidth, smallPanelWidth} {
 		for _, sessionWindow := range []string{fableWindowLabel, ""} {
 			for _, isRateLimited := range []bool{true, false} {
 				for nameCells := shortestName; nameCells <= longestName; nameCells++ {
 					status := modelWindowStatusNamed(nameCells)
-					status.Profiles[0].Name, status.Profiles[2].Name = "west", "east"
-					status.ActiveProfile = status.Profiles[1].Name
+					for i := range status.Profiles {
+						if i != longNamed {
+							status.Profiles[i].Name = shortNames[i]
+						}
+					}
+					status.ActiveProfile = status.Profiles[longNamed].Name
 					if !isRateLimited {
 						status.Profiles[0].Windows[2].UtilizationPct = 60
 					}
