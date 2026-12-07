@@ -747,8 +747,9 @@ func unsetBlockedHarness(t *testing.T) (*harness, string) {
 // the quote survives into the report a caller reads, and the review of
 // #352 found the create package had no coverage of the pane read finding
 // anything at all -- its fake's paneReadText was set by no test. Which
-// matters more here than it sounds: the popup truncates this string, so
-// these two surfaces are the only ones that carry it whole.
+// matters more here than it sounds: the popup's row truncates this string,
+// and a short popup clips the repeat below it (#395), so these two surfaces
+// are the only ones that always carry it whole.
 //
 // The failure shape is the measured one. `agent start` gives up with
 // herdr's own `timeout` code and a message about startup, saying nothing

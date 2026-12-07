@@ -1286,7 +1286,8 @@ func TestAssembledSubmit_BlockedStartFrame(t *testing.T) {
 
 	// Both widths, and the pair is the point. 80x24 is the pessimistic
 	// case -- a small terminal, where herdr clamps the popup to the
-	// screen -- and it truncates this instruction mid-word. 101x30 is
+	// screen -- and its row truncates this instruction mid-word, so the
+	// explanation repeats it whole (#395). 101x30 is
 	// what the popup ACTUALLY ships at (framePopupW/H: the manifest's
 	// 104x32 minus herdr's chrome), and until now no failure screen was
 	// pinned there at all, while every form state was. A failed step's
@@ -1549,8 +1550,9 @@ func TestAssembledSubmit_WaitingOnThePromptDialogFrame(t *testing.T) {
 // that most needs it: it is the longest of the three the prompt step can
 // produce, so it is where head-keeping truncation (v2 spec §7) is most
 // likely to cut something the user needs. The clause that has to survive
-// is the first one -- that the agent stopped answering AS the prompt was
-// sent, which is the fact that sends them to the pane.
+// on the row is the first one -- that the agent stopped answering AS the
+// prompt was sent, which is the fact that sends them to the pane. The rest
+// is repeated under the rule (#395).
 //
 // Since #154 the screen also refuses the removal it used to offer. herdr
 // had typed the prompt and its Enter into the pane, and "exited" is
@@ -1636,6 +1638,9 @@ func TestAssembledSubmit_PromptSwallowedFrame(t *testing.T) {
 	})
 	m.submitView.SetUnsentPrompt("/state/herdr/zvibaratz.draft/unsent-prompt.txt", nil)
 
+	// The popup herdr leaves on a 60x20 terminal: both reasons whole (#395),
+	// with the second rule given up for the last line of them.
+	assertAppSubmitFrame(t, "submit-prompt-swallowed-57x18", m, 57, 18)
 	assertAppSubmitFrame(t, "submit-prompt-swallowed-80x24", m, 80, 24)
 	assertAppSubmitFrame(t, fmt.Sprintf("submit-prompt-swallowed-%dx%d", framePopupW, framePopupH),
 		m, framePopupW, framePopupH)

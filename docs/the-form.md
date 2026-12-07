@@ -350,8 +350,9 @@ attention, such as a branch whose upstream could not be removed, the step is
 marked `!`, and the popup stays open with the full message until you close
 it with `esc` or `↵`.
 
-**A failure.** A step that fails is marked `✗` with herdr's reason, and the
-popup offers what to do with whatever the create already made:
+**A failure.** A step that fails is marked `✗` with herdr's reason. A reason
+too long for its row is repeated in full above the buttons. The popup offers
+what to do with whatever the create already made:
 
 - `k` keeps it, so you can look at it or finish it by hand.
 - `c` removes it, and the line above the buttons says exactly what goes: the

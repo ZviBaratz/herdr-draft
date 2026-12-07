@@ -103,6 +103,14 @@ for why a heading here may read `unreleased`.
 
 ### Fixed
 
+- **The failure screen shows its reasons in full** (#395). When a create
+  stopped, the failed step's reason was cut at the end of its row, and the
+  reason `remove` was unavailable was cut mid-word with no mark, while the
+  rows between them stayed empty. A step's reason that does not fit its row
+  is now repeated whole above the buttons. It is wrapped, and so are the
+  `remove` line and the error of a remove that failed. A popup too short for everything gives up the repeated reason
+  first, and a reason it has to cut ends in `…`.
+
 - **An `auto` account pick is no longer drawn as healthy when the picker
   says it is not** (#384). On 2026-12-01 the account row read
   `auto → <profile> · Max · 7d 100%` for an account whose week was spent,

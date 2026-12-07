@@ -41,6 +41,7 @@ package form
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -184,8 +185,16 @@ func (v *SubmitView) SetHeader(name, context string) {
 // event arrives -- so the user sees the full checklist immediately, not
 // just whichever step happens to be running -- and to call this again on
 // every plan.Progress event.
+//
+// Each Detail is cleaned as SetHeader cleans its context: a failed step's
+// is an error, which quotes herdr, git or the last lines of a pane (#151).
+// Cleaning it here gives the row and the explanation that repeats it
+// (cutReasonLines) the same text to measure.
 func (v *SubmitView) SetSteps(steps []Step) {
 	v.steps = append([]Step(nil), steps...)
+	for i := range v.steps {
+		v.steps[i].Detail = DisplayText(v.steps[i].Detail)
+	}
 }
 
 // SetFailure records the keep-or-clean gate's own state once a step has
@@ -404,7 +413,7 @@ func (v *SubmitView) compose(w, h int) string {
 	if f.Rule2 {
 		region++
 	}
-	for _, l := range v.regionLines(boxWidth, region, f.Rule2) {
+	for _, l := range v.regionLines(boxWidth, valueW, region, f.Rule2) {
 		add(l, v.palette.PanelBG)
 	}
 	// Rule 3 is a PLAIN divider here, deliberately not folded into the
@@ -537,10 +546,8 @@ func stepGlyph(state plan.StepState, p theme.Palette) string {
 // Detail is its error (the app layer writes it there), rendered in
 // Danger.
 //
-// Long values are truncated with a visible marker (v2 spec §7's
-// "row values truncate with a visible marker via ansi.Truncate ...
-// keeping the informative end"), keeping the HEAD: a branch name, a
-// title and an error message all say the most in their first cells.
+// Long values are cut by cutToValueColumn. A failed step's reason that is
+// cut here is repeated whole under the rule (cutReasonLines).
 func (v *SubmitView) stepValue(s Step, width int) string {
 	text := s.Detail
 	style := lipgloss.NewStyle().Foreground(v.palette.Text)
@@ -574,10 +581,22 @@ func (v *SubmitView) stepValue(s Step, width int) string {
 			text = "queued"
 		}
 	}
-	if width > 0 {
-		text = ansi.Truncate(text, width, "…")
+	return style.Render(cutToValueColumn(text, width))
+}
+
+// cutToValueColumn is a step's text as its row shows it: whole, or cut at
+// width with a visible marker (v2 spec §7's "row values truncate with a
+// visible marker via ansi.Truncate ... keeping the informative end"),
+// keeping the HEAD: a branch name, a title and an error message all say the
+// most in their first cells.
+//
+// It is the one measurement of whether a reason fits its row: stepValue
+// draws what it returns, and cutReasonLines repeats a reason it changed.
+func cutToValueColumn(text string, width int) string {
+	if width <= 0 {
+		return text
 	}
-	return style.Render(text)
+	return ansi.Truncate(text, width, "…")
 }
 
 // regionLines renders the panel region, INCLUDING rule 2 when rule is
@@ -591,9 +610,15 @@ func (v *SubmitView) stepValue(s Step, width int) string {
 // line immediately above the button row), so it is anchored to them
 // rather than floating a screen away under the rule. When the region is
 // too short for the whole explanation it is clipped from the TOP, which
-// takes the rule first and makes the clean rationale/denial -- the last
-// line, and the one §12 requires to be on screen whenever remove is
-// disabled -- the line that survives.
+// takes the rule first and the failed step's reason next, and makes the
+// clean rationale/denial -- the last thing in it, and the one §12 requires
+// to be on screen whenever remove is disabled -- what survives. That
+// reason wraps, so failureBody is told how many lines there are and keeps
+// its first ones: clipping here must never take "remove unavailable" and
+// leave the rest (#395).
+//
+// valueW is the step rows' value column, which decides whether the failed
+// step's reason needs repeating here.
 //
 // The rule travels DOWN with the explanation instead of sitting under
 // the step rows, and is omitted entirely when there is no explanation.
@@ -603,11 +628,11 @@ func (v *SubmitView) stepValue(s Step, width int) string {
 // lines above a footer, on the progress screen -- was a divider drawn
 // over nothing. Trailing blanks above a bottom-anchored footer are not
 // the defect and are left alone.
-func (v *SubmitView) regionLines(width, region int, rule bool) []string {
+func (v *SubmitView) regionLines(width, valueW, region int, rule bool) []string {
 	if region <= 0 {
 		return nil
 	}
-	body := v.failureBody(width)
+	body := v.failureBody(width, valueW, region)
 	if rule && len(body) > 0 && len(body) < region {
 		body = append([]string{dividerLine(width, v.palette)}, body...)
 	}
@@ -623,10 +648,18 @@ func (v *SubmitView) regionLines(width, region int, rule bool) []string {
 
 // failureBody is the explanation stack shown above the buttons, ordered
 // least- to most-important down the screen (regionLines clips from the
-// top): a failed remove attempt first, then the unsent prompt's recovery
-// path, then the line explaining what remove would do or why it is
-// unavailable. Empty while the pipeline is still running.
-func (v *SubmitView) failureBody(width int) []string {
+// top): the failed step's reason when its row cut it, whose head that row
+// still shows, then a failed remove attempt, then the unsent prompt's
+// recovery path, then what remove would do or why it is unavailable. Empty
+// while the pipeline is still running.
+//
+// rows is how many lines regionLines has for it. The two remove reasons
+// wrap, and each opens with the words that say what it is a reason for, so
+// one that does not fit loses its end, with a marker, rather than its
+// start. The remove line is cut before the unsent prompt's lines are
+// clipped, so a reason that wraps takes no line from the path that one
+// clipped to a single line left it (v2 spec §12's #395 note).
+func (v *SubmitView) failureBody(width, valueW, rows int) []string {
 	if v.deadEnd {
 		// The unsent prompt goes ABOVE the dead-end lines, following this
 		// stack's own least- to most-important ordering: they say what
@@ -636,7 +669,7 @@ func (v *SubmitView) failureBody(width int) []string {
 		// can carry an unsent prompt since #90 generalised
 		// ExecResult.PromptText -- a plan that never got past `worktree
 		// create` still had one composed.
-		return append(v.unsentPromptLines(width), v.deadEndLines(width)...)
+		return slices.Concat(v.cutReasonLines(width, valueW), v.unsentPromptLines(width), v.deadEndLines(width))
 	}
 	if v.doneWithWarnings {
 		return v.warningLines(width)
@@ -645,26 +678,85 @@ func (v *SubmitView) failureBody(width int) []string {
 		return nil
 	}
 	if v.keptBranch != "" {
-		return append(v.unsentPromptLines(width), v.keptBranchLines(width)...)
+		return slices.Concat(v.cutReasonLines(width, valueW), v.unsentPromptLines(width), v.keptBranchLines(width))
 	}
 
-	out := make([]string, 0, 5)
-	if v.cleanErr != nil {
-		out = append(out, indentedLine(lipgloss.NewStyle().Foreground(v.palette.Danger).Render(
-			"remove failed: "+v.cleanErr.Error()), width))
-	}
-	out = append(out, v.unsentPromptLines(width)...)
+	prompt := v.unsentPromptLines(width)
+	remove := v.removeLines(width, max(1, rows-len(prompt)))
+	removeFailed := v.removeFailedLines(width, rows-len(prompt)-len(remove))
+	return slices.Concat(v.cutReasonLines(width, valueW), removeFailed, prompt, remove)
+}
 
+// cutReasonLines repeats the failed step's reason in full, as `<step>:
+// <reason>`, when its row cut it (#395): internal/plan puts what to do
+// first and the evidence last, and the row has room for little more than
+// the first. Nothing for a reason its row shows whole. It is drawn as
+// warningLines draws a warning's, which is the same repeat.
+func (v *SubmitView) cutReasonLines(width, valueW int) []string {
+	var out []string
+	for _, s := range v.steps {
+		if s.State != plan.StepFailed || cutToValueColumn(s.Detail, valueW) == s.Detail {
+			continue
+		}
+		wrapped := wrapAtSpaces(s.Label+": "+s.Detail, width-gutterWidth)
+		out = append(out, reasonLines(wrapped, dimText(v.palette), width)...)
+	}
+	return out
+}
+
+// removeFailedLines is SetCleanFailed's error in at most rows lines, none
+// when there is no error.
+func (v *SubmitView) removeFailedLines(width, rows int) []string {
+	if v.cleanErr == nil {
+		return nil
+	}
+	wrapped := wrapAtSpaces(DisplayText("remove failed: "+v.cleanErr.Error()), width-gutterWidth)
+	danger := lipgloss.NewStyle().Foreground(v.palette.Danger)
+	return reasonLines(firstLines(wrapped, rows), danger, width)
+}
+
+// removeLines is what remove would do, or why it is unavailable, in at most
+// rows lines.
+func (v *SubmitView) removeLines(width, rows int) []string {
+	inner := width - gutterWidth
 	if v.clean.Allowed {
-		out = append(out, indentedLine(dimText(v.palette).Render(removeLine(v.clean.Branch)), width))
-	} else {
-		// `<state>  <reason>`, two spaces and no dash: v2 spec §6's own
-		// form for "unavailable, with a reason" (§6.1's `unavailable  no
-		// API key`, and the issue row that already renders it that way).
-		// This line used an em dash, which made the form's two screens
-		// spell the same idiom two ways.
-		out = append(out, indentedLine(lipgloss.NewStyle().Foreground(v.palette.Warning).Render(
-			"remove unavailable"+unavailableReasonSep+v.clean.Reason), width))
+		wrapped := wrapAtSpaces(removeLine(v.clean.Branch), inner)
+		return reasonLines(firstLines(wrapped, rows), dimText(v.palette), width)
+	}
+	// `<state>  <reason>`, two spaces and no dash: v2 spec §6's own
+	// form for "unavailable, with a reason" (§6.1's `unavailable  no
+	// API key`, and the issue row that already renders it that way).
+	// This line used an em dash, which made the form's two screens
+	// spell the same idiom two ways.
+	//
+	// fillLines puts one space between two words, so the state's last
+	// word carries the rest of the separator.
+	lastStateWord := "unavailable" + strings.TrimSuffix(unavailableReasonSep, " ")
+	words := append([]string{"remove", lastStateWord}, wrapWords(DisplayText(v.clean.Reason), inner)...)
+	warn := lipgloss.NewStyle().Foreground(v.palette.Warning)
+	return reasonLines(firstLines(fillLines(words, inner), rows), warn, width)
+}
+
+// firstLines is lines, or the first rows of them with everything after run
+// on into the last, for reasonLines to cut with its marker.
+func firstLines(lines []string, rows int) []string {
+	if rows <= 0 {
+		return nil
+	}
+	if len(lines) <= rows {
+		return lines
+	}
+	runOn := strings.Join(lines[rows-1:], " ")
+	return append(slices.Clone(lines[:rows-1]), runOn)
+}
+
+// reasonLines renders a wrapped reason as explanation lines. One wider than
+// the line -- a word too long to wrap, or firstLines' run-on -- is cut with
+// a marker, where indentedLine alone would clip it with none.
+func reasonLines(lines []string, style lipgloss.Style, width int) []string {
+	out := make([]string, 0, len(lines))
+	for _, line := range lines {
+		out = append(out, indentedLine(style.Render(keepHead(line, width-gutterWidth)), width))
 	}
 	return out
 }
@@ -783,28 +875,44 @@ func (v *SubmitView) warningLines(width int) []string {
 }
 
 // wrapAtSpaces fills lines of at most limit cells, breaking only at spaces,
-// and never inside a `backticked` span, which is a command to copy and is
-// kept as one word. ansi.Wrap and ansi.Wordwrap both treat a hyphen as a
-// breakpoint too, which splits a branch name like
-// zvi/fix-login-redirect-loop in two. A word wider than limit gets a line
-// of its own and is clipped there, not broken.
+// and not inside a `backticked` span that fits a line (wrapWords).
+// ansi.Wrap and ansi.Wordwrap both treat a hyphen as a breakpoint too,
+// which splits a branch name like zvi/fix-login-redirect-loop in two. A
+// word wider than limit gets a line of its own and is clipped there, not
+// broken.
 func wrapAtSpaces(s string, limit int) []string {
+	return fillLines(wrapWords(s, limit), limit)
+}
+
+// wrapWords splits s into the words fillLines may break between. A
+// `backticked` span is a command to copy and is kept as one word, unless it
+// is wider than limit: no line can hold it whole, and as one word its end
+// would be clipped away. That also covers a lone backtick, as in a name
+// quoted `like this', which opens a span that runs to the end of s.
+func wrapWords(s string, limit int) []string {
 	var words []string
-	for _, field := range strings.Fields(s) {
-		if n := len(words); n > 0 && strings.Count(words[n-1], "`")%2 == 1 {
-			words[n-1] += " " + field
-			continue
+	fields := strings.Fields(s)
+	for start := 0; start < len(fields); {
+		end := start + 1
+		span := fields[start]
+		for end < len(fields) && strings.Count(span, "`")%2 == 1 {
+			span += " " + fields[end]
+			end++
 		}
-		words = append(words, field)
+		if ansi.StringWidth(span) > limit {
+			words = append(words, fields[start:end]...)
+		} else {
+			words = append(words, span)
+		}
+		start = end
 	}
-	return fillLines(words, limit)
+	return words
 }
 
 // fillLines packs words into lines of at most limit cells, one space between
 // words. A word wider than limit gets a line of its own. It is wrapAtSpaces
-// without the backtick rule, for prose that is not a command to copy: a
-// picker's reason quoting a name `like this' has one backtick, and treating
-// it as an open span made the rest of the sentence a single word.
+// without the backtick rule, for prose that is not a command to copy, such
+// as a picker's reason, and for words wrapWords has already split.
 func fillLines(words []string, limit int) []string {
 	var lines []string
 	line := ""

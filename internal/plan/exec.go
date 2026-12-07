@@ -981,9 +981,11 @@ func awaitDialogCleared(ctx context.Context, r herdrc.Runner, paneID string, det
 		now := time.Now()
 		if !now.Before(deadline) {
 			// The instruction first, herdr's own detail last: at an 80-cell
-			// popup only the opening clause survives (v2 spec §7's
+			// popup only the opening clause fits the step's row (v2 spec §7's
 			// head-keeping truncation), and the action is what the user with
-			// the narrowest window still has to be told.
+			// the narrowest window still has to be told. The popup repeats
+			// the whole of it below the rows, and a short one clips that
+			// repeat first (#395).
 			if lastSig == "" {
 				// Readable throughout and never once carrying anything.
 				// There is no dialog to tell anyone to answer, so the
@@ -1041,10 +1043,10 @@ func explainAbandonedDialog(err error) error {
 // gives: read the pane first.
 //
 // Its head says what was seen, not what it most likely means, because the
-// head is the clause the popup's truncation leaves. It used to open "the
-// agent exited", beside a remove line saying "most likely it exited" about
-// the same evidence. Nor does it say WHEN: herdr's `agent prompt --wait`
-// returns at the agent's first reaction to the send (herdrc's
+// head is the clause the popup's truncation leaves on the row. It used to
+// open "the agent exited", beside a remove line saying "most likely it
+// exited" about the same evidence. Nor does it say WHEN: herdr's `agent
+// prompt --wait` returns at the agent's first reaction to the send (herdrc's
 // promptLandedStatuses), and confirmPromptLanded reads only after that, so
 // either witness can report an agent that took the prompt, started on it and
 // then went, which reads the same as one the send itself killed. (Until the
@@ -1256,9 +1258,10 @@ func explainUnconfirmedPrompt(err error) error {
 // to help: with six lines quoted, the head is the ECHOED COMMAND, so a
 // popup showed `the pane shows: ❯ clauth start quantivly-0 -- --v…` and
 // truncated away both the refusal and the timeout. Growing the budget had
-// made leading strictly worse. So the popup shows herdr's error, as it
-// did before, and these lines are read in `create`'s stderr and --json --
-// which is what the paneTailLines comment says and what this now does.
+// made leading strictly worse. So the popup's row shows herdr's error, as
+// it did before, and these lines are read in `create`'s stderr and --json,
+// and since #395 under the popup's rows, where the failure screen repeats
+// a reason its row cut.
 func withPaneTail(ctx context.Context, r herdrc.Runner, paneID string, err error) error {
 	if paneID == "" {
 		return err
@@ -1311,8 +1314,9 @@ func withScreenTail(screen string, err error) error {
 // The instruction is deliberately FIRST in the message and herdr's own
 // error last. SubmitView.stepValue truncates a step's value at the head
 // (v2 spec §7, "keeping the informative end"), so at an 80-cell popup only
-// the opening clause survives on screen -- while `create`'s stderr and
-// `--json` carry the whole thing, herdr's error code included. The action
+// the opening clause fits the step's row. The whole thing, herdr's error
+// code included, is in `create`'s stderr and `--json`, and below the
+// popup's rows (#395), where a short popup clips it first. The action
 // belongs where the user with the narrowest window will still see it.
 //
 // kind is the agent kind being launched ("claude"), used only to name it;
@@ -1421,11 +1425,12 @@ func refusalDepth(screen string) int {
 // way -- which gets the reach the last one measured needed, and because
 // lowering it would shorten every other quote for no measured gain.
 //
-// It costs the popup nothing and gains it nothing: SubmitView.stepValue
-// truncates a step's value keeping the HEAD, and herdr's own error fills
-// the value column on its own. These lines are read in `create`'s stderr
-// and its --json `error`. Leading with the pane instead was tried and
-// measured worse -- see withPaneTail.
+// The popup's row never reaches it: SubmitView.stepValue truncates a step's
+// value keeping the HEAD, and herdr's own error fills the value column on
+// its own. These lines are read in `create`'s stderr and its --json
+// `error`, and since #395 in the popup's repeat of a reason its row cut.
+// Leading with the pane instead was tried and measured worse -- see
+// withPaneTail.
 //
 // NOTE it is shared with explainBlockedStart, through withScreenTail, so
 // moving it moves the blocked-start quote too. That caller appends to
