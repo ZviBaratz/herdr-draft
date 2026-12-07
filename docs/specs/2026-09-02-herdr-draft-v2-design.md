@@ -650,10 +650,12 @@ ahead of base. The unsent-prompt path keeps its own row.
 > saying what remove would do or why it is unavailable, and a failed
 > remove's error, wrap too. Top to bottom: the step's reason, a failed
 > remove, the unsent prompt, the remove line. A popup too short for all of
-> it clips from the top, the rule first and then the step's reason. Where
-> that is not enough, the remove reason loses its end, marked `…`, before
-> the unsent prompt loses its lines, so `remove unavailable` and the path
-> both stay.
+> it clips from the top, the rule first and then the step's reason, which
+> keeps its end behind `<step>: …`. Where that is not enough, a failed
+> remove's error loses its end, marked `…`, down to one line, and then the
+> remove line does, before the unsent prompt loses its lines. So `remove
+> failed`, `remove unavailable` and the path all stay wherever the popup
+> has a row for each.
 
 Unchanged safety property: Esc and Ctrl+C must not quit mid-pipeline, only in
 the step-one dead end. Quitting strands `plan.Execute` on an unbuffered

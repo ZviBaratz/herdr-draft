@@ -215,7 +215,7 @@ func TestSubmitView_FailedRemoveIsWrapped(t *testing.T) {
 //     means everything below it is whole.
 func TestSubmitView_ShortPopupNeverBeheadsAReason(t *testing.T) {
 	const (
-		minHeight, maxHeight = 5, 32
+		minHeight, maxHeight = 3, 32
 		removeLead           = "remove unavailable"
 		promptLead           = "delivery unconfirmed"
 		pathStart            = "/"
@@ -361,5 +361,135 @@ func TestSubmitView_ReasonsCarryNoControlCharacters(t *testing.T) {
 	const wrappedReasons = 3
 	if got := strings.Count(ansi.Strip(raw), "end[2Jed"); got != wrappedReasons {
 		t.Errorf("%d of the %d reasons reach their end:\n%s", got, wrappedReasons, ansi.Strip(raw))
+	}
+}
+
+// TestSubmitView_AFailedRemoveIsAlwaysVisible: `c` that failed must change
+// the screen wherever there is a row for it, or it looks like a dead key.
+// Wrapping the line that says what remove does took that row in a short
+// popup (#400's review). The row count is the one the screen had when
+// neither line wrapped: one each for the two, and the saved prompt's.
+func TestSubmitView_AFailedRemoveIsAlwaysVisible(t *testing.T) {
+	const minHeight, maxHeight = 3, 32
+	for _, fate := range []plan.BranchFate{plan.BranchDeleted, plan.BranchKept} {
+		for _, prompt := range []string{"", "Work on ENG-101"} {
+			v := newSubmitTestView()
+			v.SetSteps(sampleStepsFailed())
+			v.SetFailure(plan.ExecResult{FailedIndex: 2, PromptText: prompt}, plan.CleanDecision{Allowed: true, Branch: fate})
+			v.SetUnsentPrompt(shortPromptPath, nil)
+			v.SetCleanFailed(errors.New("workspace not found"))
+			rowsNeeded := 2
+			if prompt != "" {
+				rowsNeeded += 2
+			}
+			for _, w := range []int{30, 38, 44, 57, 70, 80, 101, 110} {
+				for h := minHeight; h <= maxHeight; h++ {
+					body := regionText(v, w, h)
+					if len(body) < rowsNeeded {
+						continue
+					}
+					failedAt := indexWithPrefix(body, "remove failed: ")
+					if failedAt < 0 {
+						t.Fatalf("%dx%d, prompt %q: nothing says the remove failed:\n%s", w, h, prompt, strippedFrame(v, w, h))
+					}
+					removeAt := indexWithPrefix(body, "remove deletes")
+					promptAt := indexWithPrefix(body, "prompt not sent")
+					if removeAt < failedAt || (prompt != "" && (promptAt < failedAt || promptAt > removeAt)) {
+						t.Fatalf("%dx%d: want the failed remove, the saved prompt, then the remove line:\n%s", w, h, strippedFrame(v, w, h))
+					}
+				}
+			}
+		}
+	}
+}
+
+// TestSubmitView_AClippedRepeatSaysWhoseItIs: a reason longer than the room
+// for it keeps its end, and its first line on screen carries the step's
+// label and a marker, on each screen that repeats it. Without them the
+// explanation opened mid-sentence (#400's review).
+func TestSubmitView_AClippedRepeatSaysWhoseItIs(t *testing.T) {
+	const minHeight, maxHeight = 3, 32
+	reason := "first " + strings.Repeat("several more words of it ", 60) + "last"
+	for _, tc := range []struct {
+		name string
+		stop func(v *SubmitView)
+	}{
+		{"a dead end", func(v *SubmitView) { v.SetDeadEnd(plan.ExecResult{PromptText: "x"}, "zvi/fix") }},
+		{"a kept branch", func(v *SubmitView) {
+			v.SetFailure(plan.ExecResult{}, plan.CleanDecision{Allowed: true, Branch: plan.BranchDeleted})
+			v.SetCleanedKeepingBranch("zvi/fix", "it holds 1 commit(s) nothing else does")
+		}},
+		{"a failed remove", func(v *SubmitView) {
+			v.SetFailure(plan.ExecResult{PromptText: "x"}, plan.CleanDecision{Allowed: true})
+			v.SetCleanFailed(errors.New("workspace not found"))
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			v := newSubmitTestView()
+			v.SetSteps([]Step{{Label: "prompt", Detail: reason, State: plan.StepFailed}})
+			tc.stop(v)
+			for _, w := range []int{30, 57, 80, 101} {
+				for h := minHeight; h <= maxHeight; h++ {
+					body := regionText(v, w, h)
+					endsAt := -1
+					for i, line := range body {
+						if strings.HasSuffix(line, "last") {
+							endsAt = i
+						}
+					}
+					if endsAt < 0 {
+						continue // no room for any of it
+					}
+					if !strings.HasPrefix(body[0], "prompt: … ") {
+						t.Fatalf("%dx%d: the clipped repeat opens %q, want the label and a marker:\n%s", w, h, body[0], strippedFrame(v, w, h))
+					}
+				}
+			}
+			if body := regionText(v, 101, 30); !strings.Contains(strings.Join(body, " "), "last") {
+				t.Errorf("at 101x30 the repeat lost its end:\n%s", strippedFrame(v, 101, 30))
+			}
+		})
+	}
+}
+
+// TestSubmitView_UnavailableReasonKeepsItsCommandWhole: plan.CleanCheck's
+// refusal for a reused space carries a command to copy, which a wrap at any
+// space would split.
+func TestSubmitView_UnavailableReasonKeepsItsCommandWhole(t *testing.T) {
+	const command = "`git worktree remove /wt/herdr-draft/fix-login`"
+	v := newSubmitTestView()
+	v.SetSteps(sampleStepsFailed())
+	v.SetFailure(plan.ExecResult{FailedIndex: 2}, plan.CleanDecision{
+		Reason: "this session joined a workspace that was already open; remove it yourself with " + command + " if unwanted",
+	})
+	for _, w := range []int{57, 80, 101} {
+		if frame := strippedFrame(v, w, 24); !strings.Contains(frame, command) {
+			t.Errorf("at %dx24 the command is split:\n%s", w, frame)
+		}
+	}
+}
+
+// TestSubmitView_AFailureDoesNotRepeatAnEarlierWarning: only the step the
+// plan stopped on is repeated. An earlier step's warning keeps its row.
+func TestSubmitView_AFailureDoesNotRepeatAnEarlierWarning(t *testing.T) {
+	steps := sampleStepsDoneWithWarning()
+	steps[2] = Step{Label: "prompt", Detail: swallowedStepReason, State: plan.StepFailed}
+	v := newSubmitTestView()
+	v.SetSteps(steps)
+	v.SetFailure(plan.ExecResult{FailedIndex: 2}, plan.CleanDecision{Allowed: true})
+
+	body := explanationLines(t, v, 80, 24)
+	if !strings.HasPrefix(body[0], "prompt: ") || indexWithPrefix(body, "worktree: ") >= 0 {
+		t.Errorf("the explanation = %q, want the failed step's reason and not the warning", body)
+	}
+}
+
+// TestWrapAtSpaces_KeepsASpanExactlyAsWideAsTheLine is the edge of
+// TestWrapAtSpaces_BreaksASpanThatCannotFit.
+func TestWrapAtSpaces_KeepsASpanExactlyAsWideAsTheLine(t *testing.T) {
+	const span = "`git branch -D fix-login`"
+	want := []string{"run", span, "now"}
+	if got := wrapAtSpaces("run "+span+" now", ansi.StringWidth(span)); !reflect.DeepEqual(got, want) {
+		t.Errorf("wrapAtSpaces = %q, want %q", got, want)
 	}
 }

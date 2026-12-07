@@ -108,8 +108,10 @@ for why a heading here may read `unreleased`.
   reason `remove` was unavailable was cut mid-word with no mark, while the
   rows between them stayed empty. A step's reason that does not fit its row
   is now repeated whole above the buttons. It is wrapped, and so are the
-  `remove` line and the error of a remove that failed. A popup too short for everything gives up the repeated reason
-  first, and a reason it has to cut ends in `…`.
+  `remove` line and the error of a remove that failed. A popup too short for
+  everything cuts the repeated reason first. That one keeps its end, after
+  `<step>: …`. The `remove` line and a failed remove's error keep their
+  start, and end in `…`.
 
 - **An `auto` account pick is no longer drawn as healthy when the picker
   says it is not** (#384). On 2026-12-01 the account row read

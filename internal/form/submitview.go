@@ -653,12 +653,16 @@ func (v *SubmitView) regionLines(width, valueW, region int, rule bool) []string 
 // recovery path, then what remove would do or why it is unavailable. Empty
 // while the pipeline is still running.
 //
-// rows is how many lines regionLines has for it. The two remove reasons
-// wrap, and each opens with the words that say what it is a reason for, so
-// one that does not fit loses its end, with a marker, rather than its
-// start. The remove line is cut before the unsent prompt's lines are
-// clipped, so a reason that wraps takes no line from the path that one
-// clipped to a single line left it (v2 spec §12's #395 note).
+// rows is how many lines regionLines has for it, and each part that wraps
+// is given what the parts below it leave. Wrapping must not push a part off
+// a screen that held it when every part was one clipped line, so the remove
+// line gives up its own end for the unsent prompt's lines and for one line
+// of a failed remove, without which `c` looks like a dead key (v2 spec
+// §12's #395 note).
+//
+// The two remove reasons open with the words that say what they are reasons
+// for, so a cut one keeps its start. The step's reason keeps its end, since
+// the row has its start, and is labelled again where it is cut.
 func (v *SubmitView) failureBody(width, valueW, rows int) []string {
 	if v.deadEnd {
 		// The unsent prompt goes ABOVE the dead-end lines, following this
@@ -669,7 +673,8 @@ func (v *SubmitView) failureBody(width, valueW, rows int) []string {
 		// can carry an unsent prompt since #90 generalised
 		// ExecResult.PromptText -- a plan that never got past `worktree
 		// create` still had one composed.
-		return slices.Concat(v.cutReasonLines(width, valueW), v.unsentPromptLines(width), v.deadEndLines(width))
+		below := slices.Concat(v.unsentPromptLines(width), v.deadEndLines(width))
+		return append(v.cutReasonLines(width, valueW, rows-len(below)), below...)
 	}
 	if v.doneWithWarnings {
 		return v.warningLines(width)
@@ -678,13 +683,19 @@ func (v *SubmitView) failureBody(width, valueW, rows int) []string {
 		return nil
 	}
 	if v.keptBranch != "" {
-		return slices.Concat(v.cutReasonLines(width, valueW), v.unsentPromptLines(width), v.keptBranchLines(width))
+		below := slices.Concat(v.unsentPromptLines(width), v.keptBranchLines(width))
+		return append(v.cutReasonLines(width, valueW, rows-len(below)), below...)
 	}
 
 	prompt := v.unsentPromptLines(width)
-	remove := v.removeLines(width, max(1, rows-len(prompt)))
+	removeRows := rows - len(prompt)
+	if v.cleanErr != nil {
+		removeRows--
+	}
+	remove := v.removeLines(width, max(1, removeRows))
 	removeFailed := v.removeFailedLines(width, rows-len(prompt)-len(remove))
-	return slices.Concat(v.cutReasonLines(width, valueW), removeFailed, prompt, remove)
+	below := slices.Concat(removeFailed, prompt, remove)
+	return append(v.cutReasonLines(width, valueW, rows-len(below)), below...)
 }
 
 // cutReasonLines repeats the failed step's reason in full, as `<step>:
@@ -692,16 +703,41 @@ func (v *SubmitView) failureBody(width, valueW, rows int) []string {
 // first and the evidence last, and the row has room for little more than
 // the first. Nothing for a reason its row shows whole. It is drawn as
 // warningLines draws a warning's, which is the same repeat.
-func (v *SubmitView) cutReasonLines(width, valueW int) []string {
-	var out []string
-	for _, s := range v.steps {
-		if s.State != plan.StepFailed || cutToValueColumn(s.Detail, valueW) == s.Detail {
-			continue
-		}
-		wrapped := wrapAtSpaces(s.Label+": "+s.Detail, width-gutterWidth)
-		out = append(out, reasonLines(wrapped, dimText(v.palette), width)...)
+//
+// A reason that needs more than rows lines keeps its last ones, and the
+// first of those opens `<step>: …`, so it never starts mid-sentence with
+// nothing to say whose it is.
+func (v *SubmitView) cutReasonLines(width, valueW, rows int) []string {
+	failed := slices.IndexFunc(v.steps, func(s Step) bool { return s.State == plan.StepFailed })
+	if failed < 0 || rows <= 0 {
+		return nil
 	}
-	return out
+	step := v.steps[failed]
+	if cutToValueColumn(step.Detail, valueW) == step.Detail {
+		return nil
+	}
+	inner := width - gutterWidth
+	lead := step.Label + ": "
+	wrapped := wrapAtSpaces(lead+step.Detail, inner)
+	if len(wrapped) > rows {
+		wrapped = slices.Clone(wrapped[len(wrapped)-rows:])
+		wrapped[0] = continuedLine(lead+"…", wrapped[0], inner)
+	}
+	return reasonLines(wrapped, dimText(v.palette), width)
+}
+
+// continuedLine is line behind mark, without the words at its start that
+// limit then has no room for.
+func continuedLine(mark, line string, limit int) string {
+	words := strings.Fields(line)
+	for len(words) > 0 {
+		marked := mark + " " + strings.Join(words, " ")
+		if ansi.StringWidth(marked) <= limit {
+			return marked
+		}
+		words = words[1:]
+	}
+	return mark
 }
 
 // removeFailedLines is SetCleanFailed's error in at most rows lines, none
@@ -816,9 +852,10 @@ func removeLine(branch plan.BranchFate) string {
 // keptBranchLines says what a remove that kept its branch left behind: the
 // statement, the branch on a line of its own, then the reason, wrapped
 // rather than clipped. The reason can end in the command that finishes the
-// job, which is the one part a clipped line would have cut off. Wrapping is
-// at spaces only (wrapAtSpaces), so neither the branch nor that command is
-// ever split across lines: both are things to copy.
+// job, which is the one part a clipped line would have cut off. Both the
+// branch and that command are things to copy. Wrapping is at spaces only
+// (wrapAtSpaces), so a branch is never split, and the command is split only
+// where it is wider than the line and could not be shown whole.
 //
 // The branch is drawn in Branch, as the worktree panel draws every branch
 // name. It used to carry no foreground at all, so it took the host
@@ -840,7 +877,8 @@ func (v *SubmitView) keptBranchLines(width int) []string {
 
 // warningLines says the create is done and then, for each step that
 // finished with a warning, its label and its reason in full, wrapped the
-// way keptBranchLines wraps, so a command to copy arrives whole.
+// way keptBranchLines wraps, so a command to copy arrives whole wherever a
+// line can hold it.
 //
 // Latest step first. The body is clipped from the top (regionLines), and
 // the earlier a step, the more the session rests on it: the worktree step's
