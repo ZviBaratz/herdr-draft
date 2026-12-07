@@ -297,13 +297,14 @@ func TestAccountPanelResizeKeepsTheCursorAndTheGauges(t *testing.T) {
 	}
 }
 
-// figureColumns is the cell each profile's `5h` and `7d` figures start in, or
-// -1 for one that is not drawn.
+// figureColumns is the cell the first three profiles' `5h` and `7d` figures
+// start in, or -1 for one that is not drawn. Three are on screen however many
+// the list scrolls through.
 func figureColumns(f *AccountField, width int) []int {
-	const entriesAboveProfiles = 2 // `auto` and `active`
+	const entriesAboveProfiles, profilesRead = 2, 3 // `auto` and `active`
 	var columns []int
 	rows := accountPanelRows(f, width)[entriesAboveProfiles:]
-	for i := range f.status.Profiles {
+	for i := range profilesRead {
 		for _, label := range accountWindowLabels {
 			before, _, isDrawn := strings.Cut(rows[i], "  "+label+" ")
 			column := -1
@@ -319,19 +320,19 @@ func figureColumns(f *AccountField, width int) []int {
 // The figures stay where they are while the picker is asked and answers
 // (#396), at both sizes and for every name length up to 22 cells. There, at
 // 80 columns, the answer's own badge already cuts `7d 65%` to `7d 6…` in
-// place, and a longer name cuts more. One profile's name is four cells, so an
-// answer is also a short name beside longer ones.
+// place, and a longer name cuts more. The first profile's name is four cells,
+// so an answer is also a short name beside longer ones.
 func TestAccountPanelFiguresStayPutWhenThePickerAnswers(t *testing.T) {
 	const (
 		shortestName, longestName = 4, 22
-		shortNameProfile          = 2
 	)
 	for _, width := range []int{popupPanelWidth, smallPanelWidth} {
 		for _, sessionWindow := range []string{fableWindowLabel, ""} {
 			for _, isRateLimited := range []bool{true, false} {
 				for nameCells := shortestName; nameCells <= longestName; nameCells++ {
 					status := modelWindowStatusNamed(nameCells)
-					status.Profiles[shortNameProfile].Name = "west"
+					status.Profiles[0].Name = "west"
+					status.ActiveProfile = status.Profiles[1].Name
 					if !isRateLimited {
 						status.Profiles[0].Windows[2].UtilizationPct = 60
 					}
@@ -379,6 +380,116 @@ func TestAccountPanelKeepsNoRoomForAPickThePickerRefused(t *testing.T) {
 		gauges := gaugesIn(accountPanelRows(f, popupPanelWidth)[2])
 		if len(gauges) == 0 || ansi.StringWidth(gauges[0]) != tc.gaugeCells {
 			t.Errorf("%+v: gauges %q, want %d cells each", tc.preview, gauges, tc.gaugeCells)
+		}
+	}
+}
+
+// Nor do they move in a list whose names are all shorter than the pending
+// badge's own text.
+func TestAccountPanelFiguresStayPutBesideVeryShortNames(t *testing.T) {
+	const longestName = 4
+	for _, width := range []int{popupPanelWidth, smallPanelWidth} {
+		for _, sessionWindow := range []string{fableWindowLabel, ""} {
+			for _, profileCount := range []int{3, 6, 7} {
+				for nameCells := 1; nameCells <= longestName; nameCells++ {
+					status := modelWindowStatusNamed(nameCells)
+					status.Profiles[0].Windows[2].UtilizationPct = 60 // nobody rate limited
+					for i := len(status.Profiles); i < profileCount; i++ {
+						added := status.Profiles[1]
+						added.Name = strings.Repeat("m", nameCells-1) + fmt.Sprint(i+1)
+						status.Profiles = append(status.Profiles, added)
+					}
+					f := accountFieldOver(status, sessionWindow)
+					f.SetPickerAvailable(true)
+					notAsked := figureColumns(f, width)
+					for state, preview := range map[string]AccountPickerPreview{
+						"pending": {Pending: true},
+						"picked":  {Profile: status.Profiles[1].Name, FiveHourPct: pct(3), WeeklyPct: pct(40)},
+					} {
+						f.SetPickerPreview(preview)
+						if got := figureColumns(f, width); !slices.Equal(got, notAsked) {
+							t.Errorf("width %d, window %q, %d names of %d cells, %s: figures at %v, want %v",
+								width, sessionWindow, profileCount, nameCells, state, got, notAsked)
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+// longNamedStatus is three profiles of which only the last has a long name,
+// of longestCells; a pick of the first draws a much shorter badge.
+func longNamedStatus(longestCells int) clauth.Status {
+	status := modelWindowStatusNamed(longestCells)
+	status.Profiles[0].Name, status.Profiles[1].Name = "east", "west"
+	status.ActiveProfile = status.Profiles[2].Name
+	return status
+}
+
+// The room kept for the longest name is measured and never drawn: the badge
+// says what the picker said, and names no account it did not pick.
+func TestAccountPanelDrawsTheBadgeThePickerGaveAndNotTheLongest(t *testing.T) {
+	const longestName = 12
+	f := accountFieldOver(longNamedStatus(longestName), fableWindowLabel)
+	f.SetPickerAvailable(true)
+	for _, width := range []int{popupPanelWidth, smallPanelWidth} {
+		for _, tc := range []struct {
+			preview AccountPickerPreview
+			want    string
+		}{
+			{AccountPickerPreview{}, "auto picker"},
+			{AccountPickerPreview{Pending: true}, "auto picker asking…"},
+			{AccountPickerPreview{Profile: "west"}, "auto picker → west"},
+		} {
+			f.SetPickerPreview(tc.preview)
+			autoLine := strings.TrimSpace(strings.TrimLeft(accountPanelRows(f, width)[0], " ▸✓"))
+			if got := strings.Join(strings.Fields(autoLine), " "); got != tc.want {
+				t.Errorf("width %d, %+v: the auto entry reads %q, want %q", width, tc.preview, got, tc.want)
+			}
+		}
+	}
+}
+
+// The room kept for the longest name costs gauges and no column: the model's
+// window and the reset time are drawn wherever they fit beside the badge that
+// is drawn. #396's table therefore holds with a picker too, 18 cells at 80
+// columns included.
+func TestAccountPanelKeptRoomCostsNoColumn(t *testing.T) {
+	// Wide enough that the list could trade the column for gauges, and fits
+	// beside `rate limited` but not beside a pick of the longest name.
+	const longWindowLabel = "7d fable, weekly allowance"
+	for _, tc := range []struct {
+		width, longestName int
+		sessionWindow      string
+		want               string
+	}{
+		{smallPanelWidth, 18, fableWindowLabel, "7d fable 100%"},
+		{smallPanelWidth, 22, "", resetOfAlpha1},
+		{popupPanelWidth, 18, longWindowLabel, longWindowLabel + " 100%"},
+	} {
+		status := longNamedStatus(tc.longestName)
+		if tc.sessionWindow != "" {
+			for i := range status.Profiles {
+				status.Profiles[i].Windows[2].Label = tc.sessionWindow
+			}
+		}
+		f := accountFieldOver(status, tc.sessionWindow)
+		f.SetPickerAvailable(true)
+		notAsked := figureColumns(f, tc.width)
+		for _, preview := range []AccountPickerPreview{
+			{Pending: true},
+			{Profile: "west", FiveHourPct: pct(3), WeeklyPct: pct(40)},
+		} {
+			f.SetPickerPreview(preview)
+			if line := accountPanelRows(f, tc.width)[2]; !strings.Contains(line, tc.want) || !strings.Contains(line, "rate limited") {
+				t.Errorf("width %d, longest name %d, %+v: want %q beside the badge: %q", tc.width, tc.longestName, preview, tc.want, line)
+			}
+		}
+		// The longest name's own badge may take the column, and moves nothing.
+		f.SetPickerPreview(AccountPickerPreview{Profile: status.Profiles[2].Name, FiveHourPct: pct(3), WeeklyPct: pct(40)})
+		if got := figureColumns(f, tc.width); !slices.Equal(got, notAsked) {
+			t.Errorf("width %d, longest name %d picked: figures at %v, want %v", tc.width, tc.longestName, got, notAsked)
 		}
 	}
 }

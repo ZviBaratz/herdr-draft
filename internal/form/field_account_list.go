@@ -34,9 +34,18 @@ var accountGaugeWidths = []int{gaugeWidth, gaugeShortWidth}
 // `7d fab…` would hide the one figure that column is there for.
 //
 // Where the model's window does not fit even without those, the list is
-// fitted again as one that has no such column, so the room it could not use
-// goes back to the reset time and the gauges. That matters for a long label:
-// an account picker's own name for the window can be wider than all of them.
+// fitted as one that has no such column, so the room it could not use goes
+// back to the reset time and the gauges. That matters for a long label: an
+// account picker's own name for the window can be wider than all of them.
+//
+// With an account picker the GAUGES are chosen for every badge the auto entry
+// may come to have, because they are what moves the figures: fitted to the
+// badge of the moment, the list gave up gauges when the answer came, and the
+// figures slid sideways under the reader's eye (#396). The model's window and
+// the reset time stand to the right of the figures and move nothing, so they
+// are fitted to the badge that is drawn. The cost is therefore gauges alone,
+// shorter than they need to be or absent, while the badge drawn is not the
+// widest. See autoBadgeRange.
 //
 // The choice is made here and not in widgets.Picker, which shrinks or drops
 // one column at a time and cannot say that two shorten together. What is left
@@ -44,54 +53,65 @@ var accountGaugeWidths = []int{gaugeWidth, gaugeShortWidth}
 // accountResetMinCells, and shrinking the other columns of a list too narrow
 // even for its figures.
 //
-// It measures by feeding the picker each candidate (itemsToFit), so the
-// caller feeds the answer afterwards.
+// It measures by feeding the picker each candidate, under badges it must not
+// show, so the caller feeds the answer afterwards (feedList).
 func (f *AccountField) listContentFor(width, rows int) accountListContent {
-	fits := func(content accountListContent) bool {
-		f.picker.SetItems(accountListVersion, f.itemsToFit(content))
+	fits := func(content accountListContent, autoBadge string) bool {
+		f.picker.SetItems(accountListVersion, withAutoBadge(f.buildItems(content), autoBadge))
 		return f.picker.FitsWhole(width, rows)
 	}
-	for _, drawsModelWindow := range []bool{true, false} {
-		for _, gaugeCells := range accountGaugeWidths {
-			content := accountListContent{gaugeCells: gaugeCells, modelWindow: drawsModelWindow, reset: true}
-			if fits(content) {
-				return content
-			}
+	drawnBadge := f.autoItem(accountListWhole).Badge
+	narrowestBadge, widestBadge := f.autoBadgeRange(drawnBadge)
+
+	// Gauges share the row with the model's window if any badge leaves room
+	// for it: they may not appear only once a wide badge has taken it out.
+	modelWindowCanFit := fits(accountListContent{modelWindow: true}, narrowestBadge)
+	for _, gaugeCells := range accountGaugeWidths {
+		content := accountListContent{gaugeCells: gaugeCells, modelWindow: modelWindowCanFit, reset: true}
+		if fits(content, widestBadge) {
+			return content
 		}
+	}
+	for _, drawsModelWindow := range []bool{true, false} {
 		// No gauges. If the figures fit, the reset time goes back in for the
 		// picker to draw whole, cut or drop in the room beside them.
-		if fits(accountListContent{modelWindow: drawsModelWindow}) {
+		if fits(accountListContent{modelWindow: drawsModelWindow}, drawnBadge) {
 			return accountListContent{modelWindow: drawsModelWindow, reset: true}
 		}
 	}
 	return accountListContent{}
 }
 
-// itemsToFit is the entries the list is measured with: the ones it draws,
-// with the auto entry's badge at least as wide as a pick of the longest
-// profile name would make it.
+// autoBadgeRange is the narrowest and the widest badge the auto entry has
+// from before the picker is asked until it has answered: none at all, and the
+// longest of the pending badge, a pick of any profile, and drawnBadge, which
+// may name an account clauth does not list.
 //
-// The room is kept before the picker has answered, and whichever profile it
-// names, because every row is held clear of the widest badge. Fitted to the
-// badge of the moment, the list gave up gauges when the answer came, and the
-// figures slid sideways under the reader's eye (#396). The cost is gauges
-// shorter than they need to be when the picked name is not the longest. A
-// refusal keeps no room: no name is coming, and its reason appears beneath
-// the list, which changes the panel anyway.
-func (f *AccountField) itemsToFit(content accountListContent) []widgets.PickerItem {
-	items := f.buildItems(content)
+// After a refusal both are drawnBadge: no name is coming, and the reason
+// appears beneath the list, which changes the panel anyway.
+func (f *AccountField) autoBadgeRange(drawnBadge string) (narrowest, widest string) {
 	if f.preview.Refusal != "" {
-		return items
+		return drawnBadge, drawnBadge
 	}
-	for i := range items {
-		if items[i].ID != accountAutoID {
-			continue
+	widest = drawnBadge
+	candidates := []string{accountAutoPendingBadge}
+	for _, profile := range f.status.Profiles {
+		candidates = append(candidates, autoPickBadge(profile.Name))
+	}
+	for _, badge := range candidates {
+		if ansi.StringWidth(badge) > ansi.StringWidth(widest) {
+			widest = badge
 		}
-		for _, profile := range f.status.Profiles {
-			badge := autoPickBadge(profile.Name)
-			if ansi.StringWidth(badge) > ansi.StringWidth(items[i].Badge) {
-				items[i].Badge = badge
-			}
+	}
+	return "", widest
+}
+
+// withAutoBadge is items with badge on the auto entry, for measuring. A list
+// with no auto entry is returned as it is.
+func withAutoBadge(items []widgets.PickerItem, badge string) []widgets.PickerItem {
+	for i := range items {
+		if items[i].ID == accountAutoID {
+			items[i].Badge = badge
 		}
 	}
 	return items

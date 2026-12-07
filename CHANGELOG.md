@@ -106,7 +106,7 @@ for why a heading here may read `unreleased`.
   off the screen. Now both bars shorten to five cells, then both go, and only
   then the reset time, so most lists at 80x24 now keep it. A bar is never
   drawn without its figure. A list that fits with ten-cell bars looks the
-  same as before. With an account picker, the list keeps room for the
+  same as before. With an account picker, the bars leave room for the
   longest name it could pick, and the `auto` entry's badge reads `asking…`
   while it is asked, so the figures stay in place when the answer comes.
 

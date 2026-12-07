@@ -47,7 +47,7 @@ a figure with no gauge, after the shared week.
 ten cells to five, then both go, and each figure stays, since it carries its own
 label (`5h 12%`). The reset time goes next, and then the model's window, which
 is drawn whole or not at all. Where the model's window is left out, the list
-reads as it would without one. With an account picker, the list also keeps room
+reads as it would without one. With an account picker, the bars also leave room
 for the longest name the picker could choose, so the figures stay in place when
 it answers.
 
