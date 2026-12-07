@@ -37,10 +37,10 @@ func TestCLIErrorIsItsCodesSentinel(t *testing.T) {
 }
 
 // TestCLIErrorCodeIsNotItsText is #144. The error's text holds the argv, and
-// the argv holds the caller's own text -- here a prompt that mentions every
-// code -- so a failure with some OTHER code must match none of them. That
-// is the difference between reading herdr's verdict and grepping a string
-// the user partly wrote.
+// the argv holds the caller's own text -- here a title that mentions every
+// code, which a worktree create carries as --label -- so a failure with some
+// OTHER code must match none of them. That is the difference between reading
+// herdr's verdict and grepping a string the user partly wrote.
 func TestCLIErrorCodeIsNotItsText(t *testing.T) {
 	var mention []string
 	for _, tc := range codeSentinelCases {
@@ -54,13 +54,13 @@ func TestCLIErrorCodeIsNotItsText(t *testing.T) {
 	} {
 		t.Run(stderr.name, func(t *testing.T) {
 			bin := fakeHerdrFailEnvelope(t, stderr.code, "no")
-			err := (&CLIRunner{Bin: bin}).AgentPrompt(context.Background(), AgentPromptReq{Target: "w1:p1", Text: text})
+			_, err := (&CLIRunner{Bin: bin}).WorktreeCreate(context.Background(), WorktreeCreateReq{Cwd: "/repo", Branch: "fix", Label: text})
 			if err == nil || !strings.Contains(err.Error(), mention[0]) {
-				t.Fatalf("error = %v, want it to carry the prompt text -- the scenario needs it", err)
+				t.Fatalf("error = %v, want it to carry the title -- the scenario needs it", err)
 			}
 			for _, tc := range codeSentinelCases {
 				if errors.Is(err, tc.sentinel) {
-					t.Errorf("errors.Is(err, sentinel for %s) = true for a %q failure whose prompt merely names it", tc.code, stderr.code)
+					t.Errorf("errors.Is(err, sentinel for %s) = true for a %q failure whose title merely names it", tc.code, stderr.code)
 				}
 			}
 		})

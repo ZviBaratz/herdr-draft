@@ -747,8 +747,9 @@ func unsetBlockedHarness(t *testing.T) (*harness, string) {
 // the quote survives into the report a caller reads, and the review of
 // #352 found the create package had no coverage of the pane read finding
 // anything at all -- its fake's paneReadText was set by no test. Which
-// matters more here than it sounds: the popup truncates this string, so
-// these two surfaces are the only ones that carry it whole.
+// matters more here than it sounds: the popup's row truncates this string,
+// and a short popup clips the repeat below it (#395), so these two surfaces
+// are the only ones that always carry it whole.
 //
 // The failure shape is the measured one. `agent start` gives up with
 // herdr's own `timeout` code and a message about startup, saying nothing
@@ -1299,6 +1300,41 @@ func TestUnsentPromptIsRecoverable(t *testing.T) {
 	}
 	if out.WorkspaceID != "wS1" {
 		t.Errorf("workspace_id = %q, want the session that WAS created", out.WorkspaceID)
+	}
+}
+
+// TestARefusedPromptIsHandedBack: herdr refusing `agent prompt` before
+// typing anything. Its error no longer quotes the prompt (#395), so the
+// report is the only copy a headless caller has, in both output modes.
+// TestAFirstSendTheCheckRejectsIsUnconfirmed covers a send that went out.
+func TestARefusedPromptIsHandedBack(t *testing.T) {
+	const prompt = "Work on ENG-101\n\nthe long body a caller would hate to retype"
+	refuse := func(h *harness) {
+		h.runner.failAt = "AgentPrompt"
+		h.runner.failErr = codedErr{msg: "herdr agent prompt wS1:pP1: exit status 1: " +
+			`{"error":{"code":"agent_blocked","message":"agent is blocked"},"id":"cli:agent:prompt"}`}
+	}
+
+	inJSON := newHarness(t)
+	refuse(inJSON)
+	if code := inJSON.run("--title", "t", "--no-worktree", "--prompt", prompt, "--json"); code != ExitFailed {
+		t.Fatalf("exit = %d, want %d", code, ExitFailed)
+	}
+	var out jsonReport
+	if err := json.Unmarshal([]byte(inJSON.stdout.String()), &out); err != nil {
+		t.Fatalf("stdout is not JSON: %v\n%s", err, inJSON.stdout)
+	}
+	if out.UnsentPrompt != prompt || out.UnconfirmedPrompt != "" {
+		t.Errorf("unsent_prompt = %q, unconfirmed_prompt = %q, want the prompt under the first", out.UnsentPrompt, out.UnconfirmedPrompt)
+	}
+
+	inText := newHarness(t)
+	refuse(inText)
+	if code := inText.run("--title", "t", "--no-worktree", "--prompt", prompt); code != ExitFailed {
+		t.Fatalf("exit = %d, want %d", code, ExitFailed)
+	}
+	if !strings.Contains(inText.stderr.String(), prompt) {
+		t.Errorf("stderr does not hand the prompt back:\n%s", inText.stderr)
 	}
 }
 

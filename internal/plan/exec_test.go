@@ -4384,10 +4384,11 @@ func TestExecuteStallThenAFailedSendIsUnconfirmed(t *testing.T) {
 	}
 }
 
-// TestExecuteAPromptNamingAFailedSendIsNotOne is #144 for #228's code: the
-// failure's text carries the prompt, and a prompt that asks about
-// agent_prompt_failed, refused before anything was sent, is still unsent.
-// Only the code herdrc parsed counts.
+// TestExecuteAPromptNamingAFailedSendIsNotOne is #144 for #228's code: a
+// prompt that asks about agent_prompt_failed, refused before anything was
+// sent, is still unsent. Only the code herdrc parsed counts. The fake's
+// message is the one from before #395, which quoted the prompt, so that its
+// text names the code.
 func TestExecuteAPromptNamingAFailedSendIsNotOne(t *testing.T) {
 	in := validInput()
 	in.UseWorktree = false

@@ -642,6 +642,21 @@ becomes buttons:
 Clean stays disabled with its reason shown when the checkout is dirty or
 ahead of base. The unsent-prompt path keeps its own row.
 
+> **Amended, #395 (2026-12-07): both reasons in full.** The failed row still
+> cuts a reason that does not fit it, with `…`, and the explanation above
+> the buttons then repeats it whole as `<step>: <reason>`, wrapped at
+> spaces. That holds on every screen a failed step can end on, the step-one
+> dead end included. A reason that fits its row is not repeated. The line
+> saying what remove would do or why it is unavailable, and a failed
+> remove's error, wrap too. Top to bottom: the step's reason, a failed
+> remove, the unsent prompt, the remove line. A popup too short for all of
+> it clips from the top, the rule first and then the step's reason, which
+> keeps its end behind `<step>: …`. Where that is not enough, a failed
+> remove's error loses its end, marked `…`, down to one line, and then the
+> remove line does, before the unsent prompt loses its lines. So `remove
+> failed`, `remove unavailable` and the path all stay wherever the popup
+> has a row for each.
+
 Unchanged safety property: Esc and Ctrl+C must not quit mid-pipeline, only in
 the step-one dead end. Quitting strands `plan.Execute` on an unbuffered
 channel send.

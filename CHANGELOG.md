@@ -103,6 +103,23 @@ for why a heading here may read `unreleased`.
 
 ### Fixed
 
+- **The failure screen shows its reasons in full** (#395). When a create
+  stopped, the failed step's reason was cut at the end of its row, and the
+  reason `remove` was unavailable was cut mid-word with no mark, while the
+  rows between them stayed empty. A step's reason that does not fit its row
+  is now repeated whole above the buttons. It is wrapped, and so are the
+  `remove` line and the error of a remove that failed. A popup too short for
+  everything cuts the repeated reason first. That one keeps its end, after
+  `<step>: …`. The `remove` line and a failed remove's error keep their
+  start, and end in `…`.
+- **The error for a prompt herdr failed to send no longer quotes the
+  prompt** (#395). It named the whole command, so a long prompt buried
+  herdr's reason, in the popup and in `create`'s stderr and `--json` `error`
+  alike. It now reads `herdr agent prompt <pane>: ` and then the reason. The
+  prompt itself is handed back as before: in the file the popup names, below
+  the error on `create`'s stderr, and under `unsent_prompt` or
+  `unconfirmed_prompt` in `--json`.
+
 - **An `auto` account pick is no longer drawn as healthy when the picker
   says it is not** (#384). On 2026-12-01 the account row read
   `auto → <profile> · Max · 7d 100%` for an account whose week was spent,
