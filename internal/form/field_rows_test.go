@@ -254,9 +254,9 @@ func assertRowsIdenticalAtEveryHeight(t *testing.T, palette theme.Palette, field
 
 // TestFieldPanel_IsAlwaysExactlyHLines pins Section.Panel's contract
 // (form.go): "exactly h physical lines". The form books the panel's
-// height from PanelRows BEFORE calling Panel, so a field that returned a
-// different number would push the footer off the frame -- the one line
-// v2 spec §9 says is never dropped.
+// height from PanelRows, or from PanelRowsAt for the prompt (#150), BEFORE
+// calling Panel, so a field that returned a different number would push
+// the footer off the frame -- the one line v2 spec §9 says is never dropped.
 func TestFieldPanel_IsAlwaysExactlyHLines(t *testing.T) {
 	heights := []int{1, 2, 3, 4, 6, 10, 24}
 	widths := []int{4, 20, 80}
@@ -784,9 +784,9 @@ func TestFieldPanelCeilings_AreTheNumbersThatWereChosen(t *testing.T) {
 // the last issue and the status line panelStatusLine pins last, which
 // moved three committed frames. Under-reporting is the direction no
 // frame is likely to hold, and it loses content rather than adding
-// blanks: the form hands Panel min(PanelRows(), Region) (form.go's
-// renderPanelRegion), so a field asking for too little is rendered at
-// too little and drops what the region had room for -- worktree's
+// blanks: the form hands Panel min(PanelRows(), Region), with PanelRowsAt(w)
+// for PanelRows() in the prompt (form.go's renderPanelRegion), so a field
+// asking for too little is rendered at too little and drops what the region had room for -- worktree's
 // provenance line below worktreePanelParts, placement's disclosure --
 // truncated from the bottom by the very panelBlock call that used to
 // hide all of this.

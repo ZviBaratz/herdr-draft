@@ -556,13 +556,13 @@ func (f *AccountField) SetPalette(p theme.Palette) {
 func accountColumns() []widgets.PickerColumn {
 	cols := make([]widgets.PickerColumn, 0, accountCellCount)
 	cols = append(cols,
-		widgets.PickerColumn{},                        // profile name, plus ● when clauth calls it active
-		widgets.PickerColumn{Tone: widgets.ToneMuted}, // plan/tier
+		widgets.PickerColumn{},                      // profile name, plus ● when clauth calls it active
+		widgets.PickerColumn{Tone: widgets.ToneDim}, // plan/tier
 	)
 	for range accountWindowLabels {
 		cols = append(cols,
-			widgets.PickerColumn{Tone: widgets.ToneMuted}, // the gauge: texture, never the loudest thing on the row
-			widgets.PickerColumn{},                        // `5h 12%` -- the number is what is read
+			widgets.PickerColumn{Tone: widgets.ToneStroke}, // the gauge: texture, never the loudest thing on the row
+			widgets.PickerColumn{},                         // `5h 12%` -- the number is what is read
 		)
 	}
 	// `7d fable 38%`, empty on every row -- and so zero wide, gap and all --
@@ -911,7 +911,7 @@ func (f *AccountField) autoItem(content accountListContent) widgets.PickerItem {
 	// catches a tone that CHANGES and says nothing about whether the tone was
 	// ever right -- all three states were wrong in the original fixtures, and
 	// every one of them was green.
-	tone := widgets.ToneMuted
+	tone := widgets.ToneDim
 
 	switch {
 	case f.preview.Refusal != "":
@@ -924,7 +924,7 @@ func (f *AccountField) autoItem(content accountListContent) widgets.PickerItem {
 		// (refusalNotes): see accountAutoRefusedBadge.
 		badge, marker, tone = accountAutoRefusedBadge, markerWarning, widgets.ToneWarning
 	case f.preview.Pending:
-		// Muted: "asking…" is texture while a subprocess runs, not
+		// Dim: "asking…" only says a subprocess is running. It is not
 		// a state anyone needs to act on.
 		badge = accountAutoPendingBadge
 	case f.preview.Profile != "":
@@ -1141,9 +1141,10 @@ func (f *AccountField) profileItem(p clauth.Profile, content accountListContent)
 // ones autoPickNeedsAttention reads from the picker's answer.
 //
 // It is narrower than the mark. A window of another model marks the entry and
-// does not dim it, because the account can still run this session. Neither
-// `expired` nor a state this form does not recognise dims one: the launch
-// refreshes the first, and nothing is known about the second.
+// does not dim it, because the account can still run this session. With no
+// window known to be the session model's, no model's window dims an entry.
+// Neither `expired` nor a state this form does not recognise dims one: the
+// launch refreshes the first, and nothing is known about the second.
 //
 // The session decides, not the screen: the model's window counts also where
 // the list has no room to draw it.

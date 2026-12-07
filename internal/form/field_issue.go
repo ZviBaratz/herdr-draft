@@ -197,7 +197,7 @@ func NewIssueField(palette theme.Palette) *IssueField {
 	// because it is the one part of the row that can lose its tail and
 	// still be worth reading; the identifier cannot.
 	f.picker.SetColumns(
-		widgets.PickerColumn{Tone: widgets.ToneMuted},
+		widgets.PickerColumn{Tone: widgets.ToneDim},
 		widgets.PickerColumn{Flex: true},
 	)
 	f.refreshItems(true)
@@ -457,7 +457,7 @@ func (f *IssueField) refreshItems(bump bool) {
 			ID:        iss.Identifier,
 			Cells:     []string{DisplayText(iss.Identifier), DisplayText(iss.Title)},
 			Badge:     issueHint(iss),
-			BadgeTone: widgets.ToneMuted,
+			BadgeTone: widgets.ToneDim,
 		})
 	}
 	f.byID = byID

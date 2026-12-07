@@ -592,8 +592,8 @@ func TestFrames_AccountWeeklySpent(t *testing.T) {
 
 // TestFrames_AccountOtherModelSpent is a session with no window of its own
 // over two `rate limited` accounts (#398). alpha-1 is spent for Fable alone,
-// so it can run this session and is bright. alpha-2's shared week is spent, so
-// it is dim.
+// and nothing says this session runs Fable, so it is bright. alpha-2's shared
+// week is spent, so it is dim.
 func TestFrames_AccountOtherModelSpent(t *testing.T) {
 	status := modelWindowStatus()
 	status.Profiles[1].Windows[1].UtilizationPct = 100

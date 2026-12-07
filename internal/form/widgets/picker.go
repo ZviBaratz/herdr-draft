@@ -83,12 +83,15 @@ const (
 	// row a reader is actually scanning. It is the zero value, so an
 	// undeclared column is a plain-text column.
 	ToneDefault Tone = iota
-	// ToneDim is Palette.DimText, for text that is present but secondary.
+	// ToneDim is Palette.DimText, for text that is present but secondary:
+	// identifiers, states, plans. No text tone sits below it. kanagawa-lotus
+	// alone gives it more contrast than its Text (#309).
 	ToneDim
-	// ToneMuted is Palette.Overlay0, v3 spec §5.2's middle tier -- panel
-	// column headings, badges, identifiers. Without it a panel row reads
-	// as one flat wall of same-weight text.
-	ToneMuted
+	// ToneStroke is Palette.Overlay0, for a column of bars, such as the
+	// account list's gauges. Never for a word (#306): Overlay0's only floor is
+	// the one for an edge the eye has to catch (v3 spec §5.3a), and a word in
+	// it was as low as 1.27:1, nord's badge on the cursor row.
+	ToneStroke
 	// ToneAccent is Palette.Accent.
 	ToneAccent
 	// ToneBranch is Palette.Branch, herdr's own branch-name color.
@@ -108,7 +111,7 @@ func (t Tone) color(p theme.Palette) theme.Color {
 	switch t {
 	case ToneDim:
 		return p.DimText
-	case ToneMuted:
+	case ToneStroke:
 		return p.Overlay0
 	case ToneAccent:
 		return p.Accent
@@ -252,10 +255,11 @@ type PickerItem struct {
 	// Discouraged marks an item that can be chosen but that nothing
 	// recommends now, such as an account with no quota left (#398). The whole
 	// row is dim: each cell that would be in ToneDefault is in ToneDim. A
-	// column with any other tone keeps it, because a ToneMuted cell is quieter
-	// than dim already. The mark and the badge keep their colours, since they
-	// say why. The cursor row and a match are drawn as on any other item, and
-	// nothing is disabled.
+	// column with any other tone keeps it: a ToneDim cell is dim on every row,
+	// a ToneStroke one holds no text, and a colour such as ToneBranch says what
+	// the cell is. The mark and the badge keep their colours, since they say why.
+	// The cursor row and a match are drawn as on any other item, and nothing is
+	// disabled.
 	Discouraged bool
 	// Match is the span to highlight, for v3 spec §8.4. Ownership, since
 	// two parties can fill it: applyFilter computes it for every item it

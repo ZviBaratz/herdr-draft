@@ -88,7 +88,7 @@ for why a heading here may read `unreleased`.
   warning colour at 95% or more. In the list it is a figure without a gauge,
   after the shared week, and the bars and the reset time give up the cells
   it needs (#396). Where it still does not fit, in a narrow terminal, it is
-  dropped whole and the list reads as before. A window is the model's
+  dropped whole and the list has the columns it had. A window is the model's
   when its label is `7d` and a word of the model's name, so `fable`,
   `claude-fable-5-2` and `fable[1m]` all find `7d fable`. With no model on
   the launch, no window of the model's own, or more than one that could be,
@@ -125,6 +125,14 @@ for why a heading here may read `unreleased`.
   another model stays bright, and so does an `expired` one. The `!` and the
   words at the right keep their colours, and a dim account can still be
   pinned.
+- **The quiet words in a list are easier to read** (#306). An issue's
+  identifier and status, a session's state, pane count and repository, an
+  account's plan and the `asking…` beside `auto` were drawn in the colour of
+  the rules, which is chosen for lines and not for text. On most themes that
+  was hard to read, and on nord close to invisible. They are now in the same
+  dim colour as the row labels. The rules, the scrollbar and the account
+  list's bars look as before. If you set `overlay0` in `[palette]` to change
+  those words, set `dim_text` now.
 
 ### Fixed
 

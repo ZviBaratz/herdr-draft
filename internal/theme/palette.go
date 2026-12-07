@@ -26,9 +26,9 @@
 //	subtext0   -> DimText       "subdued text (workspace numbers, dim
 //	                            labels)" is exactly what DimText is for.
 //	overlay0   -> Overlay0      herdr's "muted text (secondary info,
-//	                            numbers)". It is the rule stroke and the
-//	                            middle text tier (v3 spec §5.2); see the
-//	                            contrast note below for why the rule is
+//	                            numbers)". Here it draws strokes and no
+//	                            text (v3 spec §5.2, amended by #306); see
+//	                            the contrast note below for why the rule is
 //	                            drawn with it rather than with Border.
 //	red        -> Danger        herdr's "needs attention / blocked" color.
 //	green      -> Success       herdr's "done / idle" color.
@@ -147,18 +147,18 @@ type Palette struct {
 	Text    Color
 	// DimText is the subdued tier: every row's label, and most of the
 	// secondary text on the screen -- panel hints and statuses, provenance,
-	// the footer's key ladder (#319), the reasons on the submit view. It is
+	// a list's identifiers, states and plans (#306), the footer's key ladder
+	// (#319), the reasons on the submit view. No text tier sits below it. It is
 	// not a refusal's tier: those are Warning (#308). Every palette this
 	// package hands out has had it raised to DimTextContrastFloor on the
 	// same grounds as the five semantic colours, and never past Text (#299).
 	DimText Color
-	// Overlay0 draws the rules and is the middle text tier -- panel column
-	// headings, badges, the scrollbar thumb. Without it the palette jumps
-	// straight from Surface (1.40:1 in catppuccin) to DimText (7.89:1),
-	// which is why a panel row reads as one flat wall of same-weight text
-	// (v3 spec §5.2). It is the only Palette field with a guaranteed
-	// contrast floor against PanelBG that holds for every builtin as
-	// written, which is what makes it the rule stroke.
+	// Overlay0 draws strokes: the rules, the scrollbar thumb and the account
+	// list's gauges. It drew a list's secondary words too until #306, as v3
+	// spec §5.2's middle text tier, and as a word it was under 3:1 on eleven
+	// builtins. Use DimText for a word. It is the only Palette field with a
+	// guaranteed contrast floor against PanelBG that holds for every builtin
+	// as written, which is what makes it the rule stroke.
 	Overlay0 Color
 	Danger   Color
 	Success  Color
@@ -730,7 +730,8 @@ const dimTextMixStep = 0.01
 //
 // Overlay0 is not floored, and does not need to be: its worst case across
 // the builtins is 1.69:1 (nord), so contrast_test.go asserts the 1.6:1 floor
-// against the table directly rather than repairing it here. Border has no
+// against the table directly rather than repairing it here. That is a floor
+// for a stroke, and strokes are all it draws (#306). Border has no
 // floor either -- it is a deliberately near-invisible fill.
 //
 // The five semantic colors are floored for a different reason from
@@ -774,10 +775,10 @@ func floorContrast(p Palette) Palette {
 	p.Accent = raiseSemanticText(p.Accent, grounds, SemanticTextContrastFloor)
 
 	// The same grounds, and the same ordering constraint, for the same
-	// reason. DimText reaches the third one on a single site today -- the
-	// disabled `remove it` button, since a picker's cursor row repaints its
-	// columns in Text -- and it is listed anyway, because the list is what a
-	// dim word CAN be drawn on, not only where one is drawn today.
+	// reason. DimText reaches the third one as a badge -- an issue's status,
+	// the auto account's `asking…` -- since a picker's cursor row repaints its
+	// columns in Text and leaves a badge its tone (#306), and on the disabled
+	// `remove it` button.
 	//
 	// The input fills are left out on purpose, and not because nothing dim
 	// is drawn on them: placeholders and blurred text are. The theme's own

@@ -43,8 +43,9 @@ func assertDrawnIn(t *testing.T, line, colorName string, color theme.Color, text
 
 // After a refused `auto` pick the list is where an account is chosen by hand,
 // so an account that cannot run the session now is the quieter row (#398):
-// its name and figures are dim. What says why keeps its colour, and the plan
-// and the gauges, already quieter than dim, keep theirs.
+// its name and figures are dim. What says why keeps its colour. The plan and
+// the gauges are the same on every row, so the name and the figures are what
+// tells the two kinds apart (#306).
 func TestAccountPanelDimsTheAccountsThatCannotRunNow(t *testing.T) {
 	palette := theme.Default()
 	f := accountFieldOver(sampleStatus(), "")
@@ -53,16 +54,18 @@ func TestAccountPanelDimsTheAccountsThatCannotRunNow(t *testing.T) {
 
 	alpha := rawPanelLineOf(t, f, popupPanelWidth, "alpha")
 	assertDrawnIn(t, alpha, "Text", palette.Text, "alpha ●", "5h 12%", "7d 40%")
+	assertDrawnIn(t, alpha, "DimText", palette.DimText, "Team")
+	assertDrawnIn(t, alpha, "Overlay0", palette.Overlay0, gaugeFilledBlock)
 
 	beta := rawPanelLineOf(t, f, popupPanelWidth, "beta")
-	assertDrawnIn(t, beta, "DimText", palette.DimText, "beta", "5h 0%", "in 45m")
-	assertDrawnIn(t, beta, "Overlay0", palette.Overlay0, "Max 20x", gaugeEmptyBlock)
+	assertDrawnIn(t, beta, "DimText", palette.DimText, "beta", "Max 20x", "5h 0%", "in 45m")
+	assertDrawnIn(t, beta, "Overlay0", palette.Overlay0, gaugeEmptyBlock)
 	assertDrawnIn(t, beta, "Warning", palette.Warning, markerWarning)
 	assertDrawnIn(t, beta, "Danger", palette.Danger, accountWarnAuthFailed)
 
 	gamma := rawPanelLineOf(t, f, popupPanelWidth, "gamma")
-	assertDrawnIn(t, gamma, "DimText", palette.DimText, "gamma", "5h 100%", "in 1h40m")
-	assertDrawnIn(t, gamma, "Overlay0", palette.Overlay0, "Team", gaugeFilledBlock)
+	assertDrawnIn(t, gamma, "DimText", palette.DimText, "gamma", "Team", "5h 100%", "in 1h40m")
+	assertDrawnIn(t, gamma, "Overlay0", palette.Overlay0, gaugeFilledBlock)
 	assertDrawnIn(t, gamma, "Warning", palette.Warning, markerWarning, accountWarnRateLimited)
 }
 
@@ -119,6 +122,31 @@ func TestAccountIsDimOnlyForWhatStopsThisSession(t *testing.T) {
 				assertDrawnIn(t, line, "Text", palette.Text, "alpha-1")
 			}
 		})
+	}
+}
+
+// A degraded status is drawn as names alone, so it dims none of them. The
+// windows and auth states are still there to be read: clauth.ParseStatus keeps
+// what it can parse of a schema it does not know.
+func TestAccountDegradedStatusDimsNothing(t *testing.T) {
+	palette := theme.Default()
+	status := clauth.Status{Schema: 2, Profiles: []clauth.Profile{
+		{Name: "dead-login", AuthStatus: clauth.AuthBroken},
+		{Name: "spent-window", AuthStatus: clauth.AuthOK, Windows: []clauth.Window{{Label: "5h", UtilizationPct: 100}}},
+	}}
+	for _, tc := range []struct {
+		degraded  bool
+		colorName string
+		color     theme.Color
+	}{
+		{false, "DimText", palette.DimText}, // the same two accounts, or the half below proves nothing
+		{true, "Text", palette.Text},
+	} {
+		status.Degraded = tc.degraded
+		f := accountFieldOver(status, "")
+		for _, profile := range status.Profiles {
+			assertDrawnIn(t, rawPanelLineOf(t, f, popupPanelWidth, profile.Name), tc.colorName, tc.color, profile.Name)
+		}
 	}
 }
 

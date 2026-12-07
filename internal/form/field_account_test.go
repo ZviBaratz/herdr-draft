@@ -1489,7 +1489,7 @@ func TestAccountAutoBadgeIsTonedByState(t *testing.T) {
 	}{
 		{"picked", AccountPickerPreview{Profile: "alpha-1"}, widgets.ToneSuccess},
 		{"refused", AccountPickerPreview{Refusal: "pool exhausted"}, widgets.ToneWarning},
-		{"pending", AccountPickerPreview{Pending: true}, widgets.ToneMuted},
+		{"pending", AccountPickerPreview{Pending: true}, widgets.ToneDim},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := accountFieldWithPicker(t)
