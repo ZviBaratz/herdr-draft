@@ -71,7 +71,7 @@ func TestCoreHoldsTheOperativeRules(t *testing.T) {
 		{"ids belong to the machine", "start each command `herdr --machine <machine.id>`"},
 		{"a kept branch may hold work", "never delete a `kept_branch` without reading `kept_branch_reason`"},
 		{"the pane is the proof", "**Finish by looking at the pane**"},
-		{"the spend dialog is not answered", "Never press Enter on the spend dialog"},
+		{"a dialog is not answered", "Never press Enter on any of them"},
 	} {
 		if !strings.Contains(core, rule.line) {
 			t.Errorf("the core no longer holds the rule %q: want %q", rule.name, rule.line)

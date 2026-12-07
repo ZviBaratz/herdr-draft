@@ -126,8 +126,8 @@ only one of them is the simple one:
 - **the run stopped before the prompt step**, so nothing was typed. Here
   there may be no pane to read at all, if it failed before one was made.
 
-So read the pane, clear whatever it is showing or hand that to the user,
-and only then resend. If there is no pane, there is nothing to clear and
+So read the pane, hand any dialog it is showing to the user, and resend
+only once it is gone. If there is no pane, there is nothing to wait for and
 the text is simply yours to reuse.
 
 `unconfirmed` is not a failure. It means nothing observed confirms delivery
