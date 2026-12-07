@@ -21,8 +21,10 @@ const (
 	// scrollbarThumbAtLineEnd is the scrollbar's thumb, which is drawn with
 	// the gauges' own filled block.
 	scrollbarThumbAtLineEnd = "█\n"
-	// resetOfAlpha1 is alpha-1's whole reset time in modelWindowStatus.
-	resetOfAlpha1 = "in 2h11m"
+	// resetOfAlpha2 is alpha-2's whole reset time in modelWindowStatus, and
+	// the width of the reset column. alpha-1 draws none: it is marked `rate
+	// limited` for its Fable window (#399).
+	resetOfAlpha2 = "in 4h02m"
 )
 
 // modelWindowStatusNamed is modelWindowStatus with every profile's name
@@ -61,17 +63,19 @@ type listShape struct {
 	reset       bool
 }
 
-// shapeOf reads the first profile's line, which carries every column.
+// shapeOf reads the first profile's line, which carries every column but the
+// reset time, and that one from the second profile's.
 func shapeOf(t *testing.T, f *AccountField, width int) listShape {
 	t.Helper()
 	firstProfileRow := 1 // under `active`
 	if f.pickerAvailable {
 		firstProfileRow++ // and `auto`
 	}
-	line := accountPanelRows(f, width)[firstProfileRow]
+	rows := accountPanelRows(f, width)
+	line := rows[firstProfileRow]
 	shape := listShape{
 		modelWindow: strings.Contains(line, "7d fable 100%"),
-		reset:       strings.Contains(line, resetOfAlpha1),
+		reset:       strings.Contains(rows[firstProfileRow+1], resetOfAlpha2),
 	}
 	gauges := gaugesIn(line)
 	if len(gauges) == 0 {
@@ -97,12 +101,12 @@ func TestAccountPanelShortensItsGaugesBeforeItDropsAFigure(t *testing.T) {
 		want  []string
 	}{
 		{popupPanelWidth, []string{
-			"   ! alpha-1 ●  Max 20x  █░░░░  5h 12%  ███░░  7d 65%  7d fable 100%  in 2h11m          rate limited",
+			"   ! alpha-1 ●  Max 20x  █░░░░  5h 12%  ███░░  7d 65%  7d fable 100%                    rate limited",
 			"     alpha-2    Max 20x  ░░░░░  5h 3%   ██░░░  7d 40%  7d fable 38%   in 4h02m",
 			"     beta-1     Max 5x   ████░  5h 71%  ████░  7d 88%  7d fable 91%   in 40m",
 		}},
 		{smallPanelWidth, []string{
-			"   ! alpha-1 ●  Max 20x  5h 12%  7d 65%  7d fable 100%  in 2h11m   rate limited",
+			"   ! alpha-1 ●  Max 20x  5h 12%  7d 65%  7d fable 100%             rate limited",
 			"     alpha-2    Max 20x  5h 3%   7d 40%  7d fable 38%   in 4h02m",
 			"     beta-1     Max 5x   5h 71%  7d 88%  7d fable 91%   in 40m",
 		}},
@@ -152,7 +156,7 @@ func TestAccountPanelGivesUpWidthInOrder(t *testing.T) {
 		tier              = 7  // `Max 20x`
 		sharedFigure      = 6  // `5h 12%`
 		modelWindow       = 13 // `7d fable 100%`
-		resetTime         = 8  // `in 2h11m`
+		resetTime         = 8  // `in 4h02m`
 		rateLimited       = 12 // `rate limited`
 		pickArrow         = 2  // `→ `
 	)
@@ -273,7 +277,7 @@ func TestAccountPanelCountsTheScrollbarWhenItSizesTheGauges(t *testing.T) {
 	if len(gaugesIn(withoutScrollbar)) != 0 {
 		t.Errorf("gauges are drawn in a list one cell too narrow for them:\n%s", plain)
 	}
-	if !strings.Contains(plain, resetOfAlpha1) {
+	if !strings.Contains(plain, resetOfAlpha2) {
 		t.Errorf("the scrollbar's cell was taken from the reset time, not the gauges:\n%s", plain)
 	}
 }
@@ -459,14 +463,16 @@ func TestAccountPanelKeptRoomCostsNoColumn(t *testing.T) {
 	// Wide enough that the list could trade the column for gauges, and fits
 	// beside `rate limited` but not beside a pick of the longest name.
 	const longWindowLabel = "7d fable, weekly allowance"
+	const rateLimitedRow = 2 // the first profile's, under `auto` and `active`
 	for _, tc := range []struct {
 		width, longestName int
 		sessionWindow      string
+		wantRow            int
 		want               string
 	}{
-		{smallPanelWidth, 18, fableWindowLabel, "7d fable 100%"},
-		{smallPanelWidth, 22, "", resetOfAlpha1},
-		{popupPanelWidth, 18, longWindowLabel, longWindowLabel + " 100%"},
+		{smallPanelWidth, 18, fableWindowLabel, rateLimitedRow, "7d fable 100%"},
+		{smallPanelWidth, 22, "", rateLimitedRow + 1, resetOfAlpha2},
+		{popupPanelWidth, 18, longWindowLabel, rateLimitedRow, longWindowLabel + " 100%"},
 	} {
 		status := longNamedStatus(tc.longestName)
 		if tc.sessionWindow != "" {
@@ -482,8 +488,10 @@ func TestAccountPanelKeptRoomCostsNoColumn(t *testing.T) {
 			{Profile: "west", FiveHourPct: pct(3), WeeklyPct: pct(40)},
 		} {
 			f.SetPickerPreview(preview)
-			if line := accountPanelRows(f, tc.width)[2]; !strings.Contains(line, tc.want) || !strings.Contains(line, "rate limited") {
-				t.Errorf("width %d, longest name %d, %+v: want %q beside the badge: %q", tc.width, tc.longestName, preview, tc.want, line)
+			rows := accountPanelRows(f, tc.width)
+			if !strings.Contains(rows[tc.wantRow], tc.want) || !strings.Contains(rows[rateLimitedRow], accountWarnRateLimited) {
+				t.Errorf("width %d, longest name %d, %+v: want %q on row %d of a list with a `rate limited` badge:\n%s",
+					tc.width, tc.longestName, preview, tc.want, tc.wantRow, strings.Join(rows, "\n"))
 			}
 		}
 		// The longest name's own badge may take the column, and moves nothing.

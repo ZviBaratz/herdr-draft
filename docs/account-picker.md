@@ -51,6 +51,12 @@ reads as it would without one. With an account picker, the bars also leave room
 for the longest name the picker could choose, so the figures stay in place when
 it answers.
 
+**The time at the end of an entry** is how long until the five-hour window
+resets, or the weekly one when clauth gives no time for the five-hour window.
+An entry marked `rate limited` shows it only when that window is the only one
+at 95% or more. If another window is spent too, or instead, the account does
+not come back at that time, so the entry shows none.
+
 A window is the model's when its label is `7d` followed by a word of the
 model's name: `fable` and `claude-fable-5-2` both find `7d fable`, and
 `opus[1m]` finds `7d opus`. clauth calls its labels display strings rather

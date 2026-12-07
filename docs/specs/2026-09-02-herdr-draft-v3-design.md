@@ -905,6 +905,14 @@ the app alongside the status; clauth already reloads on account-field focus
 awkward, fall back to absolute (`resets 15:29`) rather than reaching for a
 clock inside the view.
 
+> **Amended, #399 (2026-12-07): no countdown for a window that is not in the
+> way.** The column shows the five-hour window's reset, or the weekly one's
+> when the five-hour window reports none. On a row marked `rate limited` that
+> reads as when the account comes back, so it is drawn there only when its own
+> window is the only one at or past the threshold, of every window clauth
+> reports for the profile. Otherwise the cell is empty. No other window's
+> reset takes its place, because the column has no label.
+
 **The warning threshold drops from 100% to 95%**, matching clauth's own
 default auto-switch trip point. Today `:467` fires only at `>= 100`, so a
 profile at 98% — a real live value — warns nowhere, in either surface.

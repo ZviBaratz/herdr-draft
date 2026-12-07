@@ -543,12 +543,15 @@ func buildAccountModelWindowForm(palette theme.Palette) Model {
 // profile's Fable figure after its shared week, with no gauge, and the two
 // shared gauges shortened to five cells to make the room (#396); and the row
 // above, whose spent `7d fable 100%` is in the warning colour.
+//
+// alpha-1 has no countdown: its five-hour window is not the one in its way
+// (#399).
 func TestFrames_AccountModelWindow(t *testing.T) {
 	assertFrame(t, "account-model-window-101x30", buildAccountModelWindowForm(theme.Default()), 101, 30)
 }
 
 // TestFrames_AccountModelWindowNarrow is the same list at 80 columns: no
-// gauges, and every figure and the reset time whole. The window that puts
+// gauges, and every figure and reset time whole. The window that puts
 // `rate limited` on alpha-1 is on alpha-1's own line.
 func TestFrames_AccountModelWindowNarrow(t *testing.T) {
 	assertFrame(t, "account-model-window-80x24", buildAccountModelWindowForm(theme.Default()), 80, 24)
@@ -572,6 +575,19 @@ func TestFrames_AccountModelWindowAutoPicked(t *testing.T) {
 	})
 	f.Focus()
 	assertFrame(t, "account-model-window-auto-picked-101x30", fieldFrame(theme.Default(), f), 101, 30)
+}
+
+// TestFrames_AccountWeeklySpent is a session with no window of its own and an
+// account whose shared week is spent: marked `rate limited`, with no countdown
+// beside it, since the one it had was the five-hour window's (#399). alpha-2's
+// five-hour window is the spent one, so it keeps its countdown.
+func TestFrames_AccountWeeklySpent(t *testing.T) {
+	status := withoutWindow(modelWindowStatus(), fableWindowLabel)
+	status.Profiles[0].Windows[1].UtilizationPct = 100
+	status.Profiles[1].Windows[0].UtilizationPct = 100
+	f := accountFieldOver(status, "")
+	f.Focus()
+	assertFrame(t, "account-weekly-spent-101x30", fieldFrame(theme.Default(), f), 101, 30)
 }
 
 // buildAgentPanelForm focuses AgentField over more kinds than fit its
