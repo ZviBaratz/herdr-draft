@@ -303,6 +303,16 @@ resting panel, is untouched.
   the textarea's ceiling drops by one row. `panelCapRows = 15` (v3 §7.2)
   already clips the prompt panel at the shipped size, so the rows the user
   actually sees at 101×30 are 1 toggle + 14 text, against 15 text before.
+
+  > **Amended, #150 (2026-12-07): `lines` is the rows the text wraps to.**
+  > It was the number of line breaks plus one, so a prompt that is one long
+  > paragraph kept the six-row floor and scrolled inside it, above rows the
+  > panel left blank. It is now the textarea's own count of wrapped rows at
+  > the width the panel is drawn at, `PromptField.PanelRowsAt(w)`, with the
+  > same two rows added and the same floor and ceiling. The text scrolls
+  > only once it is past the region. The region's height does not depend on
+  > the text (v3 spec §7.2), so nothing outside the panel moves.
+
 - **With a panel of `h == 1`** the toggle line is dropped and the textarea
   keeps the one row. It is where the user types, and the row still states
   the reap. `⌃X` still works, and the footer still teaches it wherever the
