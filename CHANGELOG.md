@@ -79,10 +79,9 @@ for why a heading here may read `unreleased`.
   account row and every profile in the account list now carry that model's
   window: `alpha-1 · Max 20x · 5h 12% · 7d 65% · 7d fable 100%`, in the
   warning colour at 95% or more. In the list it is a figure without a gauge,
-  after the shared week, and the reset time gives up the cells it needs.
-  Where it still does not fit, it is dropped whole and the list reads as
-  before: in a narrow terminal, or at the popup's own width when long
-  profile names meet the badge of an `auto` pick. A window is the model's
+  after the shared week, and the bars and the reset time give up the cells
+  it needs (#396). Where it still does not fit, in a narrow terminal, it is
+  dropped whole and the list reads as before. A window is the model's
   when its label is `7d` and a word of the model's name, so `fable`,
   `claude-fable-5-2` and `fable[1m]` all find `7d fable`. With no model on
   the launch, no window of the model's own, or more than one that could be,
@@ -100,6 +99,16 @@ for why a heading here may read `unreleased`.
   opens beside tabs of yours is still named for the session: `tab here`,
   `tab in <space>`, and the tab a worktree session claims in a space that
   was already open.
+- **A narrow account list shortens its bars before it drops a figure**
+  (#396, #69). It used to keep both ten-cell bars and give up the reset time
+  and the session model's window, so at 80x24 a row could read
+  `rate limited` beside `5h 12%` and `7d 65%` with the window that caused it
+  off the screen. Now both bars shorten to five cells, then both go, and only
+  then the reset time, so most lists at 80x24 now keep it. A bar is never
+  drawn without its figure. A list that fits with ten-cell bars looks the
+  same as before. With an account picker, the bars leave room for the
+  longest name it could pick, and the `auto` entry's badge reads `asking…`
+  while it is asked, so the figures stay in place when the answer comes.
 
 ### Fixed
 

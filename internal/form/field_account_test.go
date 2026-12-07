@@ -480,7 +480,7 @@ func TestAccountBadgeIsTonedByAuthVerdict(t *testing.T) {
 					Windows: []clauth.Window{{Label: "5h", UtilizationPct: 12}}},
 			}}, sampleNow())
 
-			item := f.profileItem(f.status.Profiles[0])
+			item := f.profileItem(f.status.Profiles[0], accountListWhole)
 			if item.Badge != tc.wantBadge {
 				t.Fatalf("auth_status %q rendered badge %q, want %q", tc.status, item.Badge, tc.wantBadge)
 			}
@@ -535,7 +535,7 @@ func TestAccountBadgePrefersTheActionableWarning(t *testing.T) {
 				{Name: "solo", Tier: "Team", AuthStatus: tc.status, Windows: spent},
 			}}, sampleNow())
 
-			if got := f.profileItem(f.status.Profiles[0]).Badge; got != tc.want {
+			if got := f.profileItem(f.status.Profiles[0], accountListWhole).Badge; got != tc.want {
 				t.Errorf("badge for %q at 98%% = %q, want %q", tc.status, got, tc.want)
 			}
 		})
@@ -747,11 +747,12 @@ func TestAccountField_LiveProfileIsMarked(t *testing.T) {
 }
 
 // TestAccountField_PanelDropsTheResetColumnRatherThanEliding pins the
-// widths on either side of PickerColumn.DropBelow. Before it, an
-// 80-column terminal -- which is a real popup size (v3 spec §6.1 clamps
-// the 104-cell card to the terminal) -- ended every profile row in a lone
-// `…` where `in 2h11m` should be: three cells spent saying nothing.
+// widths on either side of PickerColumn.DropBelow. Before it, a narrow
+// terminal ended every profile row in a lone `…` where `in 2h11m` should be:
+// three cells spent saying nothing.
 func TestAccountField_PanelDropsTheResetColumnRatherThanEliding(t *testing.T) {
+	// Every figure still fits here, and accountResetMinCells more do not.
+	const tooNarrowForTheReset = 58
 	f := NewAccountField(theme.Default())
 	f.SetAgentIsClaude(true)
 	f.SetProfiles(sampleStatus(), sampleNow())
@@ -761,18 +762,24 @@ func TestAccountField_PanelDropsTheResetColumnRatherThanEliding(t *testing.T) {
 		t.Errorf("the shipped width does not carry the reset column:\n%s", wide)
 	}
 
-	narrow := ansi.Strip(f.Panel(80, f.PanelRows()))
-	if strings.Contains(narrow, "in 2h11m") {
-		t.Errorf("80 cells fits the reset column after all -- this test no longer covers the drop:\n%s", narrow)
+	narrow := ansi.Strip(f.Panel(tooNarrowForTheReset, f.PanelRows()))
+	if strings.Contains(narrow, "in 2h") {
+		t.Errorf("%d cells fits the reset column after all -- this test no longer covers the drop:\n%s", tooNarrowForTheReset, narrow)
 	}
 	if strings.Contains(narrow, "…") {
 		t.Errorf("a column was elided to nothing instead of being dropped:\n%s", narrow)
 	}
 	// The columns the reset time made room for are all still whole.
-	for _, want := range []string{"█░░░░░░░░░", "5h 12%", "████░░░░░░", "7d 40%"} {
+	for _, want := range []string{"Max 20x", "5h 12%", "7d 40%"} {
 		if !strings.Contains(narrow, want) {
 			t.Errorf("dropping the reset column cost %q too:\n%s", want, narrow)
 		}
+	}
+
+	// One cell more and the reset time is cut, not dropped.
+	cut := ansi.Strip(f.Panel(tooNarrowForTheReset+1, f.PanelRows()))
+	if !strings.Contains(cut, "in 2h…") {
+		t.Errorf("at %d the reset time is not cut to accountResetMinCells:\n%s", tooNarrowForTheReset+1, cut)
 	}
 }
 
@@ -1264,7 +1271,7 @@ func TestAccountAutoPickAtExactlyTheThresholdNeedsAttention(t *testing.T) {
 			f := accountFieldWithPicker(t)
 			f.SetPickerPreview(tc.preview)
 
-			if got := f.autoItem().BadgeTone; got != widgets.ToneWarning {
+			if got := f.autoItem(accountListWhole).BadgeTone; got != widgets.ToneWarning {
 				t.Errorf("badge tone = %v at exactly %.0f%%, want %v", got, accountWarnThreshold, widgets.ToneWarning)
 			}
 		})
@@ -1323,7 +1330,7 @@ func TestAccountAutoRefusalLeavesTheListReadable(t *testing.T) {
 					t.Errorf("the panel no longer shows %q under this refusal:\n%s", cell, panel)
 				}
 			}
-			if got := f.autoItem().Badge; got != accountAutoRefusedBadge {
+			if got := f.autoItem(accountListWhole).Badge; got != accountAutoRefusedBadge {
 				t.Errorf("auto badge = %q, want the short %q", got, accountAutoRefusedBadge)
 			}
 		})
@@ -1487,7 +1494,7 @@ func TestAccountAutoBadgeIsTonedByState(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			f := accountFieldWithPicker(t)
 			f.SetPickerPreview(tc.preview)
-			item := f.autoItem()
+			item := f.autoItem(accountListWhole)
 			if item.Badge == "" {
 				t.Fatalf("the %s state rendered no badge at all", tc.name)
 			}
@@ -1517,7 +1524,7 @@ func TestAccountAutoBadgeWarnsAboutAPickThatIsNotOrdinary(t *testing.T) {
 			f := accountFieldWithPicker(t)
 			f.SetPickerPreview(tc.preview)
 
-			item := f.autoItem()
+			item := f.autoItem(accountListWhole)
 
 			if item.BadgeTone != widgets.ToneWarning {
 				t.Errorf("badge tone = %v, want %v", item.BadgeTone, widgets.ToneWarning)

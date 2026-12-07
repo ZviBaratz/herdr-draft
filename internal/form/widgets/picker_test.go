@@ -999,6 +999,53 @@ func TestPicker_DropBelowGivesBackRoomALaterDropFreed(t *testing.T) {
 	}
 }
 
+// TestPicker_FitsWhole pins the question a field asks before it chooses a
+// shorter form of its own cells: the boundary is exact, counts the mark
+// column, the widest badge and the scrollbar, respects a column's Max, and
+// agrees with what is then drawn.
+func TestPicker_FitsWhole(t *testing.T) {
+	const everyRow, oneRow = 2, 1
+	items := func(marker, badge string) []PickerItem {
+		return []PickerItem{
+			{ID: "a", Cells: []string{"alpha", "", "12345678"}, Marker: marker, Badge: badge},
+			{ID: "b", Cells: []string{"b", "", "1"}},
+		}
+	}
+	const cells = len("alpha") + cellGap + len("12345678") // the empty column costs nothing
+	for _, tc := range []struct {
+		name          string
+		marker, badge string
+		columns       []PickerColumn
+		height, needs int
+	}{
+		{"cells alone", "", "", nil, everyRow, cells},
+		{"a mark column", "!", "", nil, everyRow, markColumnWidth + cells},
+		{"a badge", "", "spent", nil, everyRow, cells + cellGap + len("spent")},
+		{"a scrollbar", "", "", nil, oneRow, cells + scrollbarWidth},
+		{"a capped column", "", "", []PickerColumn{{}, {}, {Max: 4}}, everyRow, cells - 4},
+	} {
+		p := NewPicker(theme.Default())
+		p.SetColumns(tc.columns...)
+		p.SetItems(0, items(tc.marker, tc.badge))
+		if !p.FitsWhole(tc.needs, tc.height) {
+			t.Errorf("%s: FitsWhole(%d) = false, want true", tc.name, tc.needs)
+		}
+		if p.FitsWhole(tc.needs-1, tc.height) {
+			t.Errorf("%s: FitsWhole(%d) = true, want false", tc.name, tc.needs-1)
+		}
+		if tc.columns != nil {
+			continue // a capped cell is cut at every width
+		}
+		for width, wantWhole := range map[int]bool{tc.needs: true, tc.needs - 1: false} {
+			row := ansi.Strip(strings.Split(p.View(width, tc.height), "\n")[0])
+			isWhole := strings.Contains(row, "alpha  12345678") && strings.Contains(row, tc.badge)
+			if isWhole != wantWhole {
+				t.Errorf("%s at %d: drawn whole = %v, want %v: %q", tc.name, width, isWhole, wantWhole, row)
+			}
+		}
+	}
+}
+
 // TestPicker_DropBelowZeroNeverDrops is the default every other column in
 // the project relies on.
 func TestPicker_DropBelowZeroNeverDrops(t *testing.T) {

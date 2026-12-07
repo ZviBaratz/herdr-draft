@@ -503,9 +503,10 @@ popup path.
    whatever row you stopped on.
 
    While you are here, confirm the panel answers the three questions it
-   exists for: a gauge and a percentage for BOTH windows, `●` on whichever
-   profile clauth reports as live, and a relative reset (`in 2h11m`, or
-   `in 4d14h` for a weekly window). A profile at or past 95% reads
+   exists for: a percentage for BOTH windows, with a gauge beside each where
+   the list has the room (#396), `●` on whichever profile clauth reports as
+   live, and a relative reset (`in 2h11m`, or `in 4d14h` for a weekly
+   window). A profile at or past 95% reads
    `rate limited`; at 100% only, it is the pre-v3 threshold and a
    regression.
 10. `⌃S` to submit (or `⇥` to the create button and `↵`).

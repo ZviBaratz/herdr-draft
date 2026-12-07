@@ -247,21 +247,22 @@ func TestAccountAutoItemFillsTheModelWindowColumnFromThePicker(t *testing.T) {
 }
 
 // The line under the list still names a spent window the picker reported when
-// the list has a column for it: at 80 columns that column is dropped, and the
-// line is then the only place in the panel that says so.
+// the list has a column for it: a list too narrow for that column drops it, and
+// the line is then the only place in the panel that says so.
 func TestAccountPickNoteNamesASpentModelWindowBesideTheColumn(t *testing.T) {
+	const tooNarrowForTheColumn = 60
 	f := accountFieldOver(modelWindowStatus(), fableWindowLabel)
 	f.SetPickerAvailable(true)
 	f.SetPickerPreview(AccountPickerPreview{
 		Profile: "alpha-1", Tier: "Max 20x", FiveHourPct: pct(12), WeeklyPct: pct(65),
 		ModelWindowLabel: fableWindowLabel, ModelWindowPct: pct(100),
 	})
-	panel := ansi.Strip(f.Panel(80, f.PanelRows()))
+	panel := ansi.Strip(f.Panel(tooNarrowForTheColumn, f.PanelRows()))
 	if line := panelLineOf(panel, "beta-1"); strings.Contains(line, "fable") {
-		t.Fatalf("setup: the column is drawn at 80, so this does not test a dropped one: %q", line)
+		t.Fatalf("setup: the column is drawn at %d, so this does not test a dropped one: %q", tooNarrowForTheColumn, line)
 	}
 	if want := "alpha-1 · 7d fable 100%"; !strings.Contains(panel, want) {
-		t.Errorf("the panel at 80 does not say %q anywhere:\n%s", want, panel)
+		t.Errorf("the panel at %d does not say %q anywhere:\n%s", tooNarrowForTheColumn, want, panel)
 	}
 }
 

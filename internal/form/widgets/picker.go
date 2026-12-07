@@ -189,9 +189,9 @@ func (m PickerMatch) empty() bool { return m.Col < 0 || m.End <= m.Start }
 // gap with it -- rather than elided to a lone "…". That is v3 spec §8.1's
 // badge rule ("a status word with one cell left for it says nothing, and
 // the cells it would crowd out say something") offered to a cell column,
-// and the account panel is what needs it: its seven columns do not fit an
-// 80-column terminal, and the shrink loop's floor of one cell turned
-// `in 2h11m` into three cells of nothing on every row.
+// and the account panel is what needs it: its columns do not fit a narrow
+// terminal, and the shrink loop's floor of one cell turned `in 2h11m` into
+// three cells of nothing on every row.
 //
 // A dropped column is not always gone for good. When a column dropped
 // after it, ranked above it, turns out too wide to keep, the room that
@@ -203,9 +203,9 @@ func (m PickerMatch) empty() bool { return m.Col < 0 || m.End <= m.Start }
 // 0 means never drop, which is the right default and what every other
 // column in this project uses. Declare it only for a column that is
 // genuinely optional, and only for one that can be lost ALONE: the drop
-// pass has no notion of columns that must go together, so a gauge and the
-// labelled percentage beside it -- which are meaningless apart -- both
-// leave it at 0.
+// pass has no notion of columns that must go together. A field with such
+// columns settles them itself before it renders, with FitsWhole, as the
+// account list does with its gauges (#396).
 type PickerColumn struct {
 	Min, Max  int
 	Flex      bool
@@ -653,9 +653,7 @@ func (p *Picker) layout(width, height int) rowLayout {
 	// see. The width guard is the degenerate end of the same rule: at one
 	// cell of render width a scrollbar would be the whole row, and a row
 	// with nothing in it says less than a row with no scrollbar.
-	if len(p.filtered) > height && width > scrollbarWidth {
-		lay.bar = scrollbarWidth
-	}
+	lay.bar = p.scrollbarCells(width, height)
 	avail := width - lay.mark - lay.bar
 	// The badge is dropped outright rather than squeezed: a status word
 	// with one cell left for it says nothing, and the cells it would
@@ -668,18 +666,7 @@ func (p *Picker) layout(width, height int) rowLayout {
 		return lay
 	}
 
-	lay.cells = make([]int, len(m.cells))
-	for i, natural := range m.cells {
-		col := p.column(i)
-		w := natural
-		if col.Max > 0 && w > col.Max {
-			w = col.Max
-		}
-		if w < col.Min {
-			w = col.Min
-		}
-		lay.cells[i] = w
-	}
+	lay.cells = p.boundedCells(m)
 
 	// Columns worth less than their DropBelow go before anything is
 	// squeezed, in shrink order, so the column the caller ranked most
@@ -736,6 +723,51 @@ func (p *Picker) layout(width, height int) rowLayout {
 		}
 	}
 	return lay
+}
+
+// scrollbarCells is what the scrollbar takes of a width by height render:
+// scrollbarWidth while the list outgrows height, and 0 otherwise.
+func (p *Picker) scrollbarCells(width, height int) int {
+	if len(p.filtered) > height && width > scrollbarWidth {
+		return scrollbarWidth
+	}
+	return 0
+}
+
+// boundedCells is each column's natural width held within its own Min and
+// Max: what it is drawn at when nothing has to give.
+func (p *Picker) boundedCells(m pickerMetrics) []int {
+	cells := make([]int, len(m.cells))
+	for i, natural := range m.cells {
+		col := p.column(i)
+		w := natural
+		if col.Max > 0 && w > col.Max {
+			w = col.Max
+		}
+		if w < col.Min {
+			w = col.Min
+		}
+		cells[i] = w
+	}
+	return cells
+}
+
+// FitsWhole reports whether a width by height render draws every column and
+// the badge at full width, with nothing dropped or shrunk. It changes
+// nothing. A field with a shorter way to say its own cells asks this first:
+// the widget can shrink one column, and cannot know that two belong together
+// (the account list's gauges, #396).
+func (p *Picker) FitsWhole(width, height int) bool {
+	m := p.measure()
+	whole := rowLayout{cells: p.boundedCells(m)}
+	if m.mark {
+		whole.mark = markColumnWidth
+	}
+	needed := whole.left() + p.scrollbarCells(width, height)
+	if m.badge > 0 {
+		needed += cellGap + m.badge
+	}
+	return needed <= width
 }
 
 // readmitDropped gives a column the drop pass took out back whatever room a

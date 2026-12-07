@@ -145,7 +145,8 @@ $ just live --size 101x30 --config fable.toml --clauth hack/live/clauth-model-wi
 ```
 
 Its windows carry no reset time, so the reset column is empty. A copy with
-`resets_at` a few hours ahead shows the column giving way to the figure.
+`resets_at` a few hours ahead shows the two gauges shortening to five cells to
+make room for it, and at 80x24 both gauges gone (#396).
 
 ## `--slow-startup`: the rows that are only on screen for a moment
 

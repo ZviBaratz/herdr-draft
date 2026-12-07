@@ -656,6 +656,17 @@ typed. v2 §3 rule 1 — rows stay quiet.
 `█` filled, `░` empty, ten cells, whole blocks. Eighths render inconsistently
 across fonts and buy nothing at this size.
 
+> **Amended, #396 (2026-12-07): ten cells, or five, or none.** An account
+> list that does not fit with ten-cell gauges draws both at five, where one
+> cell is 20%, and one that still does not fit draws neither. Both always
+> have the same width, and a gauge is never drawn without its figure. Only
+> then does the list give up the reset time, and after it the session model's
+> window. A list that fits with ten cells is unchanged. With an account picker
+> that has not refused, the gauges allow for an `auto` badge naming the
+> longest profile, so the figures do not move when the picker answers; the
+> other columns are fitted to the badge that is drawn. `AccountField`
+> makes the choice; the list widget still knows nothing of gauges or of `auto`.
+
 It returns plain text into a `Cell`, so the picker tones and aligns it like
 any other column. Colour the *word* — the `Badge` in `ToneWarning` /
 `ToneDanger` — not the bar.
@@ -868,7 +879,9 @@ nobody remembers.
 > read `7d 65%` while that window is spent. When the session launches with a
 > model that has a window of its own, the row carries it after the shared
 > week, and so does §10.2's list, as a figure with no gauge: a third gauge
-> does not fit at the popup's width. The figure is drawn whole or dropped.
+> does not fit at the popup's width. The figure is drawn whole or dropped,
+> and since #396 (2026-12-07) the two gauges and the reset time go before it
+> does (§8.6).
 > Every other per-model window is still left out.
 
 ### 10.2 The panel

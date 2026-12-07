@@ -60,6 +60,13 @@ const (
 	// the picker answering. Not blank: a row that empties and refills reads as
 	// a glitch, where a row that says it is asking reads as work.
 	accountAutoPending = "asking the picker…"
+	// accountAutoPendingBadge is the same state as the auto entry's badge in
+	// the panel's list. Short for accountAutoRefusedBadge's reason: every row
+	// is held clear of the widest badge, and accountAutoPending there is wider
+	// than most answers. It shortened or dropped the gauges until the picker
+	// answered, and the figures then slid sideways (#396). The row above the
+	// list says the rest.
+	accountAutoPendingBadge = "asking…"
 	// accountAutoRefusedBadge is the auto row's badge in the panel's list
 	// when the picker refused. One short word, because every row of the list
 	// is held clear of the widest badge: the reason itself is a sentence, and
@@ -186,8 +193,9 @@ const (
 // clauth also reports a weekly window per model, such as "7d fable". Which
 // of those applies depends on the session's model, so it is not in this
 // list: the app layer names it (SetSessionModelWindow, #385), and the field
-// draws it as a figure after these, with no gauge. A third gauge would cost
-// the panel the ten cells it does not have even at the popup's own width.
+// draws it as a figure after these, with no gauge. At the popup's own width
+// the list already shortens these two windows' gauges to fit that figure
+// (listContentFor), so there is no room for a third.
 // With no window named, the field draws only these two.
 //
 // A var rather than a const array because the row, the panel's cells and
@@ -201,13 +209,6 @@ var accountWindowLabels = []string{"5h", "7d"}
 // so the columns measure across every row (autoItem). The `active` row has
 // only the cell that names it, and so does a profile of a degraded status.
 var accountCellCount = 4 + 2*len(accountWindowLabels)
-
-// accountModelWindowDropBelow is the model window column's DropBelow: past
-// any width a cell can have, so the column is drawn whole or dropped and
-// never cut. `7d fab…` says nothing, and it hides the figure the column is
-// there for. widgets.Picker drops a column when what a squeeze would leave
-// of it falls below its DropBelow, and nothing a squeeze leaves reaches this.
-const accountModelWindowDropBelow = math.MaxInt
 
 const (
 	// accountRowLabel is v2's row label (v2 spec §6).
@@ -531,17 +532,20 @@ func (f *AccountField) SetPalette(p theme.Palette) {
 // window in accountWindowLabels, then the session model's own window as a
 // labelled percentage alone, then the reset time.
 //
+// What a list too narrow for all of them gives up, and in what order, is
+// listContentFor's: the gauges, the reset time, the model's window. The
+// model's window outlasts the reset because for a session that has one it
+// says more: it decides whether the session runs at all, where the reset
+// says when the five-hour window frees up.
+//
 // NOTHING flexes, which is a decision rather than an omission: the name is
 // the only column a reader picks a row BY, so it must be the last to give
 // up width, and the picker's fallback shrink order (right to left among
-// the inflexible) is exactly that -- the reset time goes first, then the
-// model's window, whole (accountModelWindowDropBelow), then the longer
-// shared window, and the name survives longest. The model's window sits
-// left of the reset because for a session that has one it says more: it
-// decides whether the session runs at all, where the reset says when the
-// five-hour window frees up. Flexing the name -- tried,
-// and it looks wrong at 40 cells -- elides every profile name to "…" while
-// "Max 20x" keeps every cell it asked for.
+// the inflexible) is exactly that for the columns listContentFor leaves --
+// the reset time goes first, then the longer shared window, and the name
+// survives longest. Flexing the name -- tried, and it looks wrong at 40
+// cells -- elides every profile name to "…" while "Max 20x" keeps every cell
+// it asked for.
 //
 // The percentage cells carry their own window LABEL ("5h 12%") rather than
 // relying on a heading row, because widgets.Picker has no heading row to
@@ -562,22 +566,18 @@ func accountColumns() []widgets.PickerColumn {
 		)
 	}
 	// `7d fable 38%`, empty on every row -- and so zero wide, gap and all --
-	// unless the app named a window for the session's model.
-	cols = append(cols, widgets.PickerColumn{DropBelow: accountModelWindowDropBelow})
-	// The reset time is the one column here that is genuinely optional,
-	// and the only one that declares a DropBelow to be cut down to (the
-	// model window column's says "whole or not at all"). At 80 cells the table
-	// does not fit and the shrink loop floored this column at one, so
-	// every row ended in a lone `…` -- three cells spent saying nothing,
-	// which is exactly what v3 spec §8.1 refuses for the badge. Below
-	// accountResetMinCells it is dropped outright instead.
+	// unless the app named a window for the session's model and the list has
+	// the room to draw it whole (listContentFor).
+	cols = append(cols, widgets.PickerColumn{})
+	// The reset time is the one column here the picker may drop, so the only
+	// one that declares a DropBelow. Without one the shrink loop floored it
+	// at a single cell in a narrow list, so every row ended in a lone `…` --
+	// three cells spent saying nothing, which is exactly what v3 spec §8.1
+	// refuses for the badge. Below accountResetMinCells it is dropped
+	// outright instead.
 	//
-	// The gauges and their percentages deliberately do NOT declare one,
-	// even though they are the columns a narrow panel squeezes next: a
-	// bar with no number beside it states a fraction of nothing, and the
-	// picker's drop pass has no way to say "these two go together". Below
-	// about seventy cells they still elide. That is a real limitation and
-	// it is recorded here rather than papered over.
+	// The gauges need none. By the time the picker has to take a cell from
+	// any column, listContentFor has already taken both gauges out (#69).
 	return append(cols, widgets.PickerColumn{Tone: widgets.ToneDim, DropBelow: accountResetMinCells})
 }
 
@@ -831,14 +831,10 @@ func (f *AccountField) SetProfiles(status clauth.Status, now time.Time) {
 // first SetProfiles: Selected()/Pin() always have a row to answer from),
 // by SetProfiles, and by commitPin, which needs only the ✓ to move.
 //
-// Always version 0: this field's picker version is held FIXED, so every
-// call after the first is a same-version refresh and preserves the cursor
-// by row ID (widgets.Picker.SetItems' own contract). That is what spec
-// §8's "clauth profiles ... form-open + on account focus" polling needs --
-// a re-poll must not bounce the user's cursor back to the top -- and what
-// lets commitPin repaint the marks without moving anything.
+// The list goes in whole, because no width is known here: Panel fits it to
+// the one it is given (listContentFor).
 func (f *AccountField) refreshItems() {
-	f.picker.SetItems(0, f.buildItems())
+	f.feedList(accountListWhole)
 }
 
 // buildItems builds the account picker's full item list: the "active"
@@ -855,10 +851,10 @@ func (f *AccountField) refreshItems() {
 // field_worktree.go's refreshBaseItems guards against for base refs via
 // an identical seen map, and field_issue.go's refreshItems guards against
 // for issues with an empty Identifier.
-func (f *AccountField) buildItems() []widgets.PickerItem {
+func (f *AccountField) buildItems(content accountListContent) []widgets.PickerItem {
 	items := make([]widgets.PickerItem, 0, len(f.status.Profiles)+2)
 	if f.pickerAvailable {
-		items = append(items, f.autoItem())
+		items = append(items, f.autoItem(content))
 	}
 	// The sentinel carries only the word: v3 spec §8.1 measures every
 	// column over the whole set, so a sentence in cell 1 would set the
@@ -882,7 +878,7 @@ func (f *AccountField) buildItems() []widgets.PickerItem {
 			continue
 		}
 		seen[p.Name] = true
-		items = append(items, f.profileItem(p))
+		items = append(items, f.profileItem(p, content))
 	}
 	return items
 }
@@ -900,7 +896,7 @@ func (f *AccountField) buildItems() []widgets.PickerItem {
 // it and slid the entire table eight cells sideways the moment the picker
 // answered. The one-line Row does spell the arrow out (autoRow) -- it has no
 // column to disturb.
-func (f *AccountField) autoItem() widgets.PickerItem {
+func (f *AccountField) autoItem(content accountListContent) widgets.PickerItem {
 	badge, marker := "", ""
 	// Toned per state, the way profileItem tones its own badge. All three
 	// states used to share ToneWarning -- Palette.Warning, whose documented
@@ -928,11 +924,11 @@ func (f *AccountField) autoItem() widgets.PickerItem {
 		// (refusalNotes): see accountAutoRefusedBadge.
 		badge, marker, tone = accountAutoRefusedBadge, markerWarning, widgets.ToneWarning
 	case f.preview.Pending:
-		// Muted: "asking the picker…" is texture while a subprocess runs, not
+		// Muted: "asking…" is texture while a subprocess runs, not
 		// a state anyone needs to act on.
-		badge = accountAutoPending
+		badge = accountAutoPendingBadge
 	case f.preview.Profile != "":
-		badge = accountAutoArrow[1:] + f.preview.Profile // "→ alpha-1", no leading pad: the badge column supplies its own.
+		badge = autoPickBadge(f.preview.Profile)
 		tone = widgets.ToneSuccess
 		// Success is for a pick with nothing to say about it. One the picker
 		// made with a reservation, or onto an account with a spent window, is
@@ -954,18 +950,26 @@ func (f *AccountField) autoItem() widgets.PickerItem {
 			cells = append(cells, "", "")
 			continue
 		}
-		cells = append(cells, gaugeBar(*pct/100, gaugeWidth), accountWindowPercent(label, *pct))
+		cells = append(cells, gaugeBar(*pct/100, content.gaugeCells), accountWindowPercent(label, *pct))
+	}
+	modelWindow := ""
+	if content.modelWindow {
+		modelWindow = f.autoModelWindowCell()
 	}
 
 	return widgets.PickerItem{
 		ID:        accountAutoID,
-		Cells:     append(cells, f.autoModelWindowCell(), ""),
+		Cells:     append(cells, modelWindow, ""),
 		Badge:     badge,
 		BadgeTone: tone,
 		Marker:    marker,
 		Current:   f.auto,
 	}
 }
+
+// autoPickBadge is the auto entry's badge for a picked profile, `→ alpha-1`:
+// accountAutoArrow without its leading pad, which the badge column supplies.
+func autoPickBadge(profile string) string { return accountAutoArrow[1:] + profile }
 
 // autoPickNeedsAttention reports whether the picked account is one to mark:
 // the picker gave the pick a class of its own, or a window it reported --
@@ -986,10 +990,10 @@ func (f *AccountField) autoPickNeedsAttention() bool {
 // pickNote is the line beneath the list for what its columns cannot show
 // about the picked account: the picker's class, and the session model's
 // window when that is a spent one. "" when there is neither. The shared
-// windows are not repeated, since the auto row's own gauges show them.
+// windows are not repeated, since the auto row's own figures show them.
 //
 // The model's window is named here even when the list has a column for it
-// (#385), because that column is dropped whole where it does not fit and the
+// (#385), because that column is left out where it does not fit and the
 // auto entry fills it only when the app named a window too
 // (autoModelWindowCell). This line is the one place a spent window the
 // picker reported is said at every width.
@@ -1069,7 +1073,7 @@ func (f *AccountField) autoWindowPct(i int) *float64 {
 // (v3 spec §10.3). Before Pin() became a deliberate commit they would have
 // been the same row by construction, which is why AccountField was left
 // out of §8.2's first Current pass.
-func (f *AccountField) profileItem(p clauth.Profile) widgets.PickerItem {
+func (f *AccountField) profileItem(p clauth.Profile, content accountListContent) widgets.PickerItem {
 	current := p.Name == f.pinned
 	if f.status.Degraded {
 		return widgets.PickerItem{ID: p.Name, Cells: []string{p.Name}, Current: current}
@@ -1102,12 +1106,21 @@ func (f *AccountField) profileItem(p clauth.Profile) widgets.PickerItem {
 			cells = append(cells, "", "")
 			continue
 		}
-		cells = append(cells, gaugeBar(w.UtilizationPct/100, gaugeWidth), accountWindowPercent(label, w.UtilizationPct))
+		cells = append(cells, gaugeBar(w.UtilizationPct/100, content.gaugeCells), accountWindowPercent(label, w.UtilizationPct))
+	}
+	// A part the list gives up is an empty cell on every entry, which makes
+	// its column zero wide, gap and all.
+	modelWindow, reset := "", ""
+	if content.modelWindow {
+		modelWindow = f.modelWindowCell(p)
+	}
+	if content.reset {
+		reset = f.resetHint(p)
 	}
 
 	return widgets.PickerItem{
 		ID:        p.Name,
-		Cells:     append(cells, f.modelWindowCell(p), f.resetHint(p)),
+		Cells:     append(cells, modelWindow, reset),
 		Badge:     warning,
 		BadgeTone: tone,
 		Marker:    marker,
@@ -1768,6 +1781,7 @@ func (f *AccountField) Panel(w, h int) string {
 	f.pickerRowsShown = 0
 	if rows := h - 1 - len(notes); f.Enabled() && rows > 0 {
 		f.pickerRowsShown = rows
+		f.feedList(f.listContentFor(panelInner(w), rows))
 		lines = append(lines, panelPickerLines(f.picker, w, rows, "row:"+f.ID()+":", f.palette)...)
 	}
 	for len(lines) < h-1-len(notes) {
