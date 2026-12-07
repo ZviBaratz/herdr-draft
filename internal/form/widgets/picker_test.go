@@ -1337,20 +1337,28 @@ func TestPicker_CursorRowFillIsFlooredAgainstThePanel(t *testing.T) {
 func colorsEqualForTest(a, b theme.Color) bool { return ansiBg(a) == ansiBg(b) }
 
 // discouragedPair is a list with a cursor row and, below it, one row with a
-// text and a muted column, a mark and a badge, which is discouraged or not.
+// text column, one in every other tone, a mark and a badge, which is
+// discouraged or not.
 func discouragedPair(discouraged bool) *Picker {
 	p := NewPicker(testPalette())
-	p.SetColumns(PickerColumn{}, PickerColumn{Tone: ToneMuted}, PickerColumn{Tone: ToneDim})
+	columns := []PickerColumn{{}}
+	cursorRowCells, pairedRowCells := []string{"herdr"}, []string{"herdr-draft"}
+	for tone := ToneDefault + 1; tone <= ToneDanger; tone++ {
+		columns = append(columns, PickerColumn{Tone: tone})
+		cursorRowCells = append(cursorRowCells, "one")
+		pairedRowCells = append(pairedRowCells, "two")
+	}
+	p.SetColumns(columns...)
 	p.SetItems(1, []PickerItem{
-		{ID: "1", Cells: []string{"herdr", "plan", "in 2h"}},
-		{ID: "2", Cells: []string{"herdr-draft", "team", "in 4h"}, Marker: "!", Badge: "spent", BadgeTone: ToneDanger, Discouraged: discouraged},
+		{ID: "1", Cells: cursorRowCells},
+		{ID: "2", Cells: pairedRowCells, Marker: "!", Badge: "spent", BadgeTone: ToneDanger, Discouraged: discouraged},
 	})
 	return p
 }
 
 // A discouraged item's text cells are drawn in the dim tone and nothing else
-// about it moves (#398): a muted cell is quieter than dim already, and the
-// mark and the badge say why the item is discouraged.
+// about it moves (#398). A column in any other tone keeps it, and the mark and
+// the badge say why the item is discouraged.
 func TestPicker_DiscouragedItemDimsItsTextCellsAlone(t *testing.T) {
 	const width = 60
 	foreground := func(c theme.Color, text string) string { return lipgloss.NewStyle().Foreground(c).Render(text) }

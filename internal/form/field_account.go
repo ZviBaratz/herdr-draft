@@ -1141,9 +1141,10 @@ func (f *AccountField) profileItem(p clauth.Profile, content accountListContent)
 // ones autoPickNeedsAttention reads from the picker's answer.
 //
 // It is narrower than the mark. A window of another model marks the entry and
-// does not dim it, because the account can still run this session. Neither
-// `expired` nor a state this form does not recognise dims one: the launch
-// refreshes the first, and nothing is known about the second.
+// does not dim it, because the account can still run this session. With no
+// window known to be the session model's, no model's window dims an entry.
+// Neither `expired` nor a state this form does not recognise dims one: the
+// launch refreshes the first, and nothing is known about the second.
 //
 // The session decides, not the screen: the model's window counts also where
 // the list has no room to draw it.

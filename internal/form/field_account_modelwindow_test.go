@@ -161,8 +161,10 @@ func TestAccountListWithoutTheSessionModelsWindowIsUnchanged(t *testing.T) {
 
 // The figure is drawn whole or not at all. Cut, `7d fab…` says nothing, and
 // it would hide the one number the column exists to show. And when it is
-// not drawn, the list reads exactly as it would without it: the room the
-// figure could not use goes back to the columns it was taken from.
+// not drawn, the list has the columns it would have without it: the room the
+// figure could not use goes back to the columns it was taken from. The colours
+// are compared too, which works because alpha-1 is dim on both sides here. An
+// account spent for that model alone would be dim on one side only (#398).
 func TestAccountPanelDrawsTheModelWindowWholeOrNotAtAll(t *testing.T) {
 	f := accountFieldOver(modelWindowStatusDimForAnyModel(), fableWindowLabel)
 	without := accountFieldOver(modelWindowStatusDimForAnyModel(), "")

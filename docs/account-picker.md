@@ -61,8 +61,9 @@ not come back at that time, so the entry shows none.
 **A dim entry** is an account that is unlikely to run this session now. It is
 marked `auth failed`, or its `5h` window, its `7d` window or the window of the
 session's model is at 95% or more. An entry that is `rate limited` only for
-another model stays bright, because this session can still run there. A dim
-entry can still be pinned.
+another model stays bright, because this session can still run there. When
+herdr-draft cannot tell which window is the model's, no model's window makes an
+entry dim. A dim entry can still be pinned.
 
 A window is the model's when its label is `7d` followed by a word of the
 model's name: `fable` and `claude-fable-5-2` both find `7d fable`, and

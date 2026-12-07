@@ -88,7 +88,7 @@ for why a heading here may read `unreleased`.
   warning colour at 95% or more. In the list it is a figure without a gauge,
   after the shared week, and the bars and the reset time give up the cells
   it needs (#396). Where it still does not fit, in a narrow terminal, it is
-  dropped whole and the list reads as before. A window is the model's
+  dropped whole and the list has the columns it had. A window is the model's
   when its label is `7d` and a word of the model's name, so `fable`,
   `claude-fable-5-2` and `fable[1m]` all find `7d fable`. With no model on
   the launch, no window of the model's own, or more than one that could be,

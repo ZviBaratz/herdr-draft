@@ -122,6 +122,31 @@ func TestAccountIsDimOnlyForWhatStopsThisSession(t *testing.T) {
 	}
 }
 
+// A degraded status is drawn as names alone, so it dims none of them. The
+// windows and auth states are still there to be read: clauth.ParseStatus keeps
+// what it can parse of a schema it does not know.
+func TestAccountDegradedStatusDimsNothing(t *testing.T) {
+	palette := theme.Default()
+	status := clauth.Status{Schema: 2, Profiles: []clauth.Profile{
+		{Name: "dead-login", AuthStatus: clauth.AuthBroken},
+		{Name: "spent-window", AuthStatus: clauth.AuthOK, Windows: []clauth.Window{{Label: "5h", UtilizationPct: 100}}},
+	}}
+	for _, tc := range []struct {
+		degraded  bool
+		colorName string
+		color     theme.Color
+	}{
+		{false, "DimText", palette.DimText}, // the same two accounts, or the half below proves nothing
+		{true, "Text", palette.Text},
+	} {
+		status.Degraded = tc.degraded
+		f := accountFieldOver(status, "")
+		for _, profile := range status.Profiles {
+			assertDrawnIn(t, rawPanelLineOf(t, f, popupPanelWidth, profile.Name), tc.colorName, tc.color, profile.Name)
+		}
+	}
+}
+
 // The session's model decides, so changing it dims a row and makes it bright
 // again. That holds where the list has no room to draw the model's window:
 // the rule is about the session, not about the screen.

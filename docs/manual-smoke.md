@@ -509,8 +509,9 @@ popup path.
    window). A profile at or past 95% reads
    `rate limited`; at 100% only, it is the pre-v3 threshold and a
    regression. Such a profile shows a reset only when the window it belongs
-   to is the only one at or past 95% (#399). Its name and figures are dim,
-   unless the only window at or past 95% is another model's (#398).
+   to is the only one at or past 95% (#399). Its name and figures are dim
+   while the cursor is elsewhere, unless every window at or past 95% is
+   another model's (#398).
 10. `⌃S` to submit (or `⇥` to the create button and `↵`).
 
 **Expected:** the screen replaces the row stack with the progress stack —

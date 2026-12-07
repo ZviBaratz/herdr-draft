@@ -252,10 +252,11 @@ type PickerItem struct {
 	// Discouraged marks an item that can be chosen but that nothing
 	// recommends now, such as an account with no quota left (#398). The whole
 	// row is dim: each cell that would be in ToneDefault is in ToneDim. A
-	// column with any other tone keeps it, because a ToneMuted cell is quieter
-	// than dim already. The mark and the badge keep their colours, since they
-	// say why. The cursor row and a match are drawn as on any other item, and
-	// nothing is disabled.
+	// column with any other tone keeps it: ToneDim and ToneMuted are no
+	// brighter than that already, and a colour such as ToneBranch says what the
+	// cell is. The mark and the badge keep their colours, since they say why.
+	// The cursor row and a match are drawn as on any other item, and nothing is
+	// disabled.
 	Discouraged bool
 	// Match is the span to highlight, for v3 spec §8.4. Ownership, since
 	// two parties can fill it: applyFilter computes it for every item it
