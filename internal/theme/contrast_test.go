@@ -17,6 +17,11 @@ import (
 // overlay0 clears it as translated (worst case nord, 1.69:1), so this is a
 // pure assertion on the table. Its job is to stop a theme added later from
 // reintroducing the invisible-rule defect.
+//
+// It is a floor for an edge and far too low for a word, so it covers Overlay0
+// only while Overlay0 draws no words (#306). internal/form's
+// TestFrames_DrawNoWordInTheStrokeColour and
+// TestStrokeColourIsNamedByStrokesAlone hold that half.
 const overlay0ContrastFloor = 1.6
 
 // contrastAssertionEpsilon absorbs float noise so a value sitting exactly on

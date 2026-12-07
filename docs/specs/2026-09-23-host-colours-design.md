@@ -512,6 +512,12 @@ the mild one.
   theme — v3 spec §5.3a asserts 1.6:1 against the *table* instead, which a
   host palette has no equivalent of. Decision 4 asks whether to accept the
   resulting divergence (labels walk dark on a light host, rules stay light).
+
+  > **Amended, #306 (2026-12-07).** `Overlay0` also drew the lists' secondary
+  > words when this was written, so on such a host those words stayed light
+  > too. They are in `DimText` now and walk with the labels. What stays light
+  > is strokes alone: the rules, the scrollbar thumb and the account list's
+  > gauges.
 - **`Border`** keeps ANSI 8. It is the deliberately near-invisible fill, has
   no floor on any theme, and gaining one here would make the scrollbar track
   louder than every other palette draws it.

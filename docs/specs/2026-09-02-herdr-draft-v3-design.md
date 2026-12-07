@@ -194,6 +194,19 @@ is why a panel row reads as one flat wall of same-weight text. herdr uses
 `text` / `subtext0` / `overlay0` inside a *single* list row
 (`herdr:src/ui/dialogs.rs:487-500`).
 
+> **Amended, #306 (2026-12-07): `Overlay0` draws strokes and no words.** The
+> middle text tier is gone, and a list has two text tones, `Text` and
+> `DimText`. §5.3a's 1.6:1 is a floor for a rule, and nothing measured the
+> words: identifiers, states and plans were under 3:1 on 11 of the 17
+> measurable builtins, and 1.69:1 on nord. They are in `DimText` now, which
+> has been held to 3:1 on every ground since #299. On catppuccin an issue's
+> identifier goes from 3.59:1 to 7.89:1, and its status on the cursor row
+> from 2.57:1 to 5.65:1. The rules, the scrollbar thumb and the account
+> list's gauges (§8.6) stay in `Overlay0`, and no colour or floor changes.
+> On `terminal` the two fields are the same ANSI 7, so the words change only
+> where the host's answer makes the form replace `DimText` (host-colours spec
+> §5.3).
+
 It needs an entry in all 18 builtins (`palette.go:118-235`), a key in
 `applyOverrideKey`, and decoding in `herdrThemeCustom`.
 
@@ -920,8 +933,8 @@ clock inside the view.
 > and leaves it bright, and so do `expired` and a state the form does not
 > recognise. When the form cannot tell which window is the model's, no
 > model's window dims a row. The `!` and the badge keep their colours. The
-> plan and the gauges stay in `Overlay0`, which is never brighter than
-> `DimText`. The cursor row (§8.2) is drawn as any other, `auto` and `active`
+> plan is in `DimText` (#306) and the gauges in `Overlay0` on every row, dim
+> or not, so it is the name and the figures that differ. The cursor row (§8.2) is drawn as any other, `auto` and `active`
 > are never dim, and a dim row can still be pinned. The list widget also
 > keeps the colour of a `✓` and of a match (§8.4) on a dim row. This list
 > shows neither there: a dim row's `!` takes the place of its `✓`, and

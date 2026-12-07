@@ -618,8 +618,8 @@ active_row_bg = "#45475a"
 | `accent` | the create button, the active chip, the characters a filter matched |
 | `panel_bg` | the background |
 | `text` | values |
-| `dim_text` | row labels, hints and other secondary text |
-| `overlay0` | the rules between sections, column headings, the scrollbar thumb |
+| `dim_text` | row labels, hints and other secondary text, such as the identifiers and states in a list |
+| `overlay0` | the rules between sections, the scrollbar thumb, the bars in the account list |
 | `danger` | failures and refusals |
 | `success` | success marks, the picker badge |
 | `warning` | rate-limited, expired and degraded states |

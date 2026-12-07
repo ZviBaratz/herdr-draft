@@ -177,9 +177,9 @@ func NewTitleField(palette theme.Palette) *TitleField {
 	// title is compared against -- survives longest.
 	f.list.SetColumns(
 		widgets.PickerColumn{},
-		widgets.PickerColumn{Tone: widgets.ToneMuted},
-		widgets.PickerColumn{Tone: widgets.ToneMuted, DropBelow: titleSessionPanesMinCells},
-		widgets.PickerColumn{Tone: widgets.ToneMuted, DropBelow: titleSessionRepoMinCells},
+		widgets.PickerColumn{Tone: widgets.ToneDim},
+		widgets.PickerColumn{Tone: widgets.ToneDim, DropBelow: titleSessionPanesMinCells},
+		widgets.PickerColumn{Tone: widgets.ToneDim, DropBelow: titleSessionRepoMinCells},
 	)
 	return f
 }

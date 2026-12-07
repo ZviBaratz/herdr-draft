@@ -125,6 +125,14 @@ for why a heading here may read `unreleased`.
   another model stays bright, and so does an `expired` one. The `!` and the
   words at the right keep their colours, and a dim account can still be
   pinned.
+- **The quiet words in a list are easier to read** (#306). An issue's
+  identifier and status, a session's state, pane count and repository, an
+  account's plan and the `asking…` beside `auto` were drawn in the colour of
+  the rules, which is chosen for lines and not for text. On most themes that
+  was hard to read, and on nord close to invisible. They are now in the same
+  dim colour as the row labels. The rules, the scrollbar and the account
+  list's bars look as before. If you set `overlay0` in `[palette]` to change
+  those words, set `dim_text` now.
 
 ### Fixed
 

@@ -818,15 +818,15 @@ func (s *chipRowSection) Panel(w, h int) string {
 // one at an ordinary size and one with room to spare.
 func buildEmptyForm(palette theme.Palette) Model {
 	issue := widgets.NewPicker(palette)
-	issue.SetColumns(widgets.PickerColumn{Tone: widgets.ToneMuted}, widgets.PickerColumn{Flex: true})
+	issue.SetColumns(widgets.PickerColumn{Tone: widgets.ToneDim}, widgets.PickerColumn{Flex: true})
 	// Current, not a "✓" Marker: v3 spec §8.2 gives the current-value
 	// glyph to Current and reserves Marker for the attention "!", so a
 	// literal check mark here would now collide with the glyph the picker
 	// draws itself.
 	issue.SetItems(1, []widgets.PickerItem{
-		{ID: "eng-100", Cells: []string{"ENG-100", "Fix login bug"}, Badge: "In Progress", BadgeTone: widgets.ToneMuted},
-		{ID: "eng-101", Cells: []string{"ENG-101", "Add dark mode"}, Badge: "Todo", BadgeTone: widgets.ToneMuted, Current: true},
-		{ID: "eng-102", Cells: []string{"ENG-102", "Refactor auth"}, Badge: "Todo", BadgeTone: widgets.ToneMuted},
+		{ID: "eng-100", Cells: []string{"ENG-100", "Fix login bug"}, Badge: "In Progress", BadgeTone: widgets.ToneDim},
+		{ID: "eng-101", Cells: []string{"ENG-101", "Add dark mode"}, Badge: "Todo", BadgeTone: widgets.ToneDim, Current: true},
+		{ID: "eng-102", Cells: []string{"ENG-102", "Refactor auth"}, Badge: "Todo", BadgeTone: widgets.ToneDim},
 	})
 
 	agent := widgets.NewChipRow(palette)
