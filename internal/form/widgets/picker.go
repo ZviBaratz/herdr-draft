@@ -84,12 +84,13 @@ const (
 	// undeclared column is a plain-text column.
 	ToneDefault Tone = iota
 	// ToneDim is Palette.DimText, for text that is present but secondary:
-	// identifiers, states, plans. It is the quietest tone a word can have.
+	// identifiers, states, plans. No text tone sits below it. kanagawa-lotus
+	// alone gives it more contrast than its Text (#309).
 	ToneDim
 	// ToneStroke is Palette.Overlay0, for a column of bars, such as the
 	// account list's gauges. Never for a word (#306): Overlay0's only floor is
 	// the one for an edge the eye has to catch (v3 spec §5.3a), and a word in
-	// it was as low as 1.69:1.
+	// it was as low as 1.27:1, nord's badge on the cursor row.
 	ToneStroke
 	// ToneAccent is Palette.Accent.
 	ToneAccent

@@ -934,9 +934,9 @@ clock inside the view.
 > recognise. When the form cannot tell which window is the model's, no model's
 > window dims a row. The `!` and the badge keep their colours. The plan is in
 > `DimText` (#306) and the gauges in `Overlay0` on every row, dim or not, so
-> it is the name and the figures that differ. The cursor row (§8.2) is drawn
-> as any other, `auto` and `active` are never dim, and a dim row can still be
-> pinned. The list widget also keeps the colour of a `✓` and of a match (§8.4)
+> it is the name and the figures that differ. Under the cursor (§8.2) a dim
+> row is drawn as a bright one is. `auto` and `active` are never dim, and a
+> dim row can still be pinned. The list widget also keeps the colour of a `✓` and of a match (§8.4)
 > on a dim row. This list shows neither there: a dim row's `!` takes the place
 > of its `✓`, and nothing filters it.
 
