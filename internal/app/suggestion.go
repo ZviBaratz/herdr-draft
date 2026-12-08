@@ -473,8 +473,7 @@ func (m *Model) putBackOwnForm() (projectReplaced bool, baseCheck tea.Cmd) {
 	}
 	undone := m.landing
 	projectReplaced = m.undoMovesProject()
-	staysOnOwnProject := !projectReplaced && !m.projectMadeYours()
-	worktreeGoesBack := m.worktreeIsSuggested() && staysOnOwnProject
+	worktreeGoesBack := m.worktreeIsSuggested() && !projectReplaced && !m.projectMadeYours()
 	options := m.suggestedOptions()
 	// A suggested toggle that stays is still nobody's choice: a create does
 	// not remember it (suggest spec §10.3), and it ends with its project.
@@ -496,8 +495,8 @@ func (m *Model) putBackOwnForm() (projectReplaced bool, baseCheck tea.Cmd) {
 		m.worktree.SetOn(undone.own.worktreeOn)
 	}
 	baseGaveUpSince := m.uncheckedBaseRef != "" && undone.own.uncheckedBaseRef == ""
-	if staysOnOwnProject && baseGaveUpSince && !m.baseTouched {
-		// A landing that came back to this project checked its base again. A
+	if baseGaveUpSince && !m.baseTouched {
+		// A landing that went back to this project checked its base again. A
 		// create is refused while that is unknown, and it was not before. Not
 		// for a base the user picked, which scheduleBaseSettle does not check.
 		m.uncheckedBaseRef = ""

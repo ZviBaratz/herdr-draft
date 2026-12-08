@@ -1608,10 +1608,16 @@ func TestUndo_AsksAgainAboutABaseWhoseCheckGaveUp(t *testing.T) {
 		m, cmd := land(t, m, moveTo(m, webRepo))
 		m = answerAll(t, m, cmd)
 		m, _ = land(t, m, back)
-		if m = gaveUp(m); !m.baseUnknown() {
-			t.Fatal("setup: the base check did not give up")
+		m = pressKeys(t, gaveUp(m), "prompt", rn('x'), keyBackspace) // So that no row has moved since.
+		if !strings.Contains(focusedFrame(t, m, "worktree"), "couldn't check") {
+			t.Fatal("setup: the form does not say that the base check gave up")
 		}
 		m, cmd = m.undoSuggestion()
+		m.worktree.SetOn(true) // The line shows only under a worktree.
+		if strings.Contains(focusedFrame(t, m, "worktree"), "couldn't check") {
+			t.Error("the form still refuses a base that is being checked again")
+		}
+		m.worktree.SetOn(false)
 		if m.baseUnknown() || !m.baseSettlePending() {
 			t.Errorf("after the undo the base is unknown %v, being checked %v; want it checked again", m.baseUnknown(), m.baseSettlePending())
 		}
@@ -1655,6 +1661,34 @@ func TestUndo_AsksAgainAboutABaseWhoseCheckGaveUp(t *testing.T) {
 			t.Error("undo let a create branch from a picked base nobody could check")
 		}
 	})
+}
+
+// TestSecondLanding_ThatBringsNothing still takes the first one off, so it is
+// a landing, and its checks are owed.
+func TestSecondLanding_ThatBringsNothing(t *testing.T) {
+	m, _ := land(t, apiForm(t), suggestion{project: apiRepo, title: "Export button"})
+	m, checks := land(t, m, suggestion{project: apiRepo})
+	if m = answerAll(t, m, checks); m.title.Value() != "" || m.worktree.Branch() != "" {
+		t.Errorf("title %q, branch %q: want the user's own form", m.title.Value(), m.worktree.Branch())
+	}
+}
+
+// TestLanding_BringsTheOwnProjectsFirstCheck: asked as the popup opened, about
+// a project whose own check is still out. The answer's check is the one that
+// counts, so everything a project's check leads to has to follow from it.
+func TestLanding_BringsTheOwnProjectsFirstCheck(t *testing.T) {
+	git := suggestionGit()
+	git.listBranchesResult = []string{"api-only"}
+	m := newTestModel(t, testSetup{Git: git, Ctx: herdrc.Context{WorkspaceCwd: apiRepo}})
+	m, cmd := land(t, m, moveTo(m, apiRepo))
+	m = answerAll(t, m, cmd)
+	m.worktree.SetOn(true)
+	if m.dirCheckPending() || !strings.Contains(focusedFrame(t, m, "worktree"), "api-only") {
+		t.Errorf("check pending %v, and the panel reads\n%s", m.dirCheckPending(), focusedFrame(t, m, "worktree"))
+	}
+	if m, _ = m.undoSuggestion(); m.dir.Value() != apiRepo || m.dirCheckPending() {
+		t.Errorf("undo left %q with its check pending %v", m.dir.Value(), m.dirCheckPending())
+	}
 }
 
 // TestSecondLanding_KeepsTheOwnBehindNote: the line about the own project's
