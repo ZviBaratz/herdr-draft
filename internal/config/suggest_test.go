@@ -16,6 +16,9 @@ func TestLoad_SuggestTable(t *testing.T) {
 	}{
 		{"no table", "branch_prefix = \"you/\"\n", SuggestConfig{}},
 		{"an empty table is the switch", "[suggest]\n", SuggestConfig{Configured: true}},
+		// Kept, so that suggest.CheckSettings refuses it: read as unset, it
+		// would let another login pay.
+		{"a blank account_dir is not a missing one", "[suggest]\naccount_dir = \"  \"\n", SuggestConfig{Configured: true, AccountDir: "  "}},
 		{"every key", "[suggest]\non_tab = true\naccount_dir = \"~/src\"\ncommand = [\"my-suggester\", \"--fast\"]\n",
 			SuggestConfig{Configured: true, OnTab: true, AccountDir: filepath.Join(home, "src"), Command: []string{"my-suggester", "--fast"}}},
 	} {

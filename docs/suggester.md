@@ -21,7 +21,8 @@ on_tab = false                 # ⇥ out of the prompt asks too
 ```
 
 - **`account_dir`** needs a [`[clauth] picker`](account-picker.md). Without
-  one, or with clauth turned off, every suggestion is refused with that reason. No other login is tried.
+  one, or with clauth turned off, every suggestion is refused with that
+  reason. No other login is tried.
 - **`command`** replaces the built-in suggester whole, including how it is
   paid for. Setting `account_dir` as well refuses every suggestion.
   `command = []` is the same as leaving it out.
@@ -75,6 +76,10 @@ without a shell, in the plugin's state directory (or an empty temporary one,
 when there is none), with the popup's environment. Name a program on your
 `PATH` or write its full path: `./my-suggester` and `~/bin/my-suggester` are
 refused.
+
+If your program passes the question on to an agent such as `claude -p`, deal
+with `@` first: Claude Code replaces `@/some/file` in a prompt with that
+file's contents, and the prompt may hold text somebody else wrote.
 
 ### The question
 

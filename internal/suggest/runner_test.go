@@ -212,9 +212,9 @@ func TestClaude_IsSentNoMention(t *testing.T) {
 }
 
 // TestClaude_VerboseOutput: a user's own settings can make claude print every
-// message, the result last.
+// message, the result among them.
 func TestClaude_VerboseOutput(t *testing.T) {
-	stubClaude(t, `printf '%s' '[{"type":"system"},{"type":"result","is_error":false,"result":"{\"title\":\"export button\"}"}]'`)
+	stubClaude(t, `printf '%s' '[{"type":"system"},{"type":"result","is_error":false,"result":"{\"title\":\"export button\"}"},{"type":"system"}]'`)
 	answer, err := mustNew(t, config.Config{}, realDir(t), "").Suggest(context.Background(), privateQuestion())
 	if err != nil || answer.Title != "export button" {
 		t.Errorf("Suggest = %+v, %v", answer, err)
@@ -228,6 +228,7 @@ func TestClaude_Failures(t *testing.T) {
 		{"an error in its JSON, and exit 0", `printf '%s' '{"is_error":true,"result":"Not logged in"}'`, "Not logged in"},
 		{"an error of a kind with no result", `printf '%s' '{"is_error":true,"errors":["This login is disabled","ask an admin"]}'; exit 1`,
 			"This login is disabled; ask an admin"},
+		{"a list with no result", `echo '[{"type":"system","result":"{}"}]'`, ErrNotJSON.Error()},
 		{"an empty list", `echo '[]'`, ErrNotJSON.Error()},
 		{"an error in its JSON with no text", `printf '%s' '{"is_error":true}'; echo 'broken pipe' >&2; exit 1`, "broken pipe"},
 		{"an error in its JSON with no text, and exit 0", `printf '%s' '{"is_error":true}'`, "claude reported an error without a reason"},
@@ -374,16 +375,17 @@ func TestSuggest_EndsWithItsContext(t *testing.T) {
 			}
 		})
 	}
+	if processLimit != Limit {
+		t.Errorf("a program may run for %s, want %s", processLimit, Limit)
+	}
 	t.Run("a caller that brings no limit", func(t *testing.T) {
+		shippedLimit := processLimit
 		processLimit = 100 * time.Millisecond
-		t.Cleanup(func() { processLimit = Limit })
+		t.Cleanup(func() { processLimit = shippedLimit })
 		if _, err := suggester.Suggest(context.Background(), privateQuestion()); !errors.Is(err, ErrNoAnswer) {
 			t.Errorf("err = %v, want ErrNoAnswer", err)
 		}
 	})
-	if processLimit != Limit {
-		t.Errorf("a program may run for %s, want %s", processLimit, Limit)
-	}
 	if want := "no answer in 10 seconds"; ErrNoAnswer.Error() != want {
 		t.Errorf("ErrNoAnswer = %q, want %q", ErrNoAnswer, want)
 	}
@@ -459,5 +461,18 @@ func TestOpenWorkDir(t *testing.T) {
 	t.Setenv("TMPDIR", "state") // under the popup's own directory
 	if dir, _, err := openWorkDir(""); !errors.Is(err, errNoWorkDir) {
 		t.Errorf("with a relative TMPDIR: openWorkDir = %q, %v; want errNoWorkDir", dir, err)
+	}
+}
+
+// TestRun_LeavesNoDirectoryBehind: the call itself cleans up the stand-in.
+func TestRun_LeavesNoDirectoryBehind(t *testing.T) {
+	path, record := stubProgram(t, "my-suggester", `echo '{}'`)
+	t.Setenv("TMPDIR", realDir(t))
+	if _, err := mustNew(t, commandConfig(path), "", "").Suggest(context.Background(), privateQuestion()); err != nil {
+		t.Fatal(err)
+	}
+	dir := strings.TrimSpace(record.read(t, "dir"))
+	if filepath.Dir(dir) != os.TempDir() || isDirectory(dir) {
+		t.Errorf("it ran in %s, want a directory in %s that is gone now", dir, os.TempDir())
 	}
 }

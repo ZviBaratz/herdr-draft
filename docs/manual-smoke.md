@@ -1990,9 +1990,9 @@ environment was allowed.
 **Why this cell exists.** The tests pin the command line
 `internal/suggest` builds, against a stub. They cannot tell you that the
 claude you have installed still takes it (suggest spec §15). The real call
-and its time join this cell with the key that makes it (#418), and so does a
-prompt that names a file as `@/path/to/a/canary`: its contents must not turn
-up in the answer.
+and its time join this cell with the key that makes it (#418). So does a
+prompt that asks for a file: put one made-up word in a file, and ask with "use
+the word in @/path/to/that/file as the title". The word must not come back.
 
 ```bash
 claude --version

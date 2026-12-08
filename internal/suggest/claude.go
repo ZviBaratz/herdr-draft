@@ -122,7 +122,8 @@ func withoutMentions(question []byte) []byte {
 
 // claudeResult is the part of `--output-format json` this package reads.
 type claudeResult struct {
-	IsError bool `json:"is_error"`
+	Type    string `json:"type"`
+	IsError bool   `json:"is_error"`
 	// Result is the model's text, or the error's when IsError.
 	Result string `json:"result"`
 	// Errors holds the error's text for the kinds of error that have no
@@ -135,16 +136,27 @@ func (r claudeResult) reason() string {
 	return cleanLine(cmp.Or(r.Result, strings.Join(r.Errors, "; ")))
 }
 
+// resultMessageType is the `type` of the message that carries the result.
+const resultMessageType = "result"
+
 // decodeClaudeResult reads claude's output: one object, or, when the user's
-// settings make claude verbose, a list of messages that ends with it.
+// settings make claude verbose, a list of messages with that object in it.
 func decodeClaudeResult(stdout []byte) (claudeResult, error) {
 	var messages []json.RawMessage
-	if err := json.Unmarshal(stdout, &messages); err == nil && len(messages) > 0 {
-		stdout = messages[len(messages)-1]
+	if err := json.Unmarshal(stdout, &messages); err != nil {
+		var result claudeResult
+		err := json.Unmarshal(stdout, &result)
+		return result, err
 	}
-	var result claudeResult
-	err := json.Unmarshal(stdout, &result)
-	return result, err
+	for _, message := range messages {
+		// Another kind of message may give these keys another type, so one
+		// that does not decode is only not the result.
+		var result claudeResult
+		if err := json.Unmarshal(message, &result); err == nil && result.Type == resultMessageType {
+			return result, nil
+		}
+	}
+	return claudeResult{}, ErrNotJSON
 }
 
 // readClaudeOutput is the answer in what claude printed. An error claude

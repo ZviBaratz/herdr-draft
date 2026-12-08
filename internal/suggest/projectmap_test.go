@@ -37,7 +37,7 @@ func TestLoadMap(t *testing.T) {
 			Map{Projects: []MapEntry{apiEntry}, Preferences: "sonnet"}},
 		{"a title ends a section too", "## Preferences\nsonnet\n\n# Private\nnever sent\n", Map{Preferences: "sonnet"}},
 		{"headings as Markdown reads them",
-			" ##\tpreferences\nsonnet\n   ## Private\nnever sent\n## PREFERENCES\nopus\n#\tPrivate\nnever sent\n## preferences\n#hashtag\n##\nnever sent\n",
+			" ##\tpreferences ##\nsonnet\n   ## Private\nnever sent\n## PREFERENCES\nopus\n#\tPrivate\nnever sent\n## preferences\n#hashtag\n##\nnever sent\n",
 			Map{Preferences: "sonnet\nopus\n#hashtag"}},
 		{"a title named like a section is no section", "# Preferences\nnever sent\n", Map{}},
 		{"a smaller heading stays in its section",

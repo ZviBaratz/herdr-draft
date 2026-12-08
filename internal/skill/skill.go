@@ -87,12 +87,12 @@ const (
 // place and the three placeholders above still in it -- not a render. That
 // is what breaks the circularity of a document carrying its own hash: the
 // source holds the literal `{{DIGEST}}`, never the digest, so hashing it is
-// well defined, and the footer says what the hash covers. It also makes the digest one value per build rather than
-// one per machine, which is what lets `herdr-draft version` print it
-// without knowing where the reader installed their copy. What it
-// deliberately does not cover -- the binary path and the version, the two
-// values a render fills in -- `--check` compares directly. Nor does it
-// cover the references: no installed file holds them.
+// well defined, and the footer says what the hash covers. It also makes the
+// digest one value per build rather than one per machine, which is what lets
+// `herdr-draft version` print it without knowing where the reader installed
+// their copy. What it deliberately does not cover -- the binary path and the
+// version, the two values a render fills in -- `--check` compares directly.
+// Nor does it cover the references: no installed file holds them.
 func Digest() string { return digestOf(spawnSkillDoc) }
 
 // digestOf is Digest over any text, so a test can show the digest moves

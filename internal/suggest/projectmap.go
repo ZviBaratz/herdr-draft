@@ -117,9 +117,9 @@ func parseMap(text string) Map {
 
 // sectionHeadingPattern is a Markdown heading of the first or second level, as
 // Markdown reads one: up to three spaces before it, and a space or a tab
-// after its marks. Reading it more narrowly would send the notes under a
+// after its marks, and any marks that close it left out. Reading it more narrowly would send the notes under a
 // heading the user can see.
-var sectionHeadingPattern = regexp.MustCompile(`^ {0,3}(##?)(?:[ \t]+(.*))?$`)
+var sectionHeadingPattern = regexp.MustCompile(`^ {0,3}(##?)(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$`)
 
 // sectionHeading is the section line opens, in lower case, if it opens one. A
 // title (`# `) opens one with no name this package reads: it ends the section

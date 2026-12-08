@@ -52,9 +52,10 @@ func linkGitDir(t *testing.T, dir string) {
 
 // TestListProjects is the union of suggest spec §5.2's four sources.
 func TestListProjects(t *testing.T) {
-	root := projectTree(t, "api/.git/modules", "billing", "older", "tied-a", "tied-b", "never", "own", "space", "worktrees/api-fix/pkg")
+	root := projectTree(t, "api/.git/modules", "billing", "older", "tied-a", "tied-b", "never", "own", "space", "worktrees/api-fix/pkg", "kept/.git/worktree")
 	at := func(name string) string { return filepath.Join(root, name) }
 	linkGitDir(t, at("worktrees/api-fix"))
+	linkGitDir(t, at("kept/.git/worktree"))
 	if err := os.Symlink(at("billing"), at("billing-link")); err != nil {
 		t.Fatal(err)
 	}
@@ -70,6 +71,7 @@ func TestListProjects(t *testing.T) {
 	worktrees := &fakeWorktrees{primaryOf: map[string]string{
 		at("worktrees/api-fix"):     at("api"),
 		at("worktrees/api-fix/pkg"): at("api-link"), // git need not spell it canonically
+		at("kept/.git/worktree"):    at("kept"),
 	}}
 	got, err := ListProjects(context.Background(), Sources{
 		Map: Map{Projects: []MapEntry{
@@ -90,7 +92,7 @@ func TestListProjects(t *testing.T) {
 			at("api/.git/modules"): {Seen: seen},
 		}},
 		Own:        at("own"),
-		OpenSpaces: []string{at("worktrees/api-fix/pkg"), "", "~/space", at("own")},
+		OpenSpaces: []string{at("worktrees/api-fix/pkg"), "", "~/space", at("own"), at("kept/.git/worktree")},
 	}, worktrees)
 	if err != nil {
 		t.Fatalf("ListProjects: %v", err)
@@ -104,13 +106,14 @@ func TestListProjects(t *testing.T) {
 		{Path: at("never")},
 		{Path: at("own")},
 		{Path: at("space")},
+		{Path: at("kept")},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("ListProjects = %+v\nwant %+v", got, want)
 	}
 	// git is a process each time, so it is asked about the checkouts whose
 	// .git is a file and no others.
-	if wantAsked := []string{at("worktrees/api-fix"), at("worktrees/api-fix/pkg")}; !reflect.DeepEqual(worktrees.asked, wantAsked) {
+	if wantAsked := []string{at("worktrees/api-fix"), at("worktrees/api-fix/pkg"), at("kept/.git/worktree")}; !reflect.DeepEqual(worktrees.asked, wantAsked) {
 		t.Errorf("git was asked about %v, want %v", worktrees.asked, wantAsked)
 	}
 }

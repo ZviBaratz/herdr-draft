@@ -41,20 +41,25 @@ type Sources struct {
 // out, as is one inside a git directory.
 //
 // It reads the disk, and runs git for each linked worktree. When ctx ends
-// first it fails with ErrNoAnswer or the stop, but a call to the disk that is already stuck on a
-// stalled mount holds it, so a caller bounds the answer and not only the
-// context.
+// first it fails with ErrNoAnswer or the stop, but a call to the disk that is
+// already stuck on a stalled mount holds it, so a caller bounds the answer and
+// not only the context.
 func ListProjects(ctx context.Context, sources Sources, worktrees WorktreeResolver) ([]Project, error) {
 	list := projectList{indexByPath: map[string]int{}}
 	add := func(path, about string, lastUsed *string) error {
 		if err := ctx.Err(); err != nil {
 			return contextFailure(err)
 		}
-		if !isDirectory(path) || isInGitDirectory(path) {
+		if !isDirectory(path) {
 			return nil
 		}
-		place := ResolvePlace(ctx, path, worktrees)
-		list.add(Project{Path: place.repository(), About: about, LastUsed: lastUsed})
+		// Asked of the repository and not of path: a linked worktree may be
+		// kept under `.git`, and it is listed as its repository.
+		repository := ResolvePlace(ctx, path, worktrees).repository()
+		if isInGitDirectory(repository) {
+			return nil
+		}
+		list.add(Project{Path: repository, About: about, LastUsed: lastUsed})
 		return nil
 	}
 
