@@ -1983,6 +1983,25 @@ difference between the machines. It is why the wait now reads the pane's
 processes, and why `agent start` gets a longer `--timeout` when an
 environment was allowed.
 
+## What suggestions added
+
+### Cell 18 — the flags the built-in suggester passes
+
+**Why this cell exists.** The tests pin the command line
+`internal/suggest` builds, against a stub. They cannot tell you that the
+claude you have installed still takes it (suggest spec §15). The real call,
+and its time, join this cell with the key that makes it (#418).
+
+```bash
+claude --version
+for flag in --safe-mode --strict-mcp-config --tools --no-session-persistence \
+            --model --effort --output-format --system-prompt; do
+  claude --help | grep -q -- "^ *$flag\b" && echo "ok $flag" || echo "MISSING $flag"
+done
+```
+
+**Expected:** `ok` for all eight. Nothing here calls a model.
+
 ## After the matrix
 
 - Confirm no stray panes, workspaces, tabs, or worktree checkouts remain:

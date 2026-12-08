@@ -603,6 +603,9 @@ Forbidden and ignored with a visible note:
 > **Extended, reap spec (2026-09-17).** `[reaper]` is forbidden too: it
 > would add an instruction to your agent's prompt (that document's §6.3).
 
+> **Extended, suggest spec §4 (#416, 2026-12-08).** `[suggest]` is forbidden
+> too: it decides where your prompts are sent.
+
 **`branch_prefix` must be validated wherever it comes from.** `gitx.BranchSlug`
 prepends it raw and the result reaches `herdr worktree create --branch <v>`
 as argv. That is a latent argument-injection surface in the *existing*

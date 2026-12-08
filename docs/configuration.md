@@ -73,6 +73,11 @@ mark_ready = false                 # start every prompt on "reap"
 [machine.paths]                    # projects to machines, longest match wins
 # "~/work" = "dev"
 
+# [suggest]                        # read, but nothing in the form uses it yet
+# on_tab = false
+# account_dir = "~/src"
+# command = ["my-suggester"]       # argv, no shell
+
 [palette]                          # colour overrides, when the theme reads wrong
 # accent = "#89b4fa"
 ```
@@ -586,6 +591,15 @@ On another machine:
   in the sidebar, and a dialog it stops on is answered there. The popup
   posts a notification here saying where it went.
 
+## `[suggest]`
+
+Filling in the form from the prompt. The settings are read, but this version
+has no key that asks for a suggestion, so the table changes nothing yet.
+[Suggestions](suggester.md) describes the settings, the file that tells it
+about your projects, and the format for a program of your own.
+
+Only `config.toml` can set it: it decides where your prompts are sent.
+
 ## `[palette]`
 
 herdr-draft draws in herdr's colours. It reads herdr's own `config.toml`:
@@ -759,8 +773,9 @@ includes every other key `config.toml` accepts: `[agents.extra_args]` and
 `[agents] favorites` and `default` (a repository does not choose which
 agent runs on your machine), `[linear] prompt_template` (it would become the
 agent's first instruction), `[reaper]` (it would add an instruction to the
-prompt), `[worker]` (it names a command to run), `[machine]` (a repository does not choose which host runs your
-code), `[linear] api_key` and `api_key_cmd`, and all of `[clauth]`,
+prompt), `[worker]` (it names a command to run), `[machine]` (a repository
+does not choose which host runs your code), `[suggest]` (it decides where
+your prompts are sent), `[linear] api_key` and `api_key_cmd`, and all of `[clauth]`,
 `[timeouts]`, `[palette]` and `[worktree]`. The last matters most:
 `trust_repository` waives a git safety check, and whether a repository is
 safe can never be decided by the repository. A misspelled key and a file that

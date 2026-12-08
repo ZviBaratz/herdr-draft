@@ -1,9 +1,10 @@
 # herdr-draft — suggest the configuration from the prompt
 
 - **Date:** 2026-12-08
-- **Status:** design approved by the owner 2026-12-08 (#414). Not
-  implemented: until it is, a citation of this document names a plan, not
-  the shipped code.
+- **Status:** design approved by the owner 2026-12-08 (#414). §17's step 1
+  is implemented (#416): §4 to §7, and §8 but for the account pick. Nothing
+  in the form calls it yet, so a citation of any other section names a plan,
+  not the shipped code.
 - **Why:** the owner wants the popup to be the one place to start any work,
   whichever project it belongs to. You type what you want done, press one
   key, and a quick model that knows your projects and habits fills in the

@@ -552,6 +552,10 @@ prompt_wait_ms = 120000
 toggle). All state loss-tolerant: corrupt/missing state files are discarded
 silently.
 
+> **Extended, suggest spec §4 and §5 (#416, 2026-12-08).** `config.toml`
+> gains a `[suggest]` table, and the config directory a `projects.md`, the
+> user's own description of their projects. herdr-draft only reads it.
+
 ## 13. Error handling
 
 - Every widget owns an inline verdict/status line (bounded width); toasts
