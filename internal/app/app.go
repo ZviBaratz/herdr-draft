@@ -3215,9 +3215,9 @@ func (m *Model) noteUserEdits() {
 // re-apply memory over a choice they had made.
 //
 // It is called at the end of every path that can move one of them without
-// user input -- New, reactToChanges, applyProjectDefaults, and both of
-// handleBaseSettled's applying branches (#212, #247) -- always
-// AFTER syncDerivedInertness. That ordering used to matter for Placement
+// user input -- New, reactToChanges, applyProjectDefaults, both of
+// handleBaseSettled's applying branches (#212, #247), and followRows after a
+// landing or an undo (#417) -- always AFTER syncDerivedInertness. That ordering used to matter for Placement
 // itself: syncDerivedInertness moved it when a worktree turned on, and
 // snapshotting before that call would have left the snapshot holding a
 // placement the field no longer showed, reading as a user edit on the very

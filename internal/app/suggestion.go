@@ -116,6 +116,10 @@ type ownForm struct {
 
 	project           string
 	projectCandidates []string
+	// projectByHand and basePicked are as they stood, so that what the user
+	// did to the project before the landing is not read as done since.
+	projectByHand bool
+	basePicked    bool
 	// projectAnswered is whether the project's own check had answered, which
 	// one that timed out has not (#202). Without an answer, what follows
 	// describes the project before it, and undo checks this one again.
@@ -220,6 +224,15 @@ func (m Model) undoMovesProject() bool {
 	return m.landing.movedProject && !m.projectByHand()
 }
 
+// projectMadeYours reports whether the user has made the project their own
+// since the landing. The rows that follow from a project then stay with it
+// (suggest spec §9.5), a suggested toggle included: a base is picked for the
+// worktree it belongs to.
+func (m Model) projectMadeYours() bool {
+	own := m.landing.own
+	return (m.projectByHand() && !own.projectByHand) || (m.baseTouched && !own.basePicked)
+}
+
 // --- landing (suggest spec §9.3) -------------------------------------------
 
 // landSuggestion puts s into the form in one update: the project and
@@ -245,12 +258,18 @@ func (m Model) landSuggestion(s suggestion) (Model, tea.Cmd, suggestionOutcome) 
 	focusWasEnabled := m.form.FocusedEnabled()
 	replacesLanding := m.landing.active
 	projectReplaced, checks := m.putBackOwnForm()
-	next := landing{active: true, own: m.captureOwnForm()}
-	if moves {
-		projectReplaced = true
-		next.movedProject = true
+	// A check of the user's own project belongs to their own form, so it is
+	// applied before that form is kept, and undo has nothing left to ask.
+	returnsToOwnProject := moves && s.check.req.key == m.dir.Value()
+	if returnsToOwnProject {
 		checks = m.moveProject(*s.check)
 	}
+	next := landing{active: true, own: m.captureOwnForm()}
+	if moves && !returnsToOwnProject {
+		checks = m.moveProject(*s.check)
+		next.movedProject = true
+	}
+	projectReplaced = projectReplaced || moves
 	next.projectKey = m.projectKey
 	valueCmd, applied := m.applySuggestedValues(s, &next)
 	if !moves && !applied && !replacesLanding {
@@ -384,17 +403,7 @@ func (m Model) undoSuggestion() (Model, tea.Cmd) {
 	if projectReplaced && !own.projectAnswered {
 		checks = tea.Batch(checks, m.scheduleDirCheck(own.project))
 	}
-	behindKeyUndone := m.lastBehindKey
-	follow := m.followRows(projectReplaced, focusWasEnabled)
-	// scheduleBaseBehind drops the note for a base that has moved and asks
-	// again. This base has only come back, so its note comes back with it
-	// and stands until the answer.
-	baseCameBack := m.lastBehindKey != behindKeyUndone && m.lastBehindKey == own.behindKey
-	if baseCameBack {
-		m.baseBehindNote = own.behindNote
-		m.showRepoConfig()
-	}
-	return m, tea.Batch(checks, follow)
+	return m, tea.Batch(checks, m.followRows(projectReplaced, focusWasEnabled))
 }
 
 // captureOwnForm records the form before a landing moves anything in it.
@@ -406,6 +415,8 @@ func (m Model) captureOwnForm() ownForm {
 
 		project:           m.dir.Value(),
 		projectCandidates: m.projectCandidates,
+		projectByHand:     m.projectByHand(),
+		basePicked:        m.baseTouched,
 		projectAnswered:   !m.dirCheckPending() && !m.dirUnknown,
 		dirInvalid:        m.dirInvalid,
 		isGitRepo:         m.worktree.Enabled(),
@@ -443,10 +454,8 @@ func (m *Model) putBackOwnForm() (projectReplaced bool, baseCheck tea.Cmd) {
 	}
 	undone := m.landing
 	projectReplaced = m.undoMovesProject()
-	resetWorktree := m.worktreeIsSuggested() && !projectReplaced
+	worktreeGoesBack := m.worktreeIsSuggested() && !projectReplaced && !m.projectMadeYours()
 	options := m.suggestedOptions()
-	// Cleared first: from here on nothing on the form is suggested, so what
-	// is put back below reads as the app's own default.
 	m.landing = landing{}
 
 	if undone.titleSuggested {
@@ -458,13 +467,16 @@ func (m *Model) putBackOwnForm() (projectReplaced bool, baseCheck tea.Cmd) {
 	if projectReplaced {
 		baseCheck = m.putBackProject(undone)
 	}
-	if resetWorktree {
-		// The form stays on this project, so its toggle goes to this
-		// project's own default: what a move here by hand would have left.
-		m.worktree.SetOn(m.resolved.UseWorktree)
+	if worktreeGoesBack {
+		m.worktree.SetOn(undone.own.worktreeOn)
 	}
 	if undone.titleSuggested || projectReplaced {
 		m.putBackBranch(undone)
+	}
+	if projectReplaced || worktreeGoesBack {
+		// The base is the one the user had, so the line about it comes back
+		// and stands until followRows' question is answered.
+		m.lastBehindKey, m.baseBehindNote = undone.own.behindKey, undone.own.behindNote
 	}
 	return projectReplaced, baseCheck
 }
@@ -555,10 +567,10 @@ func (m *Model) restoreBase(s form.BaseState) {
 // true of a row that reads the same: a second answer naming the same project
 // goes through the user's own.
 func (m *Model) followRows(projectReplaced, focusWasEnabled bool) tea.Cmd {
+	m.syncDerivedInertness()
 	// Before anything diffs them: these are the app's moves, and
 	// noteUserEdits would take them for the user's.
 	m.snapshotAppliedDefaults()
-	m.syncDerivedInertness()
 
 	var cmds []tea.Cmd
 	if focusWasEnabled && !m.form.FocusedEnabled() {
@@ -575,5 +587,9 @@ func (m *Model) followRows(projectReplaced, focusWasEnabled bool) tea.Cmd {
 	// own diff cannot be relied on here: syncDerivedInertness above has
 	// already resynced the toggle it compares.
 	m.lastDupKey = ""
+	// Forced for the same reason: after an undo the base reads as already
+	// asked about, while the answer still out is about the undone one.
+	cmds = append(cmds, m.scheduleBaseBehind(true))
+	m.showRepoConfig()
 	return tea.Batch(append(cmds, m.reactToChanges()...)...)
 }

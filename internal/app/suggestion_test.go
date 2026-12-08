@@ -319,6 +319,21 @@ func TestLanding_DropsWhatWasSaidAboutTheOldBase(t *testing.T) {
 	}
 }
 
+// TestLanding_ThenCreateAtOnce: the create waits for the suggested project's
+// base, so the landing has to hand that check out (#202).
+func TestLanding_ThenCreateAtOnce(t *testing.T) {
+	m := apiForm(t)
+	m, checks := land(t, m, fullSuggestion(m))
+	next, _ := m.Update(form.SubmitMsg{})
+	m = next.(Model)
+	if !m.submitHeld || !m.baseSettlePending() {
+		t.Fatal("setup: the create is not held for the suggested project's base")
+	}
+	if m = answerAll(t, m, checks); !m.submitting {
+		t.Errorf("every check the landing scheduled has answered and the create still waits (base check pending %v)", m.baseSettlePending())
+	}
+}
+
 // TestLanding_ChecksTheTitleAgainForTheToggle: the duplicate check reads the
 // toggle, so a landing that moves nothing else still owes a new one.
 func TestLanding_ChecksTheTitleAgainForTheToggle(t *testing.T) {
@@ -570,6 +585,20 @@ func TestLanding_FocusStaysUnlessItsRowGoes(t *testing.T) {
 	toPlain, _ := land(t, toRepo, moveTo(toRepo, plainDir))
 	if got := toPlain.form.FocusedID(); got != "placement" {
 		t.Errorf("focus = %q on a project with no worktree row, want the next row that takes it", got)
+	}
+
+	// Already on a row that takes none, because the project was found to be
+	// no repository under it: that was not the landing's doing.
+	m = apiForm(t)
+	checks := retypeProject(&m, plainDir)
+	m.form.FocusByID("worktree")
+	m = answerAll(t, m, checks...)
+	if m.form.FocusedEnabled() || m.form.FocusedID() != "worktree" {
+		t.Fatal("setup: focus is not on an inert worktree row")
+	}
+	m, _ = land(t, m, suggestion{project: plainDir, title: "Export button"})
+	if got := m.form.FocusedID(); got != "worktree" {
+		t.Errorf("focus = %q, moved by a landing that changed only the title", got)
 	}
 
 	// A suggested worktree decides the placement, so that row goes inert with
@@ -1056,10 +1085,80 @@ func TestUndo_AfterTheProjectWasMadeYours(t *testing.T) {
 		if m.dir.Value() != webRepo || m.worktree.Base() != picked {
 			t.Errorf("project %q with base %q, want %q with the base picked there, %q", m.dir.Value(), m.worktree.Base(), webRepo, picked)
 		}
-		if m.worktree.On() {
-			t.Error("the toggle is still the undone suggestion's, not this project's own default")
+		// The base was picked for this worktree. Without it the create would
+		// work in the project's own checkout.
+		if in := m.buildPlanInput(); !in.UseWorktree || in.BaseRef != picked {
+			t.Errorf("worktree %v from %q: want the worktree left with the base picked for it, %q", in.UseWorktree, in.BaseRef, picked)
+		}
+
+		// That is now the user's own form, so a later answer gives it back.
+		m, _ = land(t, m, suggestion{project: webRepo, worktree: ptrBool(false)})
+		if m, _ = m.undoSuggestion(); !m.worktree.On() {
+			t.Error("undoing a second suggestion gave back the project's default, not the toggle that was there")
 		}
 	})
+	t.Run("a base picked where the form already was", func(t *testing.T) {
+		m := apiForm(t)
+		m, landed := land(t, m, suggestion{project: apiRepo, title: "Export button", worktree: ptrBool(true)})
+		m = answerAll(t, m, landed)
+		m = pressKeys(t, m, "worktree", keyDown, keyDown, keyDown)
+		if !m.baseTouched {
+			t.Fatal("setup: no base was picked")
+		}
+		m, _ = m.undoSuggestion()
+		if !m.worktree.On() || m.title.Value() != "" {
+			t.Errorf("worktree %v, title %q: want the worktree left and the title given back", m.worktree.On(), m.title.Value())
+		}
+	})
+	t.Run("yours before the landing", func(t *testing.T) {
+		m := apiForm(t)
+		m = answerAll(t, m, retypeProject(&m, webRepo)...)
+		own := m.worktree.On()
+		m, _ = land(t, m, suggestion{project: webRepo, worktree: ptrBool(!own)})
+		if !m.projectByHand() || m.worktree.On() == own {
+			t.Fatal("setup: the toggle did not land in a project chosen by hand")
+		}
+		if m, _ = m.undoSuggestion(); m.worktree.On() != own {
+			t.Error("the toggle stayed, and nothing about the project changed since the landing")
+		}
+	})
+}
+
+// TestUndo_LeavesTheLineAboutABasePickedSince: the project and its base stay,
+// and so does what is said about them, without going away first.
+func TestUndo_LeavesTheLineAboutABasePickedSince(t *testing.T) {
+	git := suggestionGit()
+	m := apiFormWith(t, testSetup{Git: git})
+	s := fullSuggestion(m)
+	m.projects = memoryFor(map[string]config.ProjectDefaults{webRepo: {Worktree: ptrBool(false)}})
+	s.worktree = ptrBool(true)
+	m, cmd := land(t, m, s)
+	m = answerAll(t, m, cmd)
+	git.behind = map[string]fakeBehind{}
+	for _, branch := range git.listBranchesResult {
+		git.behind[webRepo+" "+branch] = fakeBehind{upstream: "origin/" + branch, count: 7}
+	}
+	m = pressKeys(t, m, "worktree", keyDown, keyDown, keyDown)
+	m = answerAll(t, m, m.scheduleBaseBehind(true))
+	note := m.baseBehindNote
+	if !m.baseTouched || note == "" {
+		t.Fatalf("setup: base picked %v, with the line %q about it", m.baseTouched, note)
+	}
+	m, _ = m.undoSuggestion()
+	if m.baseBehindNote != note {
+		t.Errorf("the line about the picked base is %q, want %q", m.baseBehindNote, note)
+	}
+}
+
+// TestUndo_GivesBackThatAnEmptiedTitleWasTypedIn: an issue chosen later does
+// not fill such a title.
+func TestUndo_GivesBackThatAnEmptiedTitleWasTypedIn(t *testing.T) {
+	m := pressKeys(t, apiForm(t), "title", rn('m'), keyBackspace)
+	m, _ = land(t, m, suggestion{project: apiRepo, title: "Export button"})
+	m, _ = m.undoSuggestion()
+	if m.title.Value() != "" || !m.title.Touched() {
+		t.Errorf("title %q, touched %v: want it empty and typed in", m.title.Value(), m.title.Touched())
+	}
 }
 
 // TestUndo_ALateAnswerChangesNothing: every check the landing scheduled
@@ -1264,6 +1363,94 @@ func TestSecondLanding_BackToAProjectNobodyChecked(t *testing.T) {
 	m = answerAll(t, m, cmd)
 	if m.dir.Value() != apiRepo || !m.worktree.On() || m.title.Value() != "Second" || m.dirCheckPending() {
 		t.Errorf("project %q, worktree %v, title %q, pending %v", m.dir.Value(), m.worktree.On(), m.title.Value(), m.dirCheckPending())
+	}
+}
+
+// TestSecondLanding_TheOwnProjectsCheckIsKept: the answer that went back to
+// the user's own project brought its check, so undoing it has nothing left to
+// ask, and the worktree row does not go inert under the focus meanwhile.
+func TestSecondLanding_TheOwnProjectsCheckIsKept(t *testing.T) {
+	m := newTestModel(t, testSetup{Git: suggestionGit(), Ctx: herdrc.Context{WorkspaceCwd: apiRepo}})
+	m, cmd := land(t, m, moveTo(m, webRepo))
+	m = answerAll(t, m, cmd)
+	back := suggestion{project: apiRepo, projectKey: apiRepo, title: "Second", worktree: ptrBool(true)}
+	back.check = checked(m, m.ownValues().project)
+	m, cmd = land(t, m, back)
+	m = answerAll(t, m, cmd)
+	m.form.FocusByID("worktree")
+
+	m, _ = m.undoSuggestion()
+	if m.dirCheckPending() || !m.worktree.Enabled() || m.form.FocusedID() != "worktree" {
+		t.Errorf("check pending %v, worktree row live %v, focus on %s: want the checked project as it was",
+			m.dirCheckPending(), m.worktree.Enabled(), m.form.FocusedID())
+	}
+	if m.title.Value() != "" || m.worktree.On() {
+		t.Errorf("title %q, worktree %v: want neither", m.title.Value(), m.worktree.On())
+	}
+}
+
+// TestSecondLanding_KeepsTheOwnBehindNote: the line about the own project's
+// base comes back in the undo's own update, however many answers landed, and
+// no suggested project's line comes back with it.
+func TestSecondLanding_KeepsTheOwnBehindNote(t *testing.T) {
+	const base = "develop"
+	for name, tc := range map[string]struct {
+		openOn, first, second string
+		wantNote              bool
+	}{
+		"the own base is behind":       {apiRepo, webRepo, "/repo-other", true},
+		"the first suggestion's is":    {plainDir, apiRepo, webRepo, false},
+		"and the second goes back too": {apiRepo, webRepo, plainDir, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			git := suggestionGit()
+			git.commits = map[string]string{apiRepo + " " + base: "0a1b2c3"}
+			git.listBranchesResult = []string{base}
+			git.behind = map[string]fakeBehind{apiRepo + " " + base: {upstream: "origin/" + base, count: 7}}
+			m := newTestModel(t, testSetup{
+				Git: git, Ctx: herdrc.Context{WorkspaceCwd: tc.openOn},
+				Projects: memoryFor(map[string]config.ProjectDefaults{apiRepo: {Base: base, Worktree: ptrBool(true)}}),
+			})
+			m = answerAll(t, m, m.initCmds...)
+			before := frames(t, m)
+			if got := m.baseBehindNote != ""; got != tc.wantNote {
+				t.Fatalf("setup: the own base has a note %v, want %v", got, tc.wantNote)
+			}
+			for _, project := range []string{tc.first, tc.second} {
+				var cmd tea.Cmd
+				m, cmd = land(t, m, moveTo(m, project))
+				m = answerAll(t, m, cmd)
+			}
+			m, checks := m.undoSuggestion()
+			assertFrames(t, frames(t, m), before)
+			m = answerAll(t, m, checks)
+			assertFrames(t, frames(t, m), before)
+		})
+	}
+}
+
+// TestUndo_ALateBehindAnswerIsDropped: it is about the suggested project's
+// base, and the own one has the same name.
+func TestUndo_ALateBehindAnswerIsDropped(t *testing.T) {
+	m := apiForm(t)
+	m, _ = land(t, m, suggestion{project: apiRepo, worktree: ptrBool(true)})
+	late := baseBehindMsg{version: m.reqs.baseBehind, note: "local develop is 7 commits behind origin/develop"}
+	m, _ = m.undoSuggestion()
+	next, _ := m.Update(late)
+	if got := next.(Model).baseBehindNote; got != "" {
+		t.Errorf("after the undo the form says %q, which is about the undone worktree", got)
+	}
+}
+
+// TestOwnValues_OfAnotherAgentHoldNoneOfTheReplacedOptions: the options
+// replaced were claude's, and the user has since switched to codex.
+func TestOwnValues_OfAnotherAgentHoldNoneOfTheReplacedOptions(t *testing.T) {
+	seeded := config.AgentsConfig{Options: map[string]agentopts.Values{"claude": {agentopts.ModelOption: "opus"}}}
+	m := apiFormWith(t, testSetup{Config: config.Config{Agents: seeded}})
+	m, _ = land(t, m, suggestion{project: apiRepo, optionsKind: "claude", options: map[string]string{agentopts.ModelOption: "sonnet"}})
+	m = pressKeys(t, m, "agent", keyRight)
+	if own := m.ownValues(); own.agentKind == "claude" || len(own.options) != 0 {
+		t.Errorf("%s is said to have %v", own.agentKind, own.options)
 	}
 }
 
