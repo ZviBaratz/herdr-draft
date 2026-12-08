@@ -1,9 +1,10 @@
 # herdr-draft — suggest the configuration from the prompt
 
 - **Date:** 2026-12-08
-- **Status:** design approved by the owner 2026-12-08 (#414). Not
-  implemented: until it is, a citation of this document names a plan, not
-  the shipped code.
+- **Status:** design approved by the owner 2026-12-08 (#414). §17's step 1
+  is implemented (#416): §4 to §7, and §8 but for the account pick. Nothing
+  in the form calls it yet, so a citation of any other section names a plan,
+  not the shipped code.
 - **Why:** the owner wants the popup to be the one place to start any work,
   whichever project it belongs to. You type what you want done, press one
   key, and a quick model that knows your projects and habits fills in the
@@ -321,6 +322,10 @@ environment. `command = []` is the same as leaving it out. Where there is no
 state directory, the system's temporary directory stands in, here and in
 §8.1.
 
+> **Amended, #416 (2026-12-08).** What stands in is a fresh directory inside
+> the temporary one, removed afterwards: other users can write to the
+> temporary directory itself. A `command` that is a relative path is refused.
+
 ## 7. Checking the answer
 
 The only way an answer reaches a row. Both decisions are pure functions;
@@ -357,6 +362,9 @@ will be in and the form as it is **at that moment**:
 | `plan_first` | it is `true`, and §7.3 allows it |
 
 A value that is not applied leaves its row as it was, without a message.
+
+> **Amended, #416 (2026-12-08).** Invisible formatting characters are removed
+> from a suggested title first, as §9.5 removes them from the reason.
 
 - **A value changed by hand is never replaced**, whether you changed it
   before the key or while the model was thinking. The question's `set` is
@@ -412,6 +420,11 @@ with the question on stdin, so no private text is on a command line.
 - `--safe-mode` keeps the user's `CLAUDE.md`, skills, plugins and hooks out
   of it. That is both the speed and the isolation.
 - `--tools ""` leaves the model nothing to run.
+
+  > **Added, #416 (2026-12-08).** Claude Code also replaces `@/some/file` in a
+  > prompt with the file's contents, without a tool call. So every `@` in the
+  > question is written as its JSON escape for this call, and there is no
+  > mention to replace.
 - `--bare` is not used: it does not read a subscription login.
 - `--json-schema` is not used (§3.1). The rules ask for one JSON object, a
   fenced one is accepted, and §7 checks it.

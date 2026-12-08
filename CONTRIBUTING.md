@@ -187,8 +187,9 @@ Each supersedes only the sections it names; everything else stays
 authoritative, which is why plenty of live code cites v2 correctly. v3 §13,
 the placement spec's §12, §12 of the reap, agent-options and draw-first
 specs, the machine spec's §15 and the suggest spec's §18 each itemise what
-that document replaced. The suggest spec describes intended behaviour until
-it is implemented, so a citation of it names a plan, not the shipped code.
+that document replaced. The suggest spec is implemented in steps, and its
+header says which: a citation of any other section names a plan, not the
+shipped code.
 
 **A bare `spec §N` means v1, and the check that keeps it honest is opening
 v1 §N** — not avoiding numbers that v2 reused. See CLAUDE.md's version of

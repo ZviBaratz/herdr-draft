@@ -97,6 +97,7 @@ var repoDeniedKeys = []repoDeniedKey{
 	{"reaper", "it would add an instruction to your agent's prompt"},
 	{"worker", "it names a command to run"},
 	{"machine", "a repository does not choose which host runs your code"},
+	{"suggest", "it decides where your prompts are sent"},
 }
 
 // init enforces the one invariant that keeps the two lists honest: nothing

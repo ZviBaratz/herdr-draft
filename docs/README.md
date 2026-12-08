@@ -17,7 +17,10 @@ need.
    work off through `create`.
 6. [Claude accounts](account-picker.md): the `account` row, clauth, and the
    account picker protocol.
-7. [Troubleshooting](troubleshooting.md): problems and fixes, known
+7. [Suggestions](suggester.md): filling in the form from the prompt, the
+   file that describes your projects, and the suggester protocol. Not in the
+   form yet.
+8. [Troubleshooting](troubleshooting.md): problems and fixes, known
    limitations, and the state herdr-draft keeps.
 
 [SECURITY.md](../SECURITY.md) states what the plugin runs, reads and sends,
@@ -61,7 +64,7 @@ replaces or amends, and itemises the sentences that stop being true.
 | [draw first](specs/2026-09-21-draw-first-design.md) | drawing the form at once, before the Linear key, clauth and the account picker have answered | implemented |
 | [host colours](specs/2026-09-23-host-colours-design.md) | asking the host terminal what the `terminal` palette's colours actually are, so its contrast floors apply | implemented |
 | [machine](specs/2026-10-13-machine-design.md) | starting a session on another herdr machine, chosen per project by `[machine.paths]` | implemented; needs herdr 0.9.1 on both machines |
-| [suggest](specs/2026-12-08-suggest-design.md) | filling in the form from the prompt: the key, the map of your projects, and what a model may choose | approved, not implemented |
+| [suggest](specs/2026-12-08-suggest-design.md) | filling in the form from the prompt: the key, the map of your projects, and what a model may choose | approved; `internal/suggest` is built (#416), and nothing in the form calls it yet |
 
 [CONTRIBUTING.md's "Spec citations"](../CONTRIBUTING.md#spec-citations)
 explains how code comments cite these documents.

@@ -67,9 +67,18 @@ func ModelWindowLabel(status Status, model string) string {
 	return matchedLabel
 }
 
-// modelNameWords is model as the words a window label is matched against:
-// lowercased, without a context suffix, split on `-`, and without the
-// vendor word or an empty word.
+// IsModelOfFamily reports whether model belongs to family, an alias such as
+// `opus`: whether family is a whole word of the model's name, by the rule
+// ModelWindowLabel matches a label with. So `opus`, `opus[1m]` and
+// `claude-opus-5[1m]` are all of the family `opus`, and `opusplan` is not. A
+// model or a family that names nothing belongs to nothing.
+func IsModelOfFamily(model, family string) bool {
+	return slices.Contains(modelNameWords(model), strings.ToLower(family))
+}
+
+// modelNameWords is model as the words a window label or a family is matched
+// against: lowercased, without a context suffix, split on `-`, and without
+// the vendor word or an empty word.
 func modelNameWords(model string) []string {
 	base, _, _ := strings.Cut(strings.ToLower(model), modelContextSuffixStart)
 	var words []string
