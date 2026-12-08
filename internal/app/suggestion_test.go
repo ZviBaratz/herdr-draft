@@ -279,8 +279,18 @@ func TestLanding_ShowsNothingOfTheOldRepository(t *testing.T) {
 		}
 	}
 
+	// Both remember a base of the same name, so the base row itself does not
+	// move and cannot be what rewrites the line.
 	git.listBranchesErr = errors.New("no refs")
-	m = apiFormWith(t, testSetup{Git: git})
+	git.commits = map[string]string{apiRepo + " main": "0a1b2c3", webRepo + " main": "4d5e6f7"}
+	m = newTestModel(t, testSetup{
+		Git: git, Ctx: herdrc.Context{WorkspaceCwd: apiRepo}, Config: config.Config{DefaultWorktree: true},
+		Projects: memoryFor(map[string]config.ProjectDefaults{apiRepo: {Base: "main"}, webRepo: {Base: "main"}}),
+	})
+	m = answerAll(t, m, m.initCmds...)
+	if got := focusedFrame(t, m, "worktree"); !strings.Contains(got, "couldn't list") {
+		t.Fatalf("setup: the old project's list did not fail:\n%s", got)
+	}
 	m, _ = land(t, m, moveTo(m, webRepo))
 	if got := focusedFrame(t, m, "worktree"); strings.Contains(got, "couldn't list") {
 		t.Errorf("the old project's failed list is reported about the new one:\n%s", got)
@@ -515,9 +525,12 @@ func TestLanding_OptionsBelongToTheirAgent(t *testing.T) {
 
 // TestLanding_ThatChangesNothing leaves no suggestion to undo.
 func TestLanding_ThatChangesNothing(t *testing.T) {
-	m := pressKeys(t, apiForm(t), "title", rn('x'))
+	seeded := config.AgentsConfig{Options: map[string]agentopts.Values{"claude": {agentopts.EffortOption: "high"}}}
+	m := apiFormWith(t, testSetup{Config: config.Config{Agents: seeded}})
+	m = pressKeys(t, m, "title", rn('x'))
 	m, cmd, outcome := m.landSuggestion(suggestion{
 		project: apiRepo, title: "Export button", worktree: ptrBool(false),
+		optionsKind: "claude", options: map[string]string{agentopts.EffortOption: "high"},
 	})
 	if outcome != suggestionChangesNothing || cmd != nil || m.landing.active {
 		t.Errorf("landing = %v, active %v; want nothing to change and nothing to undo", outcome, m.landing.active)
@@ -535,6 +548,15 @@ func TestLanding_FocusStaysUnlessItsRowGoes(t *testing.T) {
 	toPlain, _ := land(t, toRepo, moveTo(toRepo, plainDir))
 	if got := toPlain.form.FocusedID(); got != "placement" {
 		t.Errorf("focus = %q on a project with no worktree row, want the next row that takes it", got)
+	}
+
+	// A suggested worktree decides the placement, so that row goes inert with
+	// the project left where it is.
+	m = apiForm(t)
+	m.form.FocusByID("placement")
+	m, _ = land(t, m, suggestion{project: apiRepo, worktree: ptrBool(true)})
+	if got := m.form.FocusedID(); got != "agent" {
+		t.Errorf("focus = %q with a worktree suggested, want it off the inert placement row", got)
 	}
 }
 
@@ -637,28 +659,37 @@ func TestUndo_PutsTheWholeFormBack(t *testing.T) {
 func TestUndo_GivesBackTheBaseAndWhatIsSaidAboutIt(t *testing.T) {
 	const ownBase = "develop"
 	tests := []struct {
-		name  string
-		setUp func(*fakeGit)
-		shows string
+		name         string
+		setUp        func(*fakeGit)
+		baseTimedOut bool
+		shows        string
 	}{
-		{"a listed base", func(*fakeGit) {}, "from " + ownBase},
-		{"a base that was dropped", func(git *fakeGit) { delete(git.commits, apiRepo+" "+ownBase) }, "no such commit here"},
+		{"a listed base", func(*fakeGit) {}, false, "from " + ownBase},
+		{"a base that was dropped", func(git *fakeGit) { delete(git.commits, apiRepo+" "+ownBase) }, false, "no such commit here"},
 		{"a base behind its upstream", func(git *fakeGit) {
 			git.behind = map[string]fakeBehind{apiRepo + " " + ownBase: {upstream: "origin/" + ownBase, count: 7}}
-		}, "behind"},
-		{"a list that failed", func(git *fakeGit) { git.listBranchesErr = errors.New("no refs") }, "couldn't list"},
+		}, false, "behind"},
+		{"a list that failed", func(git *fakeGit) { git.listBranchesErr = errors.New("no refs") }, false, "couldn't list"},
+		{"a base nobody could check", func(*fakeGit) {}, true, "couldn't check " + ownBase},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			git := suggestionGit()
-			git.commits = map[string]string{apiRepo + " " + ownBase: "0a1b2c3"}
+			git.commits = map[string]string{apiRepo + " " + ownBase: "0a1b2c3", webRepo + " " + ownBase: "4d5e6f7"}
 			git.listBranchesResult, git.currentBranchResult = []string{ownBase, "api-only"}, "api-trunk"
 			tc.setUp(git)
 			m := newTestModel(t, testSetup{
 				Git: git, Ctx: herdrc.Context{WorkspaceCwd: apiRepo},
-				Projects: memoryFor(map[string]config.ProjectDefaults{apiRepo: {Worktree: ptrBool(true), Base: ownBase}}),
+				Config: config.Config{DefaultWorktree: true},
+				// The same name in both, so that the base row moving is not
+				// what rewrites the lines beside it.
+				Projects: memoryFor(map[string]config.ProjectDefaults{apiRepo: {Base: ownBase}, webRepo: {Base: ownBase}}),
 			})
 			m = answerAll(t, m, m.initCmds...)
+			if tc.baseTimedOut {
+				next, _ := m.Update(baseSettledMsg{version: m.reqs.baseSettle, timedOut: true})
+				m = next.(Model)
+			}
 			before := frames(t, m)
 			if !strings.Contains(before["worktree"], tc.shows) {
 				t.Fatalf("setup: the worktree panel does not say %q:\n%s", tc.shows, before["worktree"])
@@ -676,8 +707,18 @@ func TestUndo_GivesBackTheBaseAndWhatIsSaidAboutIt(t *testing.T) {
 // TestUndo_GivesBackThePlan: what a create would be built from is the same,
 // in the undo's own update, from each kind of project a form can open on.
 func TestUndo_GivesBackThePlan(t *testing.T) {
-	for name, openOn := range map[string]string{"a repository": apiRepo, "a lane": webLane, "a plain directory": plainDir} {
-		t.Run(name, func(t *testing.T) {
+	tests := []struct {
+		name            string
+		openOn          string
+		defaultWorktree bool
+	}{
+		{"a repository, with a worktree", apiRepo, true},
+		{"a repository, in the space that holds it", apiRepo, false},
+		{"a lane", webLane, true},
+		{"a plain directory", plainDir, false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
 			// The space holding each repository is offered as a placement.
 			spaceOf := func(label, repo string) herdrc.WorkspaceInfo {
 				return herdrc.WorkspaceInfo{WorkspaceID: "ws-" + label, Label: label, Worktree: &herdrc.ContextWorktree{RepoRoot: repo, CheckoutPath: repo}}
@@ -685,17 +726,24 @@ func TestUndo_GivesBackThePlan(t *testing.T) {
 			git := suggestionGit()
 			git.primary = map[string]string{webLane: webRepo}
 			m := newTestModel(t, testSetup{
-				Git: git, Ctx: herdrc.Context{WorkspaceCwd: openOn},
-				Config:     config.Config{DefaultWorktree: true},
+				Git: git, Ctx: herdrc.Context{WorkspaceCwd: tc.openOn},
+				Config:     config.Config{DefaultWorktree: tc.defaultWorktree},
 				Workspaces: []herdrc.WorkspaceInfo{spaceOf("api", apiRepo), spaceOf("web", webRepo)},
 			})
 			m = answerAll(t, m, m.initCmds...)
 			m = pressKeys(t, m, "title", rn('m'))
-			wantPlan, wantFrames := m.buildPlanInput(), frames(t, m)
+			wantPlan, wantFrames, wantToggle := m.buildPlanInput(), frames(t, m), m.worktree.On()
 
-			m, cmd := land(t, m, moveTo(m, "/repo-other"))
+			s := moveTo(m, "/repo-other")
+			s.worktree = ptrBool(!tc.defaultWorktree)
+			m, cmd := land(t, m, s)
 			m = answerAll(t, m, cmd)
 			m, _ = m.undoSuggestion()
+			// Read off the field, because a plain directory's inert row hides
+			// the toggle it keeps from the plan and the screen alike.
+			if got := m.worktree.On(); got != wantToggle {
+				t.Errorf("the toggle is %v, want %v", got, wantToggle)
+			}
 			if got := m.buildPlanInput(); !reflect.DeepEqual(got, wantPlan) {
 				t.Errorf("the plan's input is\n%+v\nwant\n%+v", got, wantPlan)
 			}
@@ -965,6 +1013,22 @@ func TestUndo_ChecksAProjectWhoseCheckNeverAnswered(t *testing.T) {
 	}
 }
 
+// TestUndo_ChecksAProjectWhoseCheckTimedOut: a check that gave up is not an
+// answer (#202), so there is no verdict for undo to put back.
+func TestUndo_ChecksAProjectWhoseCheckTimedOut(t *testing.T) {
+	m := newTestModel(t, testSetup{Git: suggestionGit(), Ctx: herdrc.Context{WorkspaceCwd: apiRepo}})
+	next, _ := m.Update(dirResultMsg{req: request{version: m.reqs.dir, key: apiRepo}, timedOut: true})
+	m = next.(Model)
+	m, _ = land(t, m, moveTo(m, webRepo))
+	m, checks := m.undoSuggestion()
+	if !m.dirCheckPending() {
+		t.Fatal("undo put back a verdict nobody gave")
+	}
+	if m = answerAll(t, m, checks); m.projectKey != apiRepo || m.dirUnknown {
+		t.Errorf("key %q, unknown %v: want apiRepo checked", m.projectKey, m.dirUnknown)
+	}
+}
+
 // TestUndo_ChecksItAgainAfterASecondLanding: the second landing starts from a
 // project whose check the first one retired, and that is still unanswered.
 func TestUndo_ChecksItAgainAfterASecondLanding(t *testing.T) {
@@ -1091,8 +1155,23 @@ func TestOwnValues_AreWhatUndoWouldLeave(t *testing.T) {
 	if got.project != want.project || got.agentKind != want.agentKind || !maps.Equal(got.options, want.options) {
 		t.Errorf("ownValues = %+v, and undo left %+v", got, want)
 	}
-	if got.project != apiRepo || got.options[agentopts.ModelOption] != "opus[1m]" || got.options[agentopts.EffortOption] == "" {
+	if got.project != apiRepo || got.agentKind != "claude" || got.options[agentopts.ModelOption] != "opus[1m]" || got.options[agentopts.EffortOption] == "" {
 		t.Errorf("ownValues = %+v, want apiRepo, config.toml's model and the effort set by hand", got)
+	}
+}
+
+// TestOwnValues_AgentIsTheOwnProjects: the suggested project brought codex
+// with it, and the next question offers the options of the user's own agent.
+func TestOwnValues_AgentIsTheOwnProjects(t *testing.T) {
+	m := apiForm(t)
+	m.projects = memoryFor(map[string]config.ProjectDefaults{webRepo: {Kind: "codex"}})
+	m, _ = land(t, m, moveTo(m, webRepo))
+	if got := m.ownValues().agentKind; m.agent.Value() != "codex" || got != "claude" {
+		t.Errorf("own agent = %q with %q on the row, want claude under codex", got, m.agent.Value())
+	}
+	m = pressKeys(t, m, "agent", keyRight)
+	if got := m.ownValues().agentKind; got != m.agent.Value() {
+		t.Errorf("own agent = %q, want the one set by hand, %q", got, m.agent.Value())
 	}
 }
 
@@ -1198,31 +1277,51 @@ func TestMemory_AfterAnUndoIsTheOwnProjects(t *testing.T) {
 // --- the rows that answer for themselves -------------------------------------------
 
 // TestSuggestion_AsksThePickerAboutWhatIsOnScreen: the account row says who
-// pays, so a landing and an undo each ask again, about the project, the model
-// and the effort they left on screen.
+// pays, so a landing and an undo each ask again, once, about the project, the
+// model and the effort they left on screen.
 func TestSuggestion_AsksThePickerAboutWhatIsOnScreen(t *testing.T) {
-	source := &fakePicker{}
-	m := apiFormWith(t, testSetup{
-		Clauth: &fakeClauth{status: twoProfileStatus()}, ClauthStatus: twoProfileStatus(),
-		Picker: source, Config: config.Config{Clauth: config.ClauthConfig{Picker: "stub"}},
-	})
-	lastAsked := func() string {
-		last := len(source.calls) - 1
-		return strings.Join([]string{source.dirs[last], source.calls[last].Model, source.calls[last].Effort}, " ")
+	withOptions := func(s suggestion) suggestion {
+		s.optionsKind = "claude"
+		s.options = map[string]string{agentopts.ModelOption: "opus", agentopts.EffortOption: "high"}
+		return s
 	}
-
-	asked := len(source.calls)
-	m, cmd := land(t, m, fullSuggestion(m))
-	m = answerAll(t, m, cmd)
-	if got, want := lastAsked(), webRepo+" opus high"; got != want || len(source.calls) != asked+1 {
-		t.Errorf("after the landing the picker was last asked %q, %d more times; want %q once", got, len(source.calls)-asked, want)
+	tests := []struct {
+		name      string
+		suggested func(Model) suggestion
+		want      string
+	}{
+		{"a project", func(m Model) suggestion { return moveTo(m, webRepo) }, webRepo + "  "},
+		{"options", func(Model) suggestion { return withOptions(suggestion{project: apiRepo}) }, apiRepo + " opus high"},
+		{"both", func(m Model) suggestion { return withOptions(moveTo(m, webRepo)) }, webRepo + " opus high"},
 	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			source := &fakePicker{}
+			m := apiFormWith(t, testSetup{
+				Clauth: &fakeClauth{status: twoProfileStatus()}, ClauthStatus: twoProfileStatus(),
+				Picker: source, Config: config.Config{Clauth: config.ClauthConfig{Picker: "stub"}},
+			})
+			assertAskedOnce := func(when, want string, asked int) {
+				t.Helper()
+				if len(source.calls) != asked+1 {
+					t.Fatalf("%s the picker was asked %d more times, want once", when, len(source.calls)-asked)
+				}
+				question := strings.Join([]string{source.dirs[asked], source.calls[asked].Model, source.calls[asked].Effort}, " ")
+				if question != want {
+					t.Errorf("%s the picker was asked about %q, want %q", when, question, want)
+				}
+			}
 
-	asked = len(source.calls)
-	m, cmd = m.undoSuggestion()
-	answerAll(t, m, cmd)
-	if got, want := lastAsked(), apiRepo+"  "; got != want || len(source.calls) != asked+1 {
-		t.Errorf("after the undo the picker was last asked %q, %d more times; want %q once", got, len(source.calls)-asked, want)
+			asked := len(source.calls)
+			m, cmd := land(t, m, tc.suggested(m))
+			m = answerAll(t, m, cmd)
+			assertAskedOnce("after the landing", tc.want, asked)
+
+			asked = len(source.calls)
+			m, cmd = m.undoSuggestion()
+			answerAll(t, m, cmd)
+			assertAskedOnce("after the undo", apiRepo+"  ", asked)
+		})
 	}
 }
 
