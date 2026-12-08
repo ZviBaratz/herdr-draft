@@ -1097,7 +1097,11 @@ func TestUndo_AfterTheProjectWasMadeYours(t *testing.T) {
 			t.Errorf("worktree %v from %q: want the worktree left with the base picked for it, %q", in.UseWorktree, in.BaseRef, picked)
 		}
 
-		// That is now the user's own form, so a later answer gives it back.
+		// That is now the user's own form. An answer that says the same
+		// changes nothing, and one that does not gives it back when undone.
+		if _, _, outcome := m.landSuggestion(suggestion{project: webRepo, worktree: ptrBool(true)}); outcome != suggestionChangesNothing {
+			t.Errorf("suggesting the worktree that is there = %v, want it to change nothing", outcome)
+		}
 		m, _ = land(t, m, suggestion{project: webRepo, worktree: ptrBool(false)})
 		if m, _ = m.undoSuggestion(); !m.worktree.On() {
 			t.Error("undoing a second suggestion gave back the project's default, not the toggle that was there")
@@ -1181,6 +1185,53 @@ func TestUndo_ABasePickedBeforeAndAgainSince(t *testing.T) {
 			}
 			if m, _ = m.undoSuggestion(); m.worktree.On() != tc.want {
 				t.Errorf("worktree = %v, want %v", m.worktree.On(), tc.want)
+			}
+		})
+	}
+}
+
+// TestUndo_WhatMakesTheProjectYours takes each way on its own (suggest spec
+// §10.1): typing a path both moves the row and fills its filter. Moving goes
+// to another checkout of the same repository, where the suggestion stands.
+func TestUndo_WhatMakesTheProjectYours(t *testing.T) {
+	const filter = "repo"
+	emptyFilter := slices.Repeat([]tea.KeyPressMsg{keyBackspace}, len(filter))
+	typeFilter := make([]tea.KeyPressMsg, 0, len(filter))
+	for _, r := range filter {
+		typeFilter = append(typeFilter, rn(r))
+	}
+	tests := []struct {
+		name          string
+		before, since []tea.KeyPressMsg
+		wantProject   string
+		wantLeftOn    bool
+	}{
+		{"nothing", nil, nil, webRepo, false},
+		{"the row moved", nil, []tea.KeyPressMsg{keyDown}, webLane, true},
+		{"the row moved before", []tea.KeyPressMsg{keyDown}, nil, webLane, false},
+		{"the row moved before, and again since", []tea.KeyPressMsg{keyDown}, []tea.KeyPressMsg{key(tea.KeyUp, 0)}, webRepo, true},
+		{"its filter typed in", nil, typeFilter, webRepo, true},
+		{"a filter typed before", typeFilter, nil, webRepo, false},
+		{"a filter typed before and emptied since", typeFilter, emptyFilter, webRepo, false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			git := suggestionGit()
+			git.primary = map[string]string{webLane: webRepo}
+			m := newTestModel(t, testSetup{Git: git, Ctx: herdrc.Context{WorkspaceCwd: webRepo}})
+			m = answerAll(t, m, m.initCmds...)
+			m.projectCandidates = []string{webRepo, webLane}
+			m.supplyDirCandidates(m.projectCandidates)
+
+			m = pressKeys(t, m, "dir", tc.before...)
+			m = answerAll(t, m, m.scheduleDirCheck(m.dir.Value()))
+			m, cmd := land(t, m, suggestion{project: m.dir.Value(), worktree: ptrBool(true)})
+			m = pressKeys(t, answerAll(t, m, cmd), "dir", tc.since...)
+			if got := m.dir.Value(); got != tc.wantProject {
+				t.Fatalf("setup: the project row is on %q, want %q", got, tc.wantProject)
+			}
+			if m, _ = m.undoSuggestion(); m.worktree.On() != tc.wantLeftOn {
+				t.Errorf("worktree = %v, want %v", m.worktree.On(), tc.wantLeftOn)
 			}
 		})
 	}
