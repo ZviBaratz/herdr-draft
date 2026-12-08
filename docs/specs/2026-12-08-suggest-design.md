@@ -365,7 +365,9 @@ A value that is not applied leaves its row as it was, without a message.
 - **A worktree choice belongs to the project it was made for**: the one the
   answer names, or the question's when it names none. `worktree` is applied
   only when the session will be in that project, so moving the project
-  during the wait leaves the toggle to the new project's own default.
+  during the wait leaves the toggle to the new project's own default. A
+  linked worktree and its repository count as the same project here, as in
+  §7.1.
 - **The options are applied only to the agent kind they were asked for.**
   The new project's memory can bring another kind with it, and then `model`,
   `effort` and `plan_first` are ignored.
@@ -573,7 +575,8 @@ options row whose model is still the suggestion.
 
 **The `account` row is marked like any other**, because it says who pays.
 With an account picker it changes a moment after the others, when the
-picker's answer for the new project arrives, and takes its mark then.
+picker's answer for the new project arrives. It takes its mark then, if it
+names another account; a usage figure that moved is not a change.
 
 The focus bar `▌` uses the same cell and wins it. A focused row that would
 be marked says `suggested` in its panel instead, as the options panel says
@@ -591,10 +594,15 @@ After a landing, the left of the footer says what happened:
 ```
  ✦ moved to ~/src/billing-web · "export is its invoice page" · ⌃G undo
  ✦ stays in ~/src/acme-api · "the API sends the export" · ⌃G undo
+ ✦ back to ~/src/acme-api · ⌃G undo
  ✦ no project stands out, so it stays ~/src/acme-api · ⌃G undo
  ✦ no project map yet, so it stays ~/src/acme-api · ⌃G undo
  nothing to change
 ```
+
+`back to` is for a second answer that returns the row to your own project
+after a first one had moved it. The row then has no mark, so the line has to
+say it.
 
 **The words before the first `·` are herdr-draft's**, and the model cannot
 write them. Its reason follows in quotation marks, on one line, with any
@@ -603,11 +611,13 @@ formatting characters removed.
 
 **In a narrow popup** the reason goes first. Then a path is cut from its
 left, keeping the directory's own name, and `so it stays …` goes whole. `⌃G
-undo` always stays, and so does the name of a project the session moved to.
-Every other line, a failure's included, is cut at its end with `…`.
+undo` always stays, and so does the name of a project the session moved to
+or back to. Every other line, a failure's included, is cut at its end with
+`…`.
 
-The line stays until focus moves or a row changes. The footer then goes back
-to the row's own hints, with `⌃G undo` among them on the prompt.
+The line stays until you move the focus or change a row; a row that changes
+by itself, as the account row may, does not clear it. After that the footer
+goes back to the row's own hints, with `⌃G undo` among them on the prompt.
 
 **What `⌃G` does when no ask is out** (during one, it stops it: §9.2):
 
