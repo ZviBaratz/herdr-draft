@@ -932,3 +932,7 @@ Newly considered and declined: a command-bar/omnibox parser, a two-column
 plan-preview layout (it collapses to the row stack below ~90 columns and the
 author did not report the outcome as opaque), and session recipes or
 templates.
+
+> **Reversed in part, suggest spec (2026-12-08):** the command bar. The rows
+> stay and stay editable, and a model fills them in from the prompt when
+> asked. See `docs/specs/2026-12-08-suggest-design.md` §2.3.

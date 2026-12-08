@@ -162,7 +162,7 @@ the original; `docs/specs/2026-09-02-herdr-draft-v2-design.md` supersedes its
 three, and each later spec amends the sentences its feature changes. Each
 one's own header itemises what it replaced.
 
-Twelve documents, ten of them cited by section:
+Thirteen documents, eleven of them cited by section:
 
 | citation | document (`docs/specs/`) |
 |---|---|
@@ -176,6 +176,7 @@ Twelve documents, ten of them cited by section:
 | `draw-first spec §N` | `2026-09-21-draw-first-design.md` |
 | `host-colours spec §N` | `2026-09-23-host-colours-design.md` |
 | `machine spec §N` | `2026-10-13-machine-design.md` |
+| `suggest spec §N` | `2026-12-08-suggest-design.md` |
 
 The other two are named by filename, because nothing cites them by
 section: `2026-09-07-herdr-membership-assessment.md`, and
@@ -185,9 +186,9 @@ spec's §2.4 and §8.1.
 Each supersedes only the sections it names; everything else stays
 authoritative, which is why plenty of live code cites v2 correctly. v3 §13,
 the placement spec's §12, §12 of the reap, agent-options and draw-first
-specs, and the machine spec's §15 each itemise what that document replaced. The draw-first spec
-describes intended behaviour until it is implemented, so a citation of it
-names a plan, not the shipped code.
+specs, the machine spec's §15 and the suggest spec's §18 each itemise what
+that document replaced. The suggest spec describes intended behaviour until
+it is implemented, so a citation of it names a plan, not the shipped code.
 
 **A bare `spec §N` means v1, and the check that keeps it honest is opening
 v1 §N** — not avoiding numbers that v2 reused. See CLAUDE.md's version of
