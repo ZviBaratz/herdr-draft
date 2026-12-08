@@ -1956,6 +1956,7 @@ func (m Model) handleIssueChosen(msg form.IssueChosenMsg) (Model, tea.Cmd) {
 		// it reads exactly as the suggested one did and so moves no value
 		// for noteUserEdits to see.
 		m.landing.titleSuggested = false
+		m.landing.issueChosenSince = true
 		m.selectedIssueBranch = iss.BranchName
 		m.title.SetTitle(iss.Title, true)
 		m.worktree.SetBranch(m.branchSuggestion(), true)
@@ -3125,6 +3126,7 @@ func (m *Model) noteUserEdits() {
 	}
 	if p := m.placement.Value(); p != m.appliedPlacement {
 		m.placementTouched = true
+		m.landing.placementChangedSince = true
 	}
 	if k := m.agent.Value(); k != m.appliedAgentKind {
 		m.agentTouched = true

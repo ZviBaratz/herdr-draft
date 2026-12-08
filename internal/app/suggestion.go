@@ -98,6 +98,12 @@ type landing struct {
 	// with the value each replaced. OptionsField.Touched ends each one's.
 	optionsKind     string
 	replacedOptions map[string]string
+
+	// What the user did since that no value or touched flag shows: an issue
+	// can give a branch without a title, and a placement touched before the
+	// landing can be lost to it, with the space it named.
+	issueChosenSince      bool
+	placementChangedSince bool
 }
 
 // ownForm is the user's own form as a landing found it: every value a
@@ -450,21 +456,24 @@ func (m *Model) putBackOwnForm() (projectReplaced bool, baseCheck tea.Cmd) {
 		m.options.SetValue(undone.optionsKind, name, replaced)
 	}
 	if projectReplaced {
-		baseCheck = m.putBackProject(undone.own)
+		baseCheck = m.putBackProject(undone)
 	}
 	if resetWorktree {
 		// The form stays on this project, so its toggle goes to this
 		// project's own default: what a move here by hand would have left.
 		m.worktree.SetOn(m.resolved.UseWorktree)
 	}
-	m.putBackBranch(undone.own, projectReplaced)
+	if undone.titleSuggested || projectReplaced {
+		m.putBackBranch(undone)
+	}
 	return projectReplaced, baseCheck
 }
 
 // putBackProject puts the project row back, with its check's answer and the
 // rows that follow from it. It runs no check: the answer is the one the
 // landing kept.
-func (m *Model) putBackProject(own ownForm) tea.Cmd {
+func (m *Model) putBackProject(undone landing) tea.Cmd {
+	own := undone.own
 	m.projectCandidates = own.projectCandidates
 	m.supplyDirCandidates(m.projectCandidates)
 	m.dir.SetValue(own.project)
@@ -488,8 +497,10 @@ func (m *Model) putBackProject(own ownForm) tea.Cmd {
 		m.worktree.SetOn(own.worktreeOn)
 	}
 	m.worktree.SetGitTarget(own.isGitRepo)
+	// Not placementTouched: moving the project withdraws the chip of the old
+	// one's space, whoever chose it.
 	m.placement.SetSpace(m.resolved.Space.Label)
-	if !m.placementTouched {
+	if !undone.placementChangedSince {
 		m.placement.SetValue(own.placement)
 	}
 	if !m.agentTouched {
@@ -508,20 +519,19 @@ func (m *Model) putBackProject(own ownForm) tea.Cmd {
 	return settle
 }
 
-// putBackBranch gives the branch back with the title: the one that stood
-// beside the title now on the row, or one derived again when the title has
-// become the user's. Seeded either way, so a branch the user typed stays.
+// putBackBranch follows a title or a project that undo has put back, the two
+// things a branch is derived from: it gives back the branch that stood there,
+// or derives one when the title has become the user's or an issue has brought
+// its own. Seeded either way, so a branch the user typed stays.
 //
-// An empty title is why the branch is kept and not only derived.
-// gitx.BranchSlug answers an empty title with a `session-…` name, and a form
-// whose title has not been typed has no branch at all.
-func (m *Model) putBackBranch(own ownForm, projectReplaced bool) {
+// Two branches cannot be derived again, which is why one is kept.
+// gitx.BranchSlug answers an empty title with a `session-…` name, where a
+// form whose title has not been typed has no branch at all. And an issue that
+// was chosen and then dropped leaves its branch on the row.
+func (m *Model) putBackBranch(undone landing) {
 	title := m.title.Value()
-	// Under a project the user chose since, only an empty title's branch is
-	// still right: any other was shaped by the old project's prefix.
-	keptBranchApplies := title == own.title && (projectReplaced || title == "")
-	if keptBranchApplies {
-		m.worktree.SetBranch(own.branch, true)
+	if title == undone.own.title && !undone.issueChosenSince {
+		m.worktree.SetBranch(undone.own.branch, true)
 	} else {
 		m.worktree.SetBranch(m.branchSuggestion(), true)
 	}

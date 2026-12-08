@@ -833,6 +833,114 @@ func TestUndo_DerivesTheBranchForTheProjectThatStays(t *testing.T) {
 	}
 }
 
+// TestUndo_AndTheBranchOfAnIssue: an issue's branch is in no title, so it can
+// be given back only from what was kept, and one chosen since the landing
+// only from the issue.
+func TestUndo_AndTheBranchOfAnIssue(t *testing.T) {
+	const issueBranch = "eng-7-export"
+	choose := func(t *testing.T, m Model, issue *linear.Issue) Model {
+		t.Helper()
+		next, _ := m.Update(form.IssueChosenMsg{Issue: issue})
+		return next.(Model)
+	}
+	issue := &linear.Issue{Title: "Export button", BranchName: issueBranch}
+	effortOnly := func(Model) suggestion {
+		return suggestion{project: apiRepo, optionsKind: "claude", options: map[string]string{agentopts.EffortOption: "high"}}
+	}
+	toWeb := func(m Model) suggestion { return moveTo(m, webRepo) }
+
+	tests := []struct {
+		name      string
+		before    func(*testing.T, Model) Model
+		suggested func(Model) suggestion
+		since     func(*testing.T, Model) Model
+	}{
+		{
+			// The issue gives a typed title no new text, only a branch.
+			"chosen since, under a title typed before",
+			func(t *testing.T, m Model) Model { return pressKeys(t, m, "title", rn('m')) },
+			toWeb,
+			func(t *testing.T, m Model) Model { return choose(t, m, issue) },
+		},
+		{
+			// "None" leaves the branch the issue gave.
+			"chosen and dropped before, and only an option suggested",
+			func(t *testing.T, m Model) Model { return choose(t, choose(t, m, issue), nil) },
+			effortOnly,
+			func(_ *testing.T, m Model) Model { return m },
+		},
+		{
+			"chosen and dropped before, and the project moved",
+			func(t *testing.T, m Model) Model { return choose(t, choose(t, m, issue), nil) },
+			toWeb,
+			func(_ *testing.T, m Model) Model { return m },
+		},
+		{
+			"chosen before and dropped since",
+			func(t *testing.T, m Model) Model { return choose(t, m, issue) },
+			toWeb,
+			func(t *testing.T, m Model) Model { return choose(t, m, nil) },
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			m := tc.before(t, apiForm(t))
+			m, cmd := land(t, m, tc.suggested(m))
+			m = tc.since(t, answerAll(t, m, cmd))
+			m, _ = m.undoSuggestion()
+			if got := m.worktree.Branch(); got != issueBranch {
+				t.Errorf("branch = %q, want the issue's %q", got, issueBranch)
+			}
+		})
+	}
+}
+
+// TestUndo_GivesBackAPlacementChosenBefore: `tab in <space>` goes with the
+// project whose space it is, even when the user chose it, so undo owes it
+// back, unless they have chosen again since.
+func TestUndo_GivesBackAPlacementChosenBefore(t *testing.T) {
+	tests := []struct {
+		name  string
+		since []tea.KeyPressMsg
+		want  plan.Placement
+	}{
+		{"left alone since", nil, plan.PlacementTabIn},
+		{"changed since", []tea.KeyPressMsg{keyRight}, plan.PlacementTabHere},
+		// Back on the chip the landing left: the same value, now a choice.
+		{"changed since, and back", []tea.KeyPressMsg{keyRight, key(tea.KeyLeft, 0)}, plan.PlacementNewSpace},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			apiSpace := herdrc.WorkspaceInfo{
+				WorkspaceID: "ws-api", Label: "api",
+				Worktree: &herdrc.ContextWorktree{RepoRoot: apiRepo, CheckoutPath: apiRepo},
+			}
+			m := newTestModel(t, testSetup{
+				Git: suggestionGit(), Ctx: herdrc.Context{WorkspaceCwd: apiRepo},
+				Workspaces: []herdrc.WorkspaceInfo{apiSpace},
+			})
+			m = answerAll(t, m, m.initCmds...)
+			for range 4 { // Every chip once, so the choice is the user's.
+				m = pressKeys(t, m, "placement", keyRight)
+			}
+			if !m.placementTouched || m.placement.Value() != plan.PlacementTabIn {
+				t.Fatalf("setup: placement = %v, touched %v; want tab in api, chosen by hand", m.placement.Value(), m.placementTouched)
+			}
+
+			m, cmd := land(t, m, moveTo(m, webRepo))
+			m = answerAll(t, m, cmd)
+			if m.placement.Value() != plan.PlacementNewSpace {
+				t.Fatalf("setup: placement = %v on a project no space holds", m.placement.Value())
+			}
+			m = pressKeys(t, m, "placement", tc.since...)
+			m, _ = m.undoSuggestion()
+			if got := m.placement.Value(); got != tc.want {
+				t.Errorf("placement = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 // TestUndo_AnEmptyTitleLeavesNoBranchBehind is #417's third "done when":
 // gitx.BranchSlug answers an empty title with a session-… name, and the form
 // had no branch before the landing.
