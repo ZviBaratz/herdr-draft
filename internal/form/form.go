@@ -513,6 +513,27 @@ func (m Model) FocusedID() string {
 	return ""
 }
 
+// FocusedEnabled reports whether the focused section takes input. It can be
+// false: a click focuses an inert row, and a row under the cursor can go
+// inert when another row changes.
+func (m Model) FocusedEnabled() bool {
+	if m.ring == nil {
+		return false
+	}
+	s := m.ring.current()
+	return s != nil && s.Enabled()
+}
+
+// FocusNext moves the focus to the next row that takes it, as ⇥ does. It is
+// for a change the app made that left the focused row inert (suggest spec
+// §9.3).
+func (m Model) FocusNext() tea.Cmd {
+	if m.ring == nil {
+		return nil
+	}
+	return m.ring.move(1)
+}
+
 // SectionIDs returns every section's own ID(), in construction order --
 // added alongside FocusedID (Task 20 fix round 1) for the same reason:
 // external verification of New's own assembled order (e.g. "the three

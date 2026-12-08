@@ -311,6 +311,16 @@ func (m *Model) scheduleDirCheck(path string) tea.Cmd {
 // IsGitRepo, in that order -- a non-existent path is never even asked
 // whether it's a git repo).
 func (m Model) runDirCheck(req request) tea.Cmd {
+	check := m.projectCheck(req)
+	return func() tea.Msg { return check() }
+}
+
+// projectCheck is runDirCheck's check without the row: the same questions,
+// bounded the same way, about the project req.key names. It is separate
+// because a suggested project is checked before the row moves to it
+// (suggest spec §9.3), so its answer must not be a message handleDirResult
+// takes for the row's own.
+func (m Model) projectCheck(req request) func() dirResultMsg {
 	git := m.deps.Git
 	loadRepoConfig := m.repoConfigLoader()
 	// req.key stays the RAW typed text -- DirField.SetValidity keys its own
@@ -322,7 +332,7 @@ func (m Model) runDirCheck(req request) tea.Cmd {
 	// workspace at a directory literally named "~".
 	path := pathx.ExpandTilde(req.key)
 	lt, deadline := m.checkBudget()
-	return func() tea.Msg {
+	return func() dirResultMsg {
 		res, ok := awaitCheck(lt, deadline, func(ctx context.Context) dirResultMsg {
 			exists := git.DirExists(path)
 			isRepo := exists && git.IsGitRepo(path)
@@ -454,22 +464,6 @@ func (m Model) handleDirResult(msg dirResultMsg) (Model, tea.Cmd) {
 		}
 		return m, nil
 	}
-	m.dirUnknown = false
-
-	validity := form.ValidityRepo
-	switch {
-	case !msg.dirExists:
-		validity = form.ValidityInvalid
-	case !msg.isGitRepo:
-		validity = form.ValidityDirect
-	}
-	m.dir.SetValidity(msg.req.key, validity)
-	// dirInvalid mirrors the marker DirField itself is now showing --
-	// checkSubmitValidation (app.go, spec §9) reads this directly rather
-	// than DirField exposing its own Validity() getter back out.
-	m.dirInvalid = validity == form.ValidityInvalid
-	m.worktree.SetGitTarget(msg.isGitRepo)
-	m.linked = linkedProject{dir: msg.req.key, root: msg.linkedRoot}
 
 	worktreeOnBefore := m.worktree.On()
 	// The branch is watched alongside the toggle because the repo tier can
@@ -480,7 +474,7 @@ func (m Model) handleDirResult(msg dirResultMsg) (Model, tea.Cmd) {
 	// And the machine: the project's rules can move it (machine spec §5),
 	// and a check asked about one machine says nothing about the other.
 	remoteBefore := m.remoteSelected()
-	settle := m.applyProjectDefaults(msg.req.key, msg.memoryKey, msg.isGitRepo, msg.repoConfig)
+	settle := m.applyProjectAnswer(msg)
 
 	var cmd tea.Cmd
 	if m.worktree.On() != worktreeOnBefore || m.worktree.Branch() != branchBefore || m.remoteSelected() != remoteBefore {
@@ -517,6 +511,35 @@ func (m Model) handleDirResult(msg dirResultMsg) (Model, tea.Cmd) {
 		cmd = tea.Batch(cmd, submit)
 	}
 	return m, cmd
+}
+
+// applyProjectAnswer puts an answered check of the project on the row into
+// the form: the row's own marker, the worktree row's git target, the lane,
+// and the layered defaults. It schedules only what applyProjectDefaults
+// does. handleDirResult and a landing that moves the project (suggest spec
+// §9.3) share it, so that the two cannot apply an answer differently.
+func (m *Model) applyProjectAnswer(answer dirResultMsg) tea.Cmd {
+	m.dirUnknown = false
+	// dirInvalid mirrors the marker DirField itself is now showing --
+	// checkSubmitValidation (app.go, spec §9) reads this directly rather
+	// than DirField exposing its own Validity() getter back out.
+	m.dirInvalid = !answer.dirExists
+	m.dir.SetValidity(answer.req.key, answeredValidity(answer.dirExists, answer.isGitRepo))
+	m.worktree.SetGitTarget(answer.isGitRepo)
+	m.linked = linkedProject{dir: answer.req.key, root: answer.linkedRoot}
+	return m.applyProjectDefaults(answer.req.key, answer.memoryKey, answer.isGitRepo, answer.repoConfig)
+}
+
+// answeredValidity is the project row's marker for a check that answered.
+func answeredValidity(exists, isGitRepo bool) form.Validity {
+	switch {
+	case !exists:
+		return form.ValidityInvalid
+	case !isGitRepo:
+		return form.ValidityDirect
+	default:
+		return form.ValidityRepo
+	}
 }
 
 // --- path-mode directory browsing (spec §6 field 2) ----------------------
@@ -2507,10 +2530,16 @@ func (m Model) persistStateCmd() tea.Cmd {
 	st.LastKind = m.submitInput.AgentKind
 	st.LastPlacement = defaults.RememberedPlacement(m.submitInput, m.state.LastPlacement)
 	useWorktree := m.submitInput.UseWorktree
-	st.LastWorktree = &useWorktree
-
 	projectKey := m.projectKey
 	previous, _ := m.projects.Get(projectKey)
+	// A worktree value that is still the suggestion's answered one prompt,
+	// and the next session must not inherit it (suggest spec §10.3). So both
+	// files keep the value they have, which may be none.
+	projectWorktree := previous.Worktree
+	if !m.worktreeIsSuggested() {
+		st.LastWorktree = &useWorktree
+		projectWorktree = &useWorktree
+	}
 	// A remote session's base is the origin ref it was mapped to for that
 	// machine; what is remembered is the row's (machine spec §6.5).
 	base := m.submitInput.BaseRef
@@ -2519,7 +2548,7 @@ func (m Model) persistStateCmd() tea.Cmd {
 	}
 	projects := m.projects.Touched(projectKey, config.ProjectDefaults{
 		Kind:      m.submitInput.AgentKind,
-		Worktree:  &useWorktree,
+		Worktree:  projectWorktree,
 		Placement: defaults.RememberedPlacement(m.submitInput, previous.Placement),
 		Base:      base,
 	}, time.Now())

@@ -707,6 +707,46 @@ func (w *WorktreeField) OfferBase(ref string) {
 	w.refreshBaseItems(false)
 }
 
+// BaseState is everything the base part holds about one project: its branch
+// list, the branch checked out there, the extra row OfferBase added and the
+// ref last asked for. Its contents are this field's own; a caller keeps one
+// to hand back. The zero value is a project nothing is known about yet,
+// which reads as the bare HEAD row.
+type BaseState struct {
+	refs       []string
+	headBranch string
+	offered    string
+	requested  string
+}
+
+// BaseState returns the base part as it stands, for RestoreBase.
+func (w *WorktreeField) BaseState() BaseState {
+	return BaseState{
+		refs:       w.baseRefs,
+		headBranch: w.headBranch,
+		offered:    w.offeredBase,
+		requested:  w.RequestedBase(),
+	}
+}
+
+// RestoreBase replaces the base part with s in one step, under version, the
+// same counter SetBaseItems takes.
+//
+// All four parts at once, because setting them one at a time passes through
+// states that lose the selection: widgets.Picker keeps a vanished row's
+// index, so a list replaced under a selected ref selects whichever branch
+// sits there next. The hold goes first for the same reason, or the refresh
+// would land the previous project's ref.
+func (w *WorktreeField) RestoreBase(version int, s BaseState) {
+	w.pendingBase, w.havePendingBase = "", false
+	w.haveBaseVersion, w.baseVersion = true, version
+	w.baseRefs = s.refs
+	w.headBranch = s.headBranch
+	w.offeredBase = s.offered
+	w.refreshBaseItems(false)
+	w.SetBase(s.requested)
+}
+
 // refreshBaseItems rebuilds the base picker's item list from baseRefs
 // (deduped, "HEAD" sentinel first, then any OfferBase ref the list lacks)
 // and feeds it to the wrapped Picker, bumping basePickerVersion first when

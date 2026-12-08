@@ -1,0 +1,571 @@
+package app
+
+import (
+	"maps"
+	"slices"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/ZviBaratz/herdr-draft/internal/config"
+	"github.com/ZviBaratz/herdr-draft/internal/defaults"
+	"github.com/ZviBaratz/herdr-draft/internal/form"
+	"github.com/ZviBaratz/herdr-draft/internal/plan"
+)
+
+// Landing a suggestion in the form and undoing it, in one update each
+// (suggest spec §9.3, §9.5). This file moves values. Where they come from,
+// the key that asks and what the screen says about them are #418's.
+//
+// Three words are used in the spec's sense throughout:
+//
+//   - YOUR OWN FORM is the form without a suggestion on it: what is on
+//     screen or, with a suggestion there, what undoing it would leave.
+//   - A value is CHANGED BY HAND when the user decided it. Neither a landing
+//     nor an undo ever moves one.
+//   - A value is SUGGESTED when a landing changed it and the user has not
+//     changed it since. That is a state of its own rather than a touched
+//     flag, because a touched flag is never cleared, and a suggestion that
+//     set one could be neither undone nor replaced.
+
+// suggestion is one answer's values, already checked against what may be
+// suggested at all (suggest spec §7). What depends on the form as it stands
+// when the answer lands is decided here.
+type suggestion struct {
+	// project is the project the answer is about: the one it names, or the
+	// question's when it names none. projectKey is its projects.json key,
+	// "" when not known. The worktree choice belongs to this project and is
+	// applied in no other (§7.2).
+	project    string
+	projectKey string
+	// check is the answered check of project (projectCheck), given when the
+	// row is to move there, and nil when the project stays.
+	check *dirResultMsg
+
+	// title is the suggested title, "" for none.
+	title string
+	// worktree is the suggested toggle, nil for none.
+	worktree *bool
+	// options are the suggested options of optionsKind, by the name
+	// internal/agentopts declares them under. They are applied to no other
+	// agent kind.
+	optionsKind string
+	options     map[string]string
+}
+
+// suggestionOutcome is what landSuggestion did. Every outcome but the first
+// leaves the form exactly as it was.
+type suggestionOutcome int
+
+const (
+	// suggestionLanded is a suggestion now on the form, which undoSuggestion
+	// takes off.
+	suggestionLanded suggestionOutcome = iota
+	// suggestionChangesNothing is one whose every value was already there,
+	// the user's own or not applicable.
+	suggestionChangesNothing
+	// suggestionAwaitsProjectCheck is one that leaves the project alone
+	// while that project's own check is still out. Land it again when the
+	// check has answered (handleDirResult): retiring the check instead would
+	// leave ⌃S waiting for an answer that never comes (#202).
+	suggestionAwaitsProjectCheck
+	// suggestionNeedsOwnProjectChecked is one that takes the row back to
+	// the user's own project, whose check an earlier landing retired before
+	// it answered. Check ownValues().project, and land again with the answer.
+	suggestionNeedsOwnProjectChecked
+	// suggestionProjectUnusable is one whose check found no such directory,
+	// or never answered.
+	suggestionProjectUnusable
+)
+
+// landing is the suggestion on the form: which values are still its own, and
+// the form it replaced.
+type landing struct {
+	active bool
+	own    ownForm
+
+	// movedProject is whether the project row was moved. projectKey is the
+	// projects.json key of the project the form was on once landed.
+	movedProject bool
+	projectKey   string
+
+	// title is the title as landed. titleSuggested is cleared when the user
+	// changes it, and worktreeSuggested when the form leaves the project the
+	// toggle was suggested for; worktreeTouched ends the toggle's too.
+	title             string
+	titleSuggested    bool
+	worktreeSuggested bool
+	// replacedOptions are the suggested options of optionsKind, by name,
+	// with the value each replaced. OptionsField.Touched ends each one's.
+	optionsKind     string
+	replacedOptions map[string]string
+}
+
+// ownForm is the user's own form as a landing found it: every value a
+// landing can move, and the project's answered check with what was resolved
+// from it, so that undo has nothing to wait for (suggest spec §9.5).
+type ownForm struct {
+	title        string
+	titleTouched bool
+	branch       string
+
+	project           string
+	projectCandidates []string
+	// projectAnswered is whether the project's own check had answered. When
+	// it had not, what follows describes the project before it, and undo
+	// checks this one again.
+	projectAnswered bool
+	dirInvalid      bool
+	dirUnknown      bool
+	isGitRepo       bool
+	linked          linkedProject
+	projectKey      string
+	repoConfig      config.RepoConfig
+	resolved        defaults.Resolved
+	clearedDir      string
+	clearedKey      string
+	machineKey      string
+
+	worktreeOn bool
+	placement  plan.Placement
+	agentKind  string
+
+	base             form.BaseState
+	baseListNote     string
+	baseNote         string
+	uncheckedBaseRef string
+	behindKey        string
+	behindNote       string
+}
+
+// ownValues is the part of the user's own form that a question to the
+// suggester is built from (suggest spec §6.1).
+type ownValues struct {
+	project   string
+	agentKind string
+	options   map[string]string
+}
+
+// ownValues reads the user's own form: what is on screen, or what undoing
+// the suggestion there would leave. Reading the rows instead would take one
+// answer for the user's choice in the next question.
+//
+//lint:ignore U1000 #418 builds the question from this; until then only the tests read it.
+func (m Model) ownValues() ownValues {
+	own := ownValues{project: m.dir.Value(), agentKind: m.agent.Value()}
+	if m.undoMovesProject() {
+		own.project = m.landing.own.project
+		if !m.agentTouched {
+			own.agentKind = m.landing.own.agentKind
+		}
+	}
+	own.options = map[string]string{}
+	maps.Copy(own.options, m.options.ValuesOf(own.agentKind))
+	if own.agentKind != m.landing.optionsKind {
+		return own
+	}
+	for name, replaced := range m.suggestedOptions() {
+		if replaced == "" {
+			delete(own.options, name)
+			continue
+		}
+		own.options[name] = replaced
+	}
+	return own
+}
+
+// --- changed by hand, and suggested (suggest spec §10.1, §9.4) -------------
+
+// projectByHand reports whether the project is the user's own choice, which
+// no answer moves. A base counts because it belongs to its repository:
+// moving the project under one the user picked would carry it into a
+// repository that may not have it.
+func (m Model) projectByHand() bool {
+	return m.dir.Moved() || m.dir.Typed() != "" || m.baseTouched
+}
+
+// titleByHand reports whether the title is the user's own: there is one, and
+// no landing wrote it. An emptied title is open to a suggestion again,
+// although the field remembers that it was typed in.
+func (m Model) titleByHand() bool {
+	return !isBlankTitle(m.title.Value()) && !m.landing.titleSuggested
+}
+
+// worktreeIsSuggested reports whether the worktree toggle is still the
+// suggestion's.
+func (m Model) worktreeIsSuggested() bool {
+	return m.landing.worktreeSuggested && !m.worktreeTouched
+}
+
+// suggestedOptions are the options that are still the suggestion's, by name,
+// with the value each replaced.
+func (m Model) suggestedOptions() map[string]string {
+	still := map[string]string{}
+	for name, replaced := range m.landing.replacedOptions {
+		if !m.options.Touched(m.landing.optionsKind, name) {
+			still[name] = replaced
+		}
+	}
+	return still
+}
+
+// undoMovesProject reports whether undoing the suggestion would move the
+// project row: a landing moved it, and the user has not made the project
+// their own since.
+func (m Model) undoMovesProject() bool {
+	return m.landing.movedProject && !m.projectByHand()
+}
+
+// --- landing (suggest spec §9.3) -------------------------------------------
+
+// landSuggestion puts s into the form in one update: the project and
+// everything that follows from it, then the title, the worktree toggle and
+// the options on top, then the checks any such change schedules. On top of
+// an earlier suggestion it starts from the user's own form, so that undo
+// never returns to a suggestion.
+//
+// The order is forced. Until the project has moved the worktree toggle may
+// be inert, because the old project is not a repository; and moving applies
+// the new project's own default, over any toggle set before it.
+//
+// It does not look at whether a create is held or resolving. Nothing may
+// land then (§9.6), and the caller is the one who knows.
+//
+//lint:ignore U1000 #418 lands an answer through this; until then only the tests do.
+func (m Model) landSuggestion(s suggestion) (Model, tea.Cmd, suggestionOutcome) {
+	moves := s.check != nil && !m.projectByHand()
+	if outcome, blocked := m.landingBlocked(s, moves); blocked {
+		return m, nil, outcome
+	}
+
+	focusWasEnabled := m.form.FocusedEnabled()
+	replacesLanding := m.landing.active
+	projectReplaced, checks := m.putBackOwnForm()
+	next := landing{active: true, own: m.captureOwnForm()}
+	if moves {
+		projectReplaced = true
+		next.movedProject = true
+		checks = m.moveProject(*s.check)
+	}
+	next.projectKey = m.projectKey
+	valueCmd, applied := m.applySuggestedValues(s, &next)
+	if !moves && !applied && !replacesLanding {
+		return m, nil, suggestionChangesNothing
+	}
+	m.landing = next
+	follow := m.followRows(projectReplaced, focusWasEnabled)
+	return m, tea.Batch(checks, valueCmd, follow), suggestionLanded
+}
+
+// landingBlocked reports why s cannot land now, before anything is moved.
+func (m Model) landingBlocked(s suggestion, moves bool) (suggestionOutcome, bool) {
+	switch {
+	case moves && (s.check.timedOut || !s.check.dirExists):
+		return suggestionProjectUnusable, true
+	case moves:
+		return 0, false
+	case m.undoMovesProject() && !m.landing.own.projectAnswered:
+		return suggestionNeedsOwnProjectChecked, true
+	case m.dirCheckPending():
+		return suggestionAwaitsProjectCheck, true
+	}
+	return 0, false
+}
+
+// moveProject moves the project row to the checked project and applies the
+// check's answer, exactly as handleDirResult applies one.
+//
+// The move IS that project's check. So it retires whatever check is still
+// out, and followRows records the moved row as already seen: either one
+// would run applyProjectDefaults a second time.
+func (m *Model) moveProject(check dirResultMsg) tea.Cmd {
+	m.offerProject(check.req.key)
+	m.dir.SetValue(check.req.key)
+	m.reqs.dir++
+	m.dirLandedVersion = m.reqs.dir
+	// The old project's branches and checked-out branch say nothing here.
+	// Emptied before the new base is applied, so that SetBase holds that ref
+	// for the new list rather than finding its namesake in the old one.
+	m.restoreBase(form.BaseState{})
+	m.baseListNote = ""
+	settle := m.applyProjectAnswer(check)
+	m.refreshBaseStatus()
+	return settle
+}
+
+// offerProject adds path to the project row's candidates when no list
+// supplied it: the map can name a directory that is in no open workspace and
+// no recent session. Last, so the opening project keeps the first row.
+func (m *Model) offerProject(path string) {
+	if slices.Contains(m.projectCandidates, path) {
+		return
+	}
+	m.projectCandidates = append(slices.Clone(m.projectCandidates), path)
+	m.supplyDirCandidates(m.projectCandidates)
+}
+
+// applySuggestedValues applies the title, the toggle and the options that
+// the form as it now stands allows (suggest spec §7.2), records them in l,
+// and reports whether any of them changed a value. One that was there
+// already is not the suggestion's: it is what the session would have had.
+func (m *Model) applySuggestedValues(s suggestion, l *landing) (tea.Cmd, bool) {
+	if !isBlankTitle(s.title) && !m.titleByHand() {
+		m.title.SetTitle(s.title, false)
+		l.titleSuggested = true
+	}
+	l.title = m.title.Value()
+
+	if s.worktree != nil && *s.worktree != m.worktree.On() && m.worktreeTakesSuggestion(s) {
+		m.worktree.SetOn(*s.worktree)
+		l.worktreeSuggested = true
+	}
+
+	optionsCmd := m.applySuggestedOptions(s, l)
+	return optionsCmd, l.titleSuggested || l.worktreeSuggested || len(l.replacedOptions) > 0
+}
+
+// worktreeTakesSuggestion reports whether the toggle may take s's value: it
+// is not the user's own, the project is a repository, and it is the project
+// the choice was made for. A linked checkout and its repository share a key,
+// and count as one project. A project whose check timed out is not known to
+// be either.
+func (m Model) worktreeTakesSuggestion(s suggestion) bool {
+	if m.worktreeTouched || m.dirUnknown || !m.worktree.Enabled() {
+		return false
+	}
+	sameRepository := s.projectKey != "" && s.projectKey == m.projectKey
+	return sameRepository || s.project == m.dir.Value()
+}
+
+// applySuggestedOptions sets the options s brings, while the agent is still
+// the kind they were asked for.
+func (m *Model) applySuggestedOptions(s suggestion, l *landing) tea.Cmd {
+	l.optionsKind = s.optionsKind
+	l.replacedOptions = map[string]string{}
+	if m.agent.Value() != s.optionsKind {
+		return nil
+	}
+	var cmds []tea.Cmd
+	current := m.options.ValuesOf(s.optionsKind)
+	for name, value := range s.options {
+		if value == "" || value == current[name] || m.options.Touched(s.optionsKind, name) {
+			continue
+		}
+		cmd, held := m.options.SetValue(s.optionsKind, name, value)
+		if !held {
+			continue
+		}
+		l.replacedOptions[name] = current[name]
+		cmds = append(cmds, cmd)
+	}
+	return tea.Batch(cmds...)
+}
+
+// --- undo (suggest spec §9.5) ----------------------------------------------
+
+// undoSuggestion takes the suggestion off the form in one update. What the
+// user changed since it landed stays, in any row, and the checks start again
+// for the form that is left.
+//
+//lint:ignore U1000 #418 binds ⌃G to this; until then only the tests call it.
+func (m Model) undoSuggestion() (Model, tea.Cmd) {
+	if !m.landing.active {
+		return m, nil
+	}
+	focusWasEnabled := m.form.FocusedEnabled()
+	own := m.landing.own
+	projectReplaced, checks := m.putBackOwnForm()
+	if projectReplaced && !own.projectAnswered {
+		checks = tea.Batch(checks, m.scheduleDirCheck(own.project))
+	}
+	behindKeyUndone := m.lastBehindKey
+	follow := m.followRows(projectReplaced, focusWasEnabled)
+	// scheduleBaseBehind drops the note for a base that has moved and asks
+	// again. This base has only come back, so its note comes back with it
+	// and stands until the answer.
+	baseCameBack := m.lastBehindKey != behindKeyUndone && m.lastBehindKey == own.behindKey
+	if baseCameBack {
+		m.baseBehindNote = own.behindNote
+		m.showRepoConfig()
+	}
+	return m, tea.Batch(checks, follow)
+}
+
+// captureOwnForm records the form before a landing moves anything in it.
+func (m Model) captureOwnForm() ownForm {
+	return ownForm{
+		title:        m.title.Value(),
+		titleTouched: m.title.Touched(),
+		branch:       m.worktree.Branch(),
+
+		project:           m.dir.Value(),
+		projectCandidates: m.projectCandidates,
+		projectAnswered:   !m.dirCheckPending() && !m.dirUnknown,
+		dirInvalid:        m.dirInvalid,
+		dirUnknown:        m.dirUnknown,
+		isGitRepo:         m.worktree.Enabled(),
+		linked:            m.linked,
+		projectKey:        m.projectKey,
+		repoConfig:        m.repoConfig,
+		resolved:          m.resolved,
+		clearedDir:        m.clearedDir,
+		clearedKey:        m.clearedKey,
+		machineKey:        m.mach.key,
+
+		worktreeOn: m.worktree.On(),
+		placement:  m.placement.Value(),
+		agentKind:  m.agent.Value(),
+
+		base:             m.worktree.BaseState(),
+		baseListNote:     m.baseListNote,
+		baseNote:         m.baseNote,
+		uncheckedBaseRef: m.uncheckedBaseRef,
+		behindKey:        m.lastBehindKey,
+		behindNote:       m.baseBehindNote,
+	}
+}
+
+// putBackOwnForm takes the suggestion's values off the form, leaving every
+// value the user has made their own, and reports whether the project was
+// replaced. The Cmd checks the restored base; every other check is
+// followRows', which the caller runs once it has finished moving values.
+//
+// The user's own project when its check never answered is left pending: the
+// caller either schedules that check again or moves the row elsewhere.
+func (m *Model) putBackOwnForm() (projectReplaced bool, baseCheck tea.Cmd) {
+	if !m.landing.active {
+		return false, nil
+	}
+	undone := m.landing
+	projectReplaced = m.undoMovesProject()
+	resetWorktree := m.worktreeIsSuggested() && !projectReplaced
+	options := m.suggestedOptions()
+	// Cleared first: from here on nothing on the form is suggested, so what
+	// is put back below reads as the app's own default.
+	m.landing = landing{}
+
+	if undone.titleSuggested {
+		m.title.PutBack(undone.own.title, undone.own.titleTouched)
+	}
+	for name, replaced := range options {
+		m.options.SetValue(undone.optionsKind, name, replaced)
+	}
+	if projectReplaced {
+		baseCheck = m.putBackProject(undone.own)
+	}
+	if resetWorktree {
+		// The form stays on this project, so its toggle goes to this
+		// project's own default: what a move here by hand would have left.
+		m.worktree.SetOn(m.resolved.UseWorktree)
+	}
+	m.putBackBranch(undone.own, projectReplaced)
+	return projectReplaced, baseCheck
+}
+
+// putBackProject puts the project row back, with its check's answer and the
+// rows that follow from it. It runs no check: the answer is the one the
+// landing kept.
+func (m *Model) putBackProject(own ownForm) tea.Cmd {
+	m.projectCandidates = own.projectCandidates
+	m.supplyDirCandidates(m.projectCandidates)
+	m.dir.SetValue(own.project)
+	if own.projectAnswered {
+		m.dir.SetValidity(own.project, answeredValidity(!own.dirInvalid, own.isGitRepo))
+	} else {
+		// One past the landed version: unanswered is what it was.
+		m.reqs.dir++
+	}
+	m.dirInvalid, m.dirUnknown = own.dirInvalid, own.dirUnknown
+	m.linked = own.linked
+	m.projectKey = own.projectKey
+	m.repoConfig = own.repoConfig
+	m.resolved = own.resolved
+	m.clearedDir, m.clearedKey = own.clearedDir, own.clearedKey
+
+	// SetOn does nothing on an inert row, and a plain directory's row is
+	// inert over a toggle that keeps its value. So the toggle is set while
+	// the row is live, whichever side of this is the repository.
+	m.worktree.SetGitTarget(true)
+	if !m.worktreeTouched {
+		m.worktree.SetOn(own.worktreeOn)
+	}
+	m.worktree.SetGitTarget(own.isGitRepo)
+	m.placement.SetSpace(m.resolved.Space.Label)
+	if !m.placementTouched {
+		m.placement.SetValue(own.placement)
+	}
+	if !m.agentTouched {
+		m.agent.SetKind(own.agentKind)
+	}
+	if m.machine != nil {
+		m.mach.key = own.machineKey
+		m.applyMachineRule()
+	}
+
+	m.restoreBase(own.base)
+	m.baseListNote, m.baseNote = own.baseListNote, own.baseNote
+	m.uncheckedBaseRef = own.uncheckedBaseRef
+	settle := m.scheduleBaseSettle()
+	m.refreshBaseStatus()
+	return settle
+}
+
+// putBackBranch gives the branch back with the title: the one that stood
+// beside the title now on the row, or one derived again when the title has
+// become the user's. Seeded either way, so a branch the user typed stays.
+//
+// An empty title is why the branch is kept and not only derived.
+// gitx.BranchSlug answers an empty title with a `session-…` name, and a form
+// whose title has not been typed has no branch at all.
+func (m *Model) putBackBranch(own ownForm, projectReplaced bool) {
+	title := m.title.Value()
+	// Under a project the user chose since, only an empty title's branch is
+	// still right: any other was shaped by the old project's prefix.
+	keptBranchApplies := title == own.title && (projectReplaced || title == "")
+	if keptBranchApplies {
+		m.worktree.SetBranch(own.branch, true)
+	} else {
+		m.worktree.SetBranch(m.branchSuggestion(), true)
+	}
+	// Seen, so that reactToChanges does not derive a branch for it as well.
+	m.lastTitle = title
+}
+
+// restoreBase hands the worktree row a whole base state under the next
+// version of the counter its lists share.
+func (m *Model) restoreBase(s form.BaseState) {
+	m.baseItemsVersion++
+	m.worktree.RestoreBase(m.baseItemsVersion, s)
+}
+
+// --- what follows either (suggest spec §9.3, step 3) -----------------------
+
+// followRows schedules what a landing or an undo owes once every value is in
+// place, and records those values as the app's own.
+//
+// projectReplaced is whether the project's facts were replaced, which can be
+// true of a row that reads the same: a second answer naming the same project
+// goes through the user's own.
+func (m *Model) followRows(projectReplaced, focusWasEnabled bool) tea.Cmd {
+	// Before anything diffs them: these are the app's moves, and
+	// noteUserEdits would take them for the user's.
+	m.snapshotAppliedDefaults()
+	m.syncDerivedInertness()
+
+	var cmds []tea.Cmd
+	if focusWasEnabled && !m.form.FocusedEnabled() {
+		cmds = append(cmds, m.form.FocusNext())
+	}
+	if projectReplaced {
+		project := m.dir.Value()
+		// Already answered, or scheduled by undoSuggestion: reactToChanges
+		// must not see a moved row to check.
+		m.lastDir = project
+		m.lastPickerSession = m.pickerSessionKey()
+		cmds = append(cmds, m.scheduleBaseCheck(project), m.schedulePickerPreview(project))
+	}
+	// No real key is empty, so the duplicate check always starts again. Its
+	// own diff cannot be relied on here: syncDerivedInertness above has
+	// already resynced the toggle it compares.
+	m.lastDupKey = ""
+	return tea.Batch(append(cmds, m.reactToChanges()...)...)
+}

@@ -67,11 +67,12 @@
 //     selection moves" timing Atrium's own doc comment describes, applied
 //     via comparison instead of an explicit reset call) -- mirrored by
 //     field_title.go's SetVerdict for the same reason.
-//   - GetSelectedPath/SelectPath become Value() (no SelectPath equivalent
-//     exists -- the brief's own setter list has none; SetCandidates'
-//     version-refresh-preserves-by-ID behavior, inherited from
-//     widgets.Picker.SetItems, covers the "keep the app's chosen default
-//     selected across a refresh" case Atrium used SelectPath for).
+//   - GetSelectedPath/SelectPath become Value()/SetValue(). SetValue came
+//     with the suggestion that moves this row (#417); nothing before it
+//     needed one, because SetCandidates' version-refresh-preserves-by-ID
+//     behavior, inherited from widgets.Picker.SetItems, covers the "keep
+//     the app's chosen default selected across a refresh" case Atrium
+//     used SelectPath for.
 //   - displayPath (the "~" collapsing helper) is dropped: it calls
 //     os.UserHomeDir, which this package's own "no I/O" rule excludes:
 //     display formatting of candidate strings is the app layer's job now
@@ -205,6 +206,10 @@ type DirField struct {
 	validityPath  string
 	validity      Validity
 
+	// moved is Moved's answer: the user's own input has changed which
+	// project is selected. Never cleared, like TitleField.touched.
+	moved bool
+
 	// pathExpander is SetPathExpander's app-supplied raw->absolute mapper,
 	// nil until installed (identity, this field's own pre-browse
 	// behavior).
@@ -270,7 +275,35 @@ func (d *DirField) Blur() {
 	d.input.Blur()
 }
 
-// Update handles Up/Down as picker cursor movement (see lineinput.go's own
+// Update forwards msg to handleInput and notes whether it moved the
+// selection, which is what Moved reports.
+func (d *DirField) Update(msg tea.Msg) tea.Cmd {
+	before := d.Value()
+	cmd := d.handleInput(msg)
+	d.noteMoved(before)
+	return cmd
+}
+
+// noteMoved records that the user's input moved the selection away from
+// before. Comparing the value, rather than counting the input, is what keeps
+// an arrow key clamped at the end of the list from claiming a choice nobody
+// saw.
+func (d *DirField) noteMoved(before string) {
+	if d.Value() != before {
+		d.moved = true
+	}
+}
+
+// Moved reports whether the user has ever moved this row themselves, by
+// key, click, wheel or typing (suggest spec §10.1). The app's own moves,
+// SetValue's and SetCandidates', never set it.
+//
+// It lives here rather than in a diff one layer up for BasePicked's reason:
+// here a move arrives as the user's input, and there it is only a value that
+// changed.
+func (d *DirField) Moved() bool { return d.moved }
+
+// handleInput handles Up/Down as picker cursor movement (see lineinput.go's own
 // doc comment on why this must be intercepted BEFORE reaching the wrapped
 // lineInput's Update -- bubbles/v2's textinput unconditionally binds
 // Up/Down to its own, here-irrelevant suggestion-cycling); every other
@@ -282,7 +315,7 @@ func (d *DirField) Blur() {
 // this Section has focus, or a Left/Right/Home/End keypress that only
 // moves the input cursor) never spuriously resets a candidate row the
 // user has already selected with the arrow keys back to the top.
-func (d *DirField) Update(msg tea.Msg) tea.Cmd {
+func (d *DirField) handleInput(msg tea.Msg) tea.Cmd {
 	if click, ok := msg.(tea.MouseClickMsg); ok {
 		if d.pickerRowsShown > 0 {
 			d.picker.SelectAt(click, d.pickerRowsShown, "row:"+d.ID()+":")
@@ -349,8 +382,10 @@ func (d *DirField) Complete() bool {
 		return false
 	}
 
+	before := d.Value()
 	d.input.SetValue(newFilter)
 	d.refreshItems(true)
+	d.noteMoved(before)
 	return true
 }
 
@@ -417,6 +452,11 @@ func (d *DirField) Value() string {
 	}
 	return sel.ID
 }
+
+// SetValue selects path, and reports whether it is on offer to select: a
+// path that is not a listed candidate changes nothing. The caller offers it
+// first, through SetCandidates.
+func (d *DirField) SetValue(path string) bool { return d.picker.SelectID(path) }
 
 // Typed returns the RAW text the user has entered, as opposed to
 // Value()'s resolved selection: "~/Pro" while Value() is whatever
