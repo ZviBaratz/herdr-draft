@@ -285,8 +285,10 @@ func (m *Model) moveProject(check dirResultMsg) tea.Cmd {
 	// Emptied before the new base is applied, so that SetBase holds that ref
 	// for the new list rather than finding its namesake in the old one.
 	m.restoreBase(form.BaseState{})
-	m.baseListNote = ""
+	m.baseListNote, m.uncheckedBaseRef = "", ""
 	settle := m.applyProjectAnswer(check)
+	// The line under the base is rewritten when the base moves, and the new
+	// project's can have the same name.
 	m.refreshBaseStatus()
 	return settle
 }

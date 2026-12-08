@@ -278,22 +278,44 @@ func TestLanding_ShowsNothingOfTheOldRepository(t *testing.T) {
 			t.Errorf("the form still shows the old project's %s:\n%s", old, got)
 		}
 	}
+}
 
-	// Both remember a base of the same name, so the base row itself does not
-	// move and cannot be what rewrites the line.
-	git.listBranchesErr = errors.New("no refs")
-	git.commits = map[string]string{apiRepo + " main": "0a1b2c3", webRepo + " main": "4d5e6f7"}
-	m = newTestModel(t, testSetup{
-		Git: git, Ctx: herdrc.Context{WorkspaceCwd: apiRepo}, Config: config.Config{DefaultWorktree: true},
-		Projects: memoryFor(map[string]config.ProjectDefaults{apiRepo: {Base: "main"}, webRepo: {Base: "main"}}),
-	})
-	m = answerAll(t, m, m.initCmds...)
-	if got := focusedFrame(t, m, "worktree"); !strings.Contains(got, "couldn't list") {
-		t.Fatalf("setup: the old project's list did not fail:\n%s", got)
+// TestLanding_DropsWhatWasSaidAboutTheOldBase: both projects remember a base
+// of the same name and a key has been typed, so nothing about the base row
+// moves, and only the landing itself can rewrite the line under it.
+func TestLanding_DropsWhatWasSaidAboutTheOldBase(t *testing.T) {
+	tests := []struct {
+		name         string
+		listErr      error
+		baseTimedOut bool
+		says         string
+	}{
+		{"its list failed", errors.New("no refs"), false, "couldn't list"},
+		{"its check gave up", nil, true, "couldn't check main"},
 	}
-	m, _ = land(t, m, moveTo(m, webRepo))
-	if got := focusedFrame(t, m, "worktree"); strings.Contains(got, "couldn't list") {
-		t.Errorf("the old project's failed list is reported about the new one:\n%s", got)
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			git := suggestionGit()
+			git.listBranchesErr = tc.listErr
+			git.commits = map[string]string{apiRepo + " main": "0a1b2c3", webRepo + " main": "4d5e6f7"}
+			m := newTestModel(t, testSetup{
+				Git: git, Ctx: herdrc.Context{WorkspaceCwd: apiRepo}, Config: config.Config{DefaultWorktree: true},
+				Projects: memoryFor(map[string]config.ProjectDefaults{apiRepo: {Base: "main"}, webRepo: {Base: "main"}}),
+			})
+			m = answerAll(t, m, m.initCmds...)
+			if tc.baseTimedOut {
+				next, _ := m.Update(baseSettledMsg{version: m.reqs.baseSettle, timedOut: true})
+				m = next.(Model)
+			}
+			m = pressKeys(t, m, "title", rn('m'))
+			if got := focusedFrame(t, m, "worktree"); !strings.Contains(got, tc.says) {
+				t.Fatalf("setup: the form does not say %q of the old project:\n%s", tc.says, got)
+			}
+			m, _ = land(t, m, moveTo(m, webRepo))
+			if got := focusedFrame(t, m, "worktree"); strings.Contains(got, tc.says) {
+				t.Errorf("%q is said of the new project, which nobody has asked yet:\n%s", tc.says, got)
+			}
+		})
 	}
 }
 
