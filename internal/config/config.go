@@ -21,6 +21,7 @@ import (
 
 	"github.com/ZviBaratz/herdr-draft/internal/agentopts"
 	"github.com/ZviBaratz/herdr-draft/internal/gitx"
+	"github.com/ZviBaratz/herdr-draft/internal/pathx"
 )
 
 // configFileName is the config file's name inside $HERDR_PLUGIN_CONFIG_DIR
@@ -383,6 +384,7 @@ type Config struct {
 	Reaper   ReaperConfig   `toml:"reaper"`
 	Worker   WorkerConfig   `toml:"worker"`
 	Machine  MachineConfig  `toml:"machine"`
+	Suggest  SuggestConfig  `toml:"suggest"`
 
 	// Palette is the optional `[palette]` table: an escape hatch for
 	// overriding herdr theme colors when detection is wrong (spec §7,
@@ -553,12 +555,17 @@ func Load(configDir string) (Config, error) {
 		// an empty [machine] still opts in (machine spec §9.1), and the
 		// first decode cannot tell it from a file without one.
 		Machine any `toml:"machine"`
+		// Suggest is here for the same reason: the table is the switch
+		// (suggest spec §4).
+		Suggest any `toml:"suggest"`
 	}
 	if _, err := toml.Decode(string(b), &opts); err != nil {
 		return Config{}, fmt.Errorf("load config: parse %s: %w", path, err)
 	}
 	cfg.Machine.Configured = opts.Machine != nil
 	cfg.Machine.Rules, cfg.Machine.Warnings = loadMachineRules(cfg.Machine.Paths)
+	cfg.Suggest.Configured = opts.Suggest != nil
+	cfg.Suggest.AccountDir = pathx.ExpandTilde(strings.TrimSpace(cfg.Suggest.AccountDir))
 
 	switch raw := opts.Agents.Options.(type) {
 	case nil:
