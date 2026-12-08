@@ -91,6 +91,9 @@ type landing struct {
 	// title is the title as landed. titleSuggested is cleared when the user
 	// changes it, and worktreeSuggested when the form leaves the project the
 	// toggle was suggested for; worktreeTouched ends the toggle's too.
+	//
+	// worktreeSuggested and projectKey outlast an undo that leaves the toggle
+	// on (putBackOwnForm), so they can be set with no landing active.
 	title             string
 	titleSuggested    bool
 	worktreeSuggested bool
@@ -116,10 +119,12 @@ type ownForm struct {
 
 	project           string
 	projectCandidates []string
-	// projectByHand and basePicked are as they stood, so that what the user
-	// did to the project before the landing is not read as done since.
-	projectByHand bool
-	basePicked    bool
+	// projectMoves, projectFilter and basePicks are as they stood, so that
+	// what the user did to the project before the landing is not read as done
+	// since.
+	projectMoves  int
+	projectFilter string
+	basePicks     int
 	// projectAnswered is whether the project's own check had answered, which
 	// one that timed out has not (#202). Without an answer, what follows
 	// describes the project before it, and undo checks this one again.
@@ -134,9 +139,10 @@ type ownForm struct {
 	clearedKey      string
 	machineKey      string
 
-	worktreeOn bool
-	placement  plan.Placement
-	agentKind  string
+	worktreeOn        bool
+	worktreeSuggested bool
+	placement         plan.Placement
+	agentKind         string
 
 	base             form.BaseState
 	baseListNote     string
@@ -230,7 +236,9 @@ func (m Model) undoMovesProject() bool {
 // worktree it belongs to.
 func (m Model) projectMadeYours() bool {
 	own := m.landing.own
-	return (m.projectByHand() && !own.projectByHand) || (m.baseTouched && !own.basePicked)
+	filter := m.dir.Typed()
+	return m.dir.Moves() > own.projectMoves || m.worktree.BasePicks() > own.basePicks ||
+		(filter != "" && filter != own.projectFilter)
 }
 
 // --- landing (suggest spec §9.3) -------------------------------------------
@@ -271,6 +279,7 @@ func (m Model) landSuggestion(s suggestion) (Model, tea.Cmd, suggestionOutcome) 
 	}
 	projectReplaced = projectReplaced || moves
 	next.projectKey = m.projectKey
+	next.worktreeSuggested = m.worktreeIsSuggested() // Left on by an earlier undo.
 	valueCmd, applied := m.applySuggestedValues(s, &next)
 	if !moves && !applied && !replacesLanding {
 		return m, nil, suggestionChangesNothing
@@ -340,13 +349,14 @@ func (m *Model) applySuggestedValues(s suggestion, l *landing) (tea.Cmd, bool) {
 	}
 	l.title = m.title.Value()
 
-	if s.worktree != nil && *s.worktree != m.worktree.On() && m.worktreeTakesSuggestion(s) {
+	movesWorktree := s.worktree != nil && *s.worktree != m.worktree.On() && m.worktreeTakesSuggestion(s)
+	if movesWorktree {
 		m.worktree.SetOn(*s.worktree)
 		l.worktreeSuggested = true
 	}
 
 	optionsCmd := m.applySuggestedOptions(s, l)
-	return optionsCmd, l.titleSuggested || l.worktreeSuggested || len(l.replacedOptions) > 0
+	return optionsCmd, l.titleSuggested || movesWorktree || len(l.replacedOptions) > 0
 }
 
 // worktreeTakesSuggestion reports whether the toggle may take s's value: it
@@ -415,8 +425,9 @@ func (m Model) captureOwnForm() ownForm {
 
 		project:           m.dir.Value(),
 		projectCandidates: m.projectCandidates,
-		projectByHand:     m.projectByHand(),
-		basePicked:        m.baseTouched,
+		projectMoves:      m.dir.Moves(),
+		projectFilter:     m.dir.Typed(),
+		basePicks:         m.worktree.BasePicks(),
 		projectAnswered:   !m.dirCheckPending() && !m.dirUnknown,
 		dirInvalid:        m.dirInvalid,
 		isGitRepo:         m.worktree.Enabled(),
@@ -428,9 +439,10 @@ func (m Model) captureOwnForm() ownForm {
 		clearedKey:        m.clearedKey,
 		machineKey:        m.mach.key,
 
-		worktreeOn: m.worktree.On(),
-		placement:  m.placement.Value(),
-		agentKind:  m.agent.Value(),
+		worktreeOn:        m.worktree.On(),
+		worktreeSuggested: m.worktreeIsSuggested(),
+		placement:         m.placement.Value(),
+		agentKind:         m.agent.Value(),
 
 		base:             m.worktree.BaseState(),
 		baseListNote:     m.baseListNote,
@@ -456,7 +468,12 @@ func (m *Model) putBackOwnForm() (projectReplaced bool, baseCheck tea.Cmd) {
 	projectReplaced = m.undoMovesProject()
 	worktreeGoesBack := m.worktreeIsSuggested() && !projectReplaced && !m.projectMadeYours()
 	options := m.suggestedOptions()
-	m.landing = landing{}
+	// A suggested toggle that stays is still nobody's choice: a create does
+	// not remember it (suggest spec §10.3), and it ends with its project.
+	m.landing = landing{projectKey: undone.projectKey, worktreeSuggested: m.worktreeIsSuggested()}
+	if projectReplaced || worktreeGoesBack {
+		m.landing = landing{projectKey: undone.own.projectKey, worktreeSuggested: undone.own.worktreeSuggested}
+	}
 
 	if undone.titleSuggested {
 		m.title.PutBack(undone.own.title, undone.own.titleTouched)

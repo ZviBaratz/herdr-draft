@@ -89,6 +89,18 @@ func apiFormWith(t *testing.T, s testSetup) Model {
 	return answerAll(t, m, m.initCmds...)
 }
 
+// chooseProject types path over whatever is in the project row's filter, and
+// returns the checks that schedules. retypeProject adds to what is there.
+func chooseProject(t *testing.T, m *Model, path string) []tea.Cmd {
+	t.Helper()
+	backspaceDir(m, len([]rune(m.dir.Typed())))
+	checks := retypeProject(m, path)
+	if m.dir.Value() != path {
+		t.Fatalf("setup: the project row is on %q, want %q", m.dir.Value(), path)
+	}
+	return checks
+}
+
 // answerAll runs cmds and everything their answers schedule, pumpAsync's
 // sources plus the title check and the picker's preview. It stops at a create:
 // what one would be built from is as far as this file goes.
@@ -359,7 +371,7 @@ func TestLanding_ChecksTheTitleAgainForTheToggle(t *testing.T) {
 // the row timed out, so what the worktree row says is about the one before.
 func TestLanding_AnUncheckedProjectTakesNoWorktree(t *testing.T) {
 	m := apiForm(t)
-	retypeProject(&m, plainDir)
+	chooseProject(t, &m, plainDir)
 	next, _ := m.Update(dirResultMsg{req: request{version: m.reqs.dir, key: plainDir}, timedOut: true})
 	m = next.(Model)
 	if !m.dirUnknown || !m.worktree.Enabled() {
@@ -590,7 +602,7 @@ func TestLanding_FocusStaysUnlessItsRowGoes(t *testing.T) {
 	// Already on a row that takes none, because the project was found to be
 	// no repository under it: that was not the landing's doing.
 	m = apiForm(t)
-	checks := retypeProject(&m, plainDir)
+	checks := chooseProject(t, &m, plainDir)
 	m.form.FocusByID("worktree")
 	m = answerAll(t, m, checks...)
 	if m.form.FocusedEnabled() || m.form.FocusedID() != "worktree" {
@@ -644,22 +656,16 @@ func TestSuggestedWorktree_StandsWhileTheProjectDoes(t *testing.T) {
 		t.Error("a second check of the same project put its default back over the suggestion")
 	}
 
-	m = answerAll(t, m, retypeProject(&m, webLane)...)
+	m = answerAll(t, m, chooseProject(t, &m, webLane)...)
 	if m.worktree.On() || !m.worktreeIsSuggested() {
 		t.Error("a linked checkout of the same repository was taken for another project")
 	}
 
-	for range len(webLane) {
-		m.dir.Update(keyBackspace)
-	}
-	m = answerAll(t, m, retypeProject(&m, "/repo-other")...)
+	m = answerAll(t, m, chooseProject(t, &m, "/repo-other")...)
 	if m.worktreeIsSuggested() {
 		t.Error("the toggle is still the suggestion's in another project")
 	}
-	for range len("/repo-other") {
-		m.dir.Update(keyBackspace)
-	}
-	m = answerAll(t, m, retypeProject(&m, webRepo)...)
+	m = answerAll(t, m, chooseProject(t, &m, webRepo)...)
 	if !m.worktree.On() {
 		t.Error("back in the suggested project by hand, its own default does not apply")
 	}
@@ -855,7 +861,7 @@ func TestUndo_DerivesTheBranchForTheProjectThatStays(t *testing.T) {
 	}
 	m, cmd := land(t, m, moveTo(m, webRepo))
 	m = answerAll(t, m, cmd)
-	m = answerAll(t, m, retypeProject(&m, otherRepo)...)
+	m = answerAll(t, m, chooseProject(t, &m, otherRepo)...)
 	m, _ = m.undoSuggestion()
 	if got := m.worktree.Branch(); got != "other/m" {
 		t.Errorf("branch = %q, want the kept project's other/m", got)
@@ -1054,7 +1060,7 @@ func TestUndo_AfterTheProjectWasMadeYours(t *testing.T) {
 		m := apiForm(t)
 		m, landed := land(t, m, fullSuggestion(m))
 		m = answerAll(t, m, landed)
-		m = answerAll(t, m, retypeProject(&m, plainDir)...)
+		m = answerAll(t, m, chooseProject(t, &m, plainDir)...)
 		m, checks := m.undoSuggestion()
 		m = answerAll(t, m, checks)
 		if got := m.dir.Value(); got != plainDir {
@@ -1112,7 +1118,7 @@ func TestUndo_AfterTheProjectWasMadeYours(t *testing.T) {
 	})
 	t.Run("yours before the landing", func(t *testing.T) {
 		m := apiForm(t)
-		m = answerAll(t, m, retypeProject(&m, webRepo)...)
+		m = answerAll(t, m, chooseProject(t, &m, webRepo)...)
 		own := m.worktree.On()
 		m, _ = land(t, m, suggestion{project: webRepo, worktree: ptrBool(!own)})
 		if !m.projectByHand() || m.worktree.On() == own {
@@ -1125,7 +1131,7 @@ func TestUndo_AfterTheProjectWasMadeYours(t *testing.T) {
 	t.Run("yours before the landing, and a base picked since", func(t *testing.T) {
 		m := apiForm(t)
 		m.projects = memoryFor(map[string]config.ProjectDefaults{webRepo: {Worktree: ptrBool(false)}})
-		m = answerAll(t, m, retypeProject(&m, webRepo)...)
+		m = answerAll(t, m, chooseProject(t, &m, webRepo)...)
 		m, landed := land(t, m, suggestion{project: webRepo, worktree: ptrBool(true)})
 		m = answerAll(t, m, landed)
 		m = pressKeys(t, m, "worktree", keyDown, keyDown, keyDown)
@@ -1136,6 +1142,79 @@ func TestUndo_AfterTheProjectWasMadeYours(t *testing.T) {
 			t.Error("undo turned off the worktree whose base was picked since the landing")
 		}
 	})
+}
+
+// TestUndo_ABasePickedBeforeAndAgainSince: the project was already the user's
+// by a base they had picked, so only a pick since the landing makes the
+// suggested worktree stay, the HEAD row included.
+func TestUndo_ABasePickedBeforeAndAgainSince(t *testing.T) {
+	// The panel's parts are the toggle, the branch and the base, so a third
+	// key moves the base.
+	pickBase := func(t *testing.T, m Model) Model { return pressKeys(t, m, "worktree", keyDown, keyDown, keyDown) }
+	tests := []struct {
+		name     string
+		since    []tea.KeyPressMsg
+		wantBase string
+		want     bool
+	}{
+		{"nothing", nil, "develop", false},
+		{"another base", []tea.KeyPressMsg{keyDown, keyDown, keyDown}, "main", true},
+		{"the HEAD row", []tea.KeyPressMsg{keyDown, keyDown, key(tea.KeyUp, 0)}, "", true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			m := apiForm(t)
+			// A base can be picked only while the worktree is on. Moving to a
+			// project whose default is off turns it off with nobody touching it.
+			m.projects = memoryFor(map[string]config.ProjectDefaults{webRepo: {Worktree: ptrBool(true)}, apiRepo: {Worktree: ptrBool(false)}})
+			m = answerAll(t, m, chooseProject(t, &m, webRepo)...)
+			m = pickBase(t, m)
+			m = answerAll(t, m, chooseProject(t, &m, apiRepo)...)
+			if !m.baseTouched || m.worktreeTouched || m.worktree.On() {
+				t.Fatalf("setup: base picked %v, toggle touched %v, on %v", m.baseTouched, m.worktreeTouched, m.worktree.On())
+			}
+
+			m, cmd := land(t, m, suggestion{project: apiRepo, worktree: ptrBool(true)})
+			m = pressKeys(t, answerAll(t, m, cmd), "worktree", tc.since...)
+			if got := m.worktree.Base(); got != tc.wantBase {
+				t.Fatalf("setup: base = %q, want %q", got, tc.wantBase)
+			}
+			if m, _ = m.undoSuggestion(); m.worktree.On() != tc.want {
+				t.Errorf("worktree = %v, want %v", m.worktree.On(), tc.want)
+			}
+		})
+	}
+}
+
+// TestUndo_InAnotherCheckoutOfTheRepository: moving there by hand keeps the
+// suggested worktree, because it is the same project (suggest spec §10.2).
+// So does undo, whether that checkout's check answers before it or after.
+func TestUndo_InAnotherCheckoutOfTheRepository(t *testing.T) {
+	for _, answersFirst := range []bool{true, false} {
+		git := suggestionGit()
+		git.primary = map[string]string{webLane: webRepo}
+		m := apiFormWith(t, testSetup{Git: git})
+		m.projects = memoryFor(map[string]config.ProjectDefaults{webRepo: {Worktree: ptrBool(false)}})
+		s := moveTo(m, webRepo)
+		s.worktree = ptrBool(true)
+		m, cmd := land(t, m, s)
+		m = answerAll(t, m, cmd)
+
+		checks := chooseProject(t, &m, webLane)
+		if answersFirst {
+			m = answerAll(t, m, checks...)
+			m, _ = m.undoSuggestion()
+		} else {
+			m, _ = m.undoSuggestion()
+			m = answerAll(t, m, checks...)
+		}
+		if m.dir.Value() != webLane || m.projectKey != webRepo {
+			t.Fatalf("setup: the form is on %q with the key %q", m.dir.Value(), m.projectKey)
+		}
+		if !m.worktree.On() {
+			t.Errorf("with the check answered first %v, undo turned the worktree off", answersFirst)
+		}
+	}
 }
 
 // TestUndo_GivesBackTheLineAboutTheBaseWithTheToggle: without a worktree the
@@ -1609,6 +1688,67 @@ func TestMemory_ASuggestedWorktreeIsNotRemembered(t *testing.T) {
 			}
 			if !slices.Contains(state.Recents, webRepo) {
 				t.Error("the suggested project did not join the recents")
+			}
+		})
+	}
+}
+
+// TestMemory_ASuggestedWorktreeLeftByAnUndo: a base was picked for it, so undo
+// leaves it on. Nobody chose the toggle itself, so it is still neither
+// remembered nor the repository's own, whatever is suggested after that.
+func TestMemory_ASuggestedWorktreeLeftByAnUndo(t *testing.T) {
+	titled := suggestion{project: webRepo, title: "Second"}
+	tests := []struct {
+		name  string
+		after func(*testing.T, Model) Model
+	}{
+		{"undone", func(_ *testing.T, m Model) Model { return m }},
+		{"undone, and another suggested", func(t *testing.T, m Model) Model {
+			m, _ = land(t, m, titled)
+			return m
+		}},
+		{"undone, and another suggested and undone", func(t *testing.T, m Model) Model {
+			m, _ = land(t, m, titled)
+			m, _ = m.undoSuggestion()
+			return m
+		}},
+		{"undone, and the toggle suggested off and undone", func(t *testing.T, m Model) Model {
+			m, _ = land(t, m, suggestion{project: webRepo, worktree: ptrBool(false)})
+			m, _ = m.undoSuggestion()
+			return m
+		}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			git := suggestionGit()
+			git.listBranchesResult = []string{"develop", "main"}
+			m, _ := repoConfigModel(t, webRepo, testSetup{Git: git}, map[string]config.RepoConfig{
+				webRepo: {DefaultWorktree: ptrBool(false)},
+			})
+			m, cmd := land(t, m, suggestion{project: webRepo, title: "First", worktree: ptrBool(true)})
+			m = answerAll(t, m, cmd)
+			m = pressKeys(t, m, "worktree", keyDown, keyDown, keyDown)
+			m, _ = m.undoSuggestion()
+			m = tc.after(t, m)
+			if !m.baseTouched || !m.worktree.On() {
+				t.Fatalf("setup: base picked %v, worktree %v", m.baseTouched, m.worktree.On())
+			}
+
+			if strings.Contains(focusedFrame(t, m, "worktree"), provenanceLine) {
+				t.Error("the panel says the worktree came from .herdr-draft.toml, which turns it off")
+			}
+			m.submitInput = m.buildPlanInput()
+			m.persistStateCmd()()
+			projects, err := config.LoadProjects(m.stateDir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			state, err := config.LoadState(m.stateDir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if entry, _ := projects.Get(webRepo); entry.Worktree != nil || state.LastWorktree != nil {
+				t.Errorf("the next session inherits it: projects.json %v, last-used.json %v", entry.Worktree != nil, state.LastWorktree != nil)
 			}
 		})
 	}

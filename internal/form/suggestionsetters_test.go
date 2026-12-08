@@ -41,7 +41,7 @@ func TestDirField_MovedIsTheUsersOwnInput(t *testing.T) {
 		{"a path completed with ⇥", func(d *DirField) {
 			typeInto(d, "/proj/t")
 			d.SetValue("/proj/t")
-			d.moved = false // Typing it moved the row. The completion is the subject.
+			d.moves = 0 // Typing it moved the row. The completion is the subject.
 			if !d.Complete() {
 				panic("setup: there was nothing to complete")
 			}

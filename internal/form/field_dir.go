@@ -206,9 +206,9 @@ type DirField struct {
 	validityPath  string
 	validity      Validity
 
-	// moved is Moved's answer: the user's own input has changed which
-	// project is selected. Never cleared, like TitleField.touched.
-	moved bool
+	// moves counts the times the user's own input has changed which project
+	// is selected. Never reset, like TitleField.touched.
+	moves int
 
 	// pathExpander is SetPathExpander's app-supplied raw->absolute mapper,
 	// nil until installed (identity, this field's own pre-browse
@@ -290,7 +290,7 @@ func (d *DirField) Update(msg tea.Msg) tea.Cmd {
 // saw.
 func (d *DirField) noteMoved(before string) {
 	if d.Value() != before {
-		d.moved = true
+		d.moves++
 	}
 }
 
@@ -301,7 +301,11 @@ func (d *DirField) noteMoved(before string) {
 // It lives here rather than in a diff one layer up for BasePicked's reason:
 // here a move arrives as the user's input, and there it is only a value that
 // changed.
-func (d *DirField) Moved() bool { return d.moved }
+func (d *DirField) Moved() bool { return d.moves > 0 }
+
+// Moves is how many times they have, so that a caller can tell a move made
+// since some moment from one made before it.
+func (d *DirField) Moves() int { return d.moves }
 
 // handleInput handles Up/Down as picker cursor movement (see lineinput.go's own
 // doc comment on why this must be intercepted BEFORE reaching the wrapped
