@@ -61,13 +61,16 @@ func TestCleanReason(t *testing.T) {
 		rightToLeftOverride = string(rune(0x202E))
 		zeroWidthSpace      = string(rune(0x200B))
 		lineSeparator       = string(rune(0x2028))
+		hangulFiller        = string(rune(0x3164))
+		variationSelector   = string(rune(0xFE0F))
 	)
 	for _, tc := range []struct{ name, reason, want string }{
 		{"plain", "export is its invoice page", "export is its invoice page"},
 		{"its own quotation marks", `"export" is “its” «page»`, "'export' is 'its' 'page'"},
+		{"every other mark that could close them", "〝a〞 ❝b❞ ״c״ ″d″ „e‟ ＂f＂ ‹g› 「h」", "'a' 'b' 'c' 'd' 'e' 'f' 'g' 'h'"},
 		{"line breaks", "one\r\ntwo\n\nthree" + lineSeparator + "four", "one two three four"},
 		{"an escape sequence", "red\x1b[31mtext\x07", "red[31mtext"},
-		{"invisible formatting", "a" + rightToLeftOverride + "b" + zeroWidthSpace + "c", "abc"},
+		{"invisible formatting", "a" + rightToLeftOverride + "b" + zeroWidthSpace + "c" + hangulFiller + variationSelector + "d", "abcd"},
 		{"nothing to draw", "\x1b\n" + zeroWidthSpace, ""},
 		{"too long", strings.Repeat("é", maxReasonRunes+1), strings.Repeat("é", maxReasonRunes) + "…"},
 	} {

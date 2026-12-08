@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/ZviBaratz/herdr-draft/internal/pathx"
@@ -23,8 +24,8 @@ const maxMapBytes = 64 * 1024
 // The two headings the map is read by. Text under any other is the user's
 // own, and is never sent.
 const (
-	projectsHeading    = "Projects"
-	preferencesHeading = "Preferences"
+	projectsHeading    = "projects"
+	preferencesHeading = "preferences"
 )
 
 // byteOrderMark is what some editors put at the start of a UTF-8 file.
@@ -114,15 +115,25 @@ func parseMap(text string) Map {
 	return projectMap
 }
 
-// sectionHeading is the section line opens, if it opens one. A title (`# `)
-// opens one with no name this package reads: it ends the section before it,
-// so that notes under it are not sent as preferences.
+// sectionHeadingPattern is a Markdown heading of the first or second level, as
+// Markdown reads one: up to three spaces before it, and a space or a tab
+// after its marks. Reading it more narrowly would send the notes under a
+// heading the user can see.
+var sectionHeadingPattern = regexp.MustCompile(`^ {0,3}(##?)(?:[ \t]+(.*))?$`)
+
+// sectionHeading is the section line opens, in lower case, if it opens one. A
+// title (`# `) opens one with no name this package reads: it ends the section
+// before it, so that notes under it are not sent as preferences.
 func sectionHeading(line string) (name string, isHeading bool) {
-	if strings.HasPrefix(line, "# ") {
+	match := sectionHeadingPattern.FindStringSubmatch(line)
+	if match == nil {
+		return "", false
+	}
+	marks, text := match[1], match[2]
+	if marks == "#" {
 		return "", true
 	}
-	name, isHeading = strings.CutPrefix(line, "## ")
-	return strings.TrimSpace(name), isHeading
+	return strings.ToLower(strings.TrimSpace(text)), true
 }
 
 // parseMapEntry reads `- <path>: <text>`. The text may be missing. A line

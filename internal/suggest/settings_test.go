@@ -24,6 +24,10 @@ func TestNew_Refusals(t *testing.T) {
 		{"account_dir and no picker", config.SuggestConfig{AccountDir: accountDir}, config.ClauthConfig{}, configDir, errNoPicker, true},
 		{"a relative account_dir", config.SuggestConfig{AccountDir: "src"}, withPicker, configDir, errRelativeAccountDir, true},
 		{"a blank command", config.SuggestConfig{Command: []string{" "}}, config.ClauthConfig{}, "", errBlankCommand, true},
+		{"a command in the directory it runs in", config.SuggestConfig{Command: []string{"./x"}}, config.ClauthConfig{}, "", errRelativeCommand, true},
+		{"a command from ~, which no shell expands", config.SuggestConfig{Command: []string{"~/bin/x"}}, config.ClauthConfig{}, "", errRelativeCommand, true},
+		{"a blank account_dir", config.SuggestConfig{AccountDir: "  "}, withPicker, configDir, errRelativeAccountDir, true},
+		{"clauth turned off", config.SuggestConfig{AccountDir: accountDir}, config.ClauthConfig{Picker: "my-picker", Enabled: ptr(false)}, configDir, errClauthOff, true},
 		{"the picker gave no directory", config.SuggestConfig{AccountDir: accountDir}, withPicker, "", errNoAccountFromPicker, false},
 		{"the picker gave a relative directory", config.SuggestConfig{AccountDir: accountDir}, withPicker, "pool", errNoAccountFromPicker, false},
 	} {

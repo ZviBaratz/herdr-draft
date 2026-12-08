@@ -84,10 +84,10 @@ const (
 // while every copy of it, current or not, said the same version.
 //
 // It hashes the embedded SOURCE -- the template, with the model guidance in
-// place and the three placeholders above still in it -- not a render. That is what breaks the circularity of a document
-// carrying its own hash: the source holds the literal `{{DIGEST}}`, never
-// the digest, so hashing it is well defined, and the footer says what the
-// hash covers. It also makes the digest one value per build rather than
+// place and the three placeholders above still in it -- not a render. That
+// is what breaks the circularity of a document carrying its own hash: the
+// source holds the literal `{{DIGEST}}`, never the digest, so hashing it is
+// well defined, and the footer says what the hash covers. It also makes the digest one value per build rather than
 // one per machine, which is what lets `herdr-draft version` print it
 // without knowing where the reader installed their copy. What it
 // deliberately does not cover -- the binary path and the version, the two

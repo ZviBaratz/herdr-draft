@@ -15,9 +15,9 @@
 //
 // The model is assumed to be hostile, because a prompt can hold an issue's
 // text and a project's description can quote a README (§13). So the safety is
-// in the types as much as in the checks: Answer has no field for an account,
-// a machine, an agent, a branch, a base or a placement, and Values has no way
-// to hold a permission mode but plan.
+// in the types as much as in the checks: neither Answer nor Values has a
+// field for an account, a machine, an agent, a branch, a base or a placement,
+// and the only thing an Answer can say about the permission mode is PlanFirst.
 //
 // Nothing in the form calls this package yet (#418 does).
 package suggest
@@ -46,6 +46,15 @@ var (
 	// offer. The whole suggestion fails on it (suggest spec §7.1).
 	ErrUnlistedProject = errors.New("it named a project that is not on your list")
 )
+
+// contextFailure is the reason a call ended by its context failed: ErrNoAnswer
+// for a spent limit, and the stop itself otherwise.
+func contextFailure(ctxErr error) error {
+	if errors.Is(ctxErr, context.DeadlineExceeded) {
+		return ErrNoAnswer
+	}
+	return fmt.Errorf("stopped: %w", ctxErr)
+}
 
 // Suggester answers one question. Every error it returns is a reason, on one
 // line and safe to draw, that reads after "no suggestion: ".

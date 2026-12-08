@@ -13,7 +13,9 @@ func TestQuestionOnTheWire(t *testing.T) {
 	question := NewQuestion(
 		OwnForm{
 			Prompt: "if a < b && c, it breaks", Project: apiPath, AgentKind: claudeKind,
-			Set: SetByHand{Effort: "max", Worktree: ptr(false)},
+			Set: SetByHand{
+				Project: apiPath, Title: "mine", Worktree: ptr(false), Model: "opus", Effort: "max", PermissionMode: "manual",
+			},
 		},
 		Map{Preferences: "Small fixes: sonnet."},
 		[]Project{{Path: apiPath, About: "the API", LastUsed: ptr("2026-12-05")}, {Path: scratchPath}},
@@ -26,7 +28,8 @@ func TestQuestionOnTheWire(t *testing.T) {
 		`"project":"` + apiPath + `","projects":[` +
 		`{"path":"` + apiPath + `","about":"the API","last_used":"2026-12-05"},` +
 		`{"path":"` + scratchPath + `","about":"","last_used":null}],` +
-		`"preferences":"Small fixes: sonnet.","set":{"worktree":false,"effort":"max"},` +
+		`"preferences":"Small fixes: sonnet.","set":{"project":"` + apiPath + `","title":"mine",` +
+		`"worktree":false,"model":"opus","effort":"max","permission_mode":"manual"},` +
 		`"offers":{"model":["fable","opus","sonnet","haiku"],"effort":["low","medium","high","xhigh","max"]}}` + "\n"
 	if string(got) != want {
 		t.Errorf("the question is\n%s\nwant\n%s", got, want)

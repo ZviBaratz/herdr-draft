@@ -565,7 +565,7 @@ func Load(configDir string) (Config, error) {
 	cfg.Machine.Configured = opts.Machine != nil
 	cfg.Machine.Rules, cfg.Machine.Warnings = loadMachineRules(cfg.Machine.Paths)
 	cfg.Suggest.Configured = opts.Suggest != nil
-	cfg.Suggest.AccountDir = pathx.ExpandTilde(strings.TrimSpace(cfg.Suggest.AccountDir))
+	cfg.Suggest.AccountDir = pathx.ExpandTilde(cfg.Suggest.AccountDir)
 
 	switch raw := opts.Agents.Options.(type) {
 	case nil:

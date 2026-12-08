@@ -322,6 +322,10 @@ environment. `command = []` is the same as leaving it out. Where there is no
 state directory, the system's temporary directory stands in, here and in
 §8.1.
 
+> **Amended, #416 (2026-12-08).** What stands in is a fresh directory inside
+> the temporary one, removed afterwards: other users can write to the
+> temporary directory itself. A `command` that is a relative path is refused.
+
 ## 7. Checking the answer
 
 The only way an answer reaches a row. Both decisions are pure functions;
@@ -358,6 +362,9 @@ will be in and the form as it is **at that moment**:
 | `plan_first` | it is `true`, and §7.3 allows it |
 
 A value that is not applied leaves its row as it was, without a message.
+
+> **Amended, #416 (2026-12-08).** Invisible formatting characters are removed
+> from a suggested title first, as §9.5 removes them from the reason.
 
 - **A value changed by hand is never replaced**, whether you changed it
   before the key or while the model was thinking. The question's `set` is
@@ -413,6 +420,11 @@ with the question on stdin, so no private text is on a command line.
 - `--safe-mode` keeps the user's `CLAUDE.md`, skills, plugins and hooks out
   of it. That is both the speed and the isolation.
 - `--tools ""` leaves the model nothing to run.
+
+  > **Added, #416 (2026-12-08).** Claude Code also replaces `@/some/file` in a
+  > prompt with the file's contents, without a tool call. So every `@` in the
+  > question is written as its JSON escape for this call, and there is no
+  > mention to replace.
 - `--bare` is not used: it does not read a subscription login.
 - `--json-schema` is not used (§3.1). The rules ask for one JSON object, a
   fenced one is accepted, and §7 checks it.

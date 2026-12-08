@@ -52,10 +52,13 @@ func linkGitDir(t *testing.T, dir string) {
 
 // TestListProjects is the union of suggest spec §5.2's four sources.
 func TestListProjects(t *testing.T) {
-	root := projectTree(t, "api/.git", "billing", "older", "own", "space", "worktrees/api-fix/pkg")
+	root := projectTree(t, "api/.git/modules", "billing", "older", "tied-a", "tied-b", "never", "own", "space", "worktrees/api-fix/pkg")
 	at := func(name string) string { return filepath.Join(root, name) }
 	linkGitDir(t, at("worktrees/api-fix"))
 	if err := os.Symlink(at("billing"), at("billing-link")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(at("api"), at("api-link")); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(at("a-file"), nil, 0o644); err != nil {
@@ -66,7 +69,7 @@ func TestListProjects(t *testing.T) {
 	seen := time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)
 	worktrees := &fakeWorktrees{primaryOf: map[string]string{
 		at("worktrees/api-fix"):     at("api"),
-		at("worktrees/api-fix/pkg"): at("api"),
+		at("worktrees/api-fix/pkg"): at("api-link"), // git need not spell it canonically
 	}}
 	got, err := ListProjects(context.Background(), Sources{
 		Map: Map{Projects: []MapEntry{
@@ -80,6 +83,11 @@ func TestListProjects(t *testing.T) {
 			at("older"):   {Seen: seen.AddDate(0, -1, 0)},
 			at("api"):     {Seen: seen},
 			at("no-more"): {Seen: seen},
+			at("tied-b"):  {Seen: seen.AddDate(0, 0, -1)},
+			at("tied-a"):  {Seen: seen.AddDate(0, 0, -1)},
+			at("never"):   {},
+			// What a session in a submodule leaves behind.
+			at("api/.git/modules"): {Seen: seen},
 		}},
 		Own:        at("own"),
 		OpenSpaces: []string{at("worktrees/api-fix/pkg"), "", "~/space", at("own")},
@@ -90,7 +98,10 @@ func TestListProjects(t *testing.T) {
 	want := []Project{
 		{Path: at("billing"), About: "invoices"},
 		{Path: at("api"), About: "the API", LastUsed: ptr("2026-12-05")},
+		{Path: at("tied-a"), LastUsed: ptr("2026-12-04")},
+		{Path: at("tied-b"), LastUsed: ptr("2026-12-04")},
 		{Path: at("older"), LastUsed: ptr("2026-11-05")},
+		{Path: at("never")},
 		{Path: at("own")},
 		{Path: at("space")},
 	}
@@ -121,6 +132,11 @@ func TestListProjects_StopsWithItsContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	if got, err := ListProjects(ctx, Sources{Own: dir}, cancellingWorktrees{cancel}); !errors.Is(err, context.Canceled) {
 		t.Errorf("cancelled during the last project: ListProjects = %v, %v; want the context's error", got, err)
+	}
+	spent, cancelSpent := context.WithDeadline(context.Background(), time.Now())
+	defer cancelSpent()
+	if _, err := ListProjects(spent, Sources{Own: dir}, &fakeWorktrees{}); !errors.Is(err, ErrNoAnswer) {
+		t.Errorf("out of time: err = %v, want ErrNoAnswer", err)
 	}
 	worktrees := &fakeWorktrees{}
 	if _, err := ListProjects(ctx, Sources{Own: dir}, worktrees); !errors.Is(err, context.Canceled) || worktrees.asked != nil {

@@ -4,7 +4,9 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/ZviBaratz/herdr-draft/internal/config"
@@ -36,19 +38,19 @@ type Sources struct {
 // ListProjects is the projects a question offers: every source's, once each
 // by canonical path, the map's first and in its own order. A linked worktree
 // is listed as its repository, and a directory that does not exist is left
-// out.
+// out, as is one inside a git directory.
 //
-// It reads the disk, and runs git for each linked worktree. It returns ctx's
-// error when ctx ends first, but a call to the disk that is already stuck on a
+// It reads the disk, and runs git for each linked worktree. When ctx ends
+// first it fails with ErrNoAnswer or the stop, but a call to the disk that is already stuck on a
 // stalled mount holds it, so a caller bounds the answer and not only the
 // context.
 func ListProjects(ctx context.Context, sources Sources, worktrees WorktreeResolver) ([]Project, error) {
 	list := projectList{indexByPath: map[string]int{}}
 	add := func(path, about string, lastUsed *string) error {
 		if err := ctx.Err(); err != nil {
-			return err
+			return contextFailure(err)
 		}
-		if !isDirectory(path) {
+		if !isDirectory(path) || isInGitDirectory(path) {
 			return nil
 		}
 		place := ResolvePlace(ctx, path, worktrees)
@@ -74,7 +76,7 @@ func ListProjects(ctx context.Context, sources Sources, worktrees WorktreeResolv
 	// git answers nothing once ctx has ended, so a worktree resolved then
 	// would have been listed as a project of its own.
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return nil, contextFailure(err)
 	}
 	return list.projects, nil
 }
@@ -140,6 +142,13 @@ func mayBeInLinkedWorktree(dir string) bool {
 		}
 		dir = parent
 	}
+}
+
+// isInGitDirectory reports whether path is git's own storage. projects.json
+// holds such a path for a submodule: its key is the parent of the common git
+// directory (gitx.RepoRoot), which is `.git/modules` there.
+func isInGitDirectory(path string) bool {
+	return slices.Contains(strings.Split(path, string(filepath.Separator)), gitLinkName)
 }
 
 // isDirectory reports whether path, with `~` expanded, is a directory that

@@ -3,7 +3,6 @@ package suggest
 import (
 	"path/filepath"
 	"slices"
-	"strings"
 
 	"github.com/ZviBaratz/herdr-draft/internal/agentopts"
 	"github.com/ZviBaratz/herdr-draft/internal/clauth"
@@ -52,7 +51,8 @@ func (p Place) repository() string {
 // CanonicalProject is the path an answer named, in the spelling the
 // question's projects are compared by, or "" when it named none. It reads the
 // disk to resolve symlinks, so a caller does it before CheckProject rather
-// than in it.
+// than in it, and bounds it: the model chose the path, and it may be on a
+// mount that does not answer.
 //
 // A relative path is returned as it is, and so is on no list: resolving it
 // would make the answer's meaning depend on where the popup was started.
@@ -163,12 +163,14 @@ func CheckValues(answer Answer, named string, asked Asked, landing Landing) Valu
 }
 
 // checkTitle is the title to set, cleaned and cut as the title row would, or
-// "". Space around it goes too: a title of spaces alone is no title.
+// "". visibleLine goes first, because a person's title may hold invisible
+// characters and a model's may not: one of those alone would pass for a title,
+// and a direction override would reorder the row.
 func checkTitle(answer Answer, landing Landing) string {
 	if landing.ByHand.Title {
 		return ""
 	}
-	return plan.CutTitle(strings.TrimSpace(plan.SanitizeTitle(answer.Title)))
+	return plan.CutTitle(plan.SanitizeTitle(visibleLine(answer.Title)))
 }
 
 // checkWorktree is the worktree choice to apply, or nil.

@@ -24,7 +24,7 @@ func (c commandSuggester) Suggest(ctx context.Context, question Question) (Answe
 	if err != nil {
 		return Answer{}, err
 	}
-	output, err := process{argv: c.argv, dir: workDir(c.stateDir), stdin: stdin}.run(ctx)
+	output, err := process{argv: c.argv, stateDir: c.stateDir, stdin: stdin}.run(ctx)
 	if err != nil {
 		return Answer{}, err
 	}

@@ -16,7 +16,9 @@ var (
 	errCommandWithAccountDir = errors.New("[suggest] sets both command and account_dir, and a command pays for itself")
 	errNoPicker              = errors.New("[suggest] account_dir needs [clauth] picker")
 	errRelativeAccountDir    = errors.New("[suggest] account_dir is not an absolute path (write it from ~ or /)")
+	errClauthOff             = errors.New("[suggest] account_dir needs clauth, and [clauth] enabled is false")
 	errBlankCommand          = errors.New("[suggest] command names no program")
+	errRelativeCommand       = errors.New("[suggest] command is a relative path: write it from /, or name a program on PATH")
 	errNoAccountFromPicker   = errors.New("the account picker named no account directory")
 )
 
@@ -34,6 +36,12 @@ func CheckSettings(cfg config.Config) error {
 		// meant their prompts to go to a program of their own, and the
 		// built-in suggester would send them elsewhere.
 		return errBlankCommand
+	case hasCommand && isRelativePath(settings.Command[0]):
+		// It would be looked for where the suggester runs, which is no place
+		// the user had in mind.
+		return errRelativeCommand
+	case hasAccountDir && cfg.Clauth.Enabled != nil && !*cfg.Clauth.Enabled:
+		return errClauthOff
 	case hasAccountDir && strings.TrimSpace(cfg.Clauth.Picker) == "":
 		return errNoPicker
 	case hasAccountDir && !filepath.IsAbs(settings.AccountDir):
@@ -41,6 +49,13 @@ func CheckSettings(cfg config.Config) error {
 	default:
 		return nil
 	}
+}
+
+// isRelativePath reports whether program is a path, and not a name to look up
+// on PATH, that does not start at the root. One written from `~` is relative
+// too, since no shell expands it.
+func isRelativePath(program string) bool {
+	return strings.ContainsRune(program, filepath.Separator) && !filepath.IsAbs(program)
 }
 
 // New is the suggester cfg asks for, or the reason there is none. stateDir is

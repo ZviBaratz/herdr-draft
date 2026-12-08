@@ -2,6 +2,7 @@ package suggest
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
@@ -148,6 +149,18 @@ func TestClaude_ForAChosenAccount(t *testing.T) {
 		t.Errorf("the environment is %v, want %v", call.env, want)
 	}
 
+	// The samples above cannot see a name nobody thought of, so the lists are
+	// pinned whole. A new entry is a new variable that can reach a call the
+	// chosen account is meant to pay for: read suggest spec §8.3 first.
+	wantVariables := []string{
+		"HOME", "PATH", "USER", "LOGNAME", "LANG", "LANGUAGE", "TMPDIR", "TMP", "TEMP",
+		"HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "all_proxy", "no_proxy",
+		"SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS",
+	}
+	if !slices.Equal(accountVariables, wantVariables) || !slices.Equal(accountVariablePrefixes, []string{"LC_", "XDG_"}) {
+		t.Errorf("the variables kept are %v and the prefixes %v", accountVariables, accountVariablePrefixes)
+	}
+
 	// And as the child sees it, through New and a real process.
 	record := stubClaude(t, claudeAnswers)
 	t.Setenv("ANTHROPIC_API_KEY", "sk-someone")
@@ -163,8 +176,48 @@ func TestClaude_ForAChosenAccount(t *testing.T) {
 	if strings.Contains(environment, "ANTHROPIC_API_KEY") || strings.Contains(environment, "/another/account") {
 		t.Error("another way to pay reached claude")
 	}
+	if !strings.Contains(environment, "HOME="+os.Getenv("HOME")+"\n") {
+		t.Error("the popup's HOME did not reach claude")
+	}
 	if !strings.Contains(environment, "CLAUDE_CONFIG_DIR=/accounts/pool\n") {
 		t.Error("the picked account's directory did not reach claude")
+	}
+}
+
+// TestClaude_IsSentNoMention: Claude Code replaces `@/a/file` in a prompt with
+// the file, so what it reads must hold no `@` at all, whoever wrote it, and
+// must still be the same question.
+func TestClaude_IsSentNoMention(t *testing.T) {
+	const mention = "@/home/you/private/notes.txt"
+	question := NewQuestion(
+		OwnForm{Prompt: `the issue says \` + mention + ` and "@~/.ssh/id"`, Project: "/src/@scope/app", Set: SetByHand{Title: mention}},
+		Map{Preferences: mention},
+		[]Project{{Path: "/src/@scope/app", About: mention}},
+	)
+	record := stubClaude(t, claudeAnswers)
+	if _, err := mustNew(t, config.Config{}, realDir(t), "").Suggest(context.Background(), question); err != nil {
+		t.Fatalf("Suggest: %v", err)
+	}
+	stdin := record.read(t, "stdin")
+	if strings.Contains(stdin, "@") {
+		t.Errorf("claude was sent an @: %s", stdin)
+	}
+	var received Question
+	if err := json.Unmarshal([]byte(stdin), &received); err != nil || received.Prompt != question.Prompt || !reflect.DeepEqual(received.Projects, question.Projects) {
+		t.Errorf("claude read another question: %+v, %v", received, err)
+	}
+	if strings.Contains(rules, "@") {
+		t.Error("the rules hold an @")
+	}
+}
+
+// TestClaude_VerboseOutput: a user's own settings can make claude print every
+// message, the result last.
+func TestClaude_VerboseOutput(t *testing.T) {
+	stubClaude(t, `printf '%s' '[{"type":"system"},{"type":"result","is_error":false,"result":"{\"title\":\"export button\"}"}]'`)
+	answer, err := mustNew(t, config.Config{}, realDir(t), "").Suggest(context.Background(), privateQuestion())
+	if err != nil || answer.Title != "export button" {
+		t.Errorf("Suggest = %+v, %v", answer, err)
 	}
 }
 
@@ -173,6 +226,9 @@ func TestClaude_Failures(t *testing.T) {
 		{"an error in its JSON", `printf '%s' '{"is_error":true,"result":"You have hit your limit\nresets 5pm"}'; echo noise >&2; exit 1`,
 			"You have hit your limit resets 5pm"},
 		{"an error in its JSON, and exit 0", `printf '%s' '{"is_error":true,"result":"Not logged in"}'`, "Not logged in"},
+		{"an error of a kind with no result", `printf '%s' '{"is_error":true,"errors":["This login is disabled","ask an admin"]}'; exit 1`,
+			"This login is disabled; ask an admin"},
+		{"an empty list", `echo '[]'`, ErrNotJSON.Error()},
 		{"an error in its JSON with no text", `printf '%s' '{"is_error":true}'; echo 'broken pipe' >&2; exit 1`, "broken pipe"},
 		{"an error in its JSON with no text, and exit 0", `printf '%s' '{"is_error":true}'`, "claude reported an error without a reason"},
 		{"stderr", `printf '\n\033[31munknown option --safe-mode\033[0m\nusage\n' >&2; exit 1`, "[31munknown option --safe-mode[0m"},
@@ -318,6 +374,16 @@ func TestSuggest_EndsWithItsContext(t *testing.T) {
 			}
 		})
 	}
+	t.Run("a caller that brings no limit", func(t *testing.T) {
+		processLimit = 100 * time.Millisecond
+		t.Cleanup(func() { processLimit = Limit })
+		if _, err := suggester.Suggest(context.Background(), privateQuestion()); !errors.Is(err, ErrNoAnswer) {
+			t.Errorf("err = %v, want ErrNoAnswer", err)
+		}
+	})
+	if processLimit != Limit {
+		t.Errorf("a program may run for %s, want %s", processLimit, Limit)
+	}
 	if want := "no answer in 10 seconds"; ErrNoAnswer.Error() != want {
 		t.Errorf("ErrNoAnswer = %q, want %q", ErrNoAnswer, want)
 	}
@@ -350,20 +416,48 @@ func TestReadRunError(t *testing.T) {
 	}
 }
 
-func TestWorkDir_IsNeverWhereThePopupStarted(t *testing.T) {
-	project := realDir(t)
+// TestOpenWorkDir: the state directory, or a private directory that is gone
+// afterwards, and never where the popup was started.
+func TestOpenWorkDir(t *testing.T) {
+	const ownerOnly = 0o700
+	project, temporary := realDir(t), realDir(t)
 	t.Chdir(project)
+	t.Setenv("TMPDIR", temporary)
 	if err := os.Mkdir(filepath.Join(project, "state"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for name, stateDir := range map[string]string{
+
+	stateDir := realDir(t)
+	dir, closeDir, err := openWorkDir(stateDir)
+	if err != nil || dir != stateDir {
+		t.Fatalf("openWorkDir = %q, %v; want the state directory", dir, err)
+	}
+	closeDir()
+	if !isDirectory(stateDir) {
+		t.Fatal("the state directory was removed")
+	}
+
+	for name, missing := range map[string]string{
 		"none": "", "one that does not exist": filepath.Join(project, "gone"), "a relative one": "state",
 	} {
-		if got := workDir(stateDir); got != os.TempDir() {
-			t.Errorf("%s: workDir = %q, want the temporary directory", name, got)
-		}
+		t.Run(name, func(t *testing.T) {
+			dir, closeDir, err := openWorkDir(missing)
+			if err != nil {
+				t.Fatal(err)
+			}
+			info, err := os.Stat(dir)
+			if err != nil || filepath.Dir(dir) != temporary || info.Mode().Perm() != ownerOnly {
+				t.Errorf("it runs in %s (%v, %v), want a private directory in %s", dir, info, err, temporary)
+			}
+			closeDir()
+			if isDirectory(dir) {
+				t.Error("the directory is left behind")
+			}
+		})
 	}
-	if stateDir := realDir(t); workDir(stateDir) != stateDir {
-		t.Error("a state directory that exists is not used")
+
+	t.Setenv("TMPDIR", "state") // under the popup's own directory
+	if dir, _, err := openWorkDir(""); !errors.Is(err, errNoWorkDir) {
+		t.Errorf("with a relative TMPDIR: openWorkDir = %q, %v; want errNoWorkDir", dir, err)
 	}
 }

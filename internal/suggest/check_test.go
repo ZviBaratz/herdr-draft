@@ -175,6 +175,9 @@ func TestCheckValues_Title(t *testing.T) {
 		{"an escape sequence", "fix\x1b[31m it", "fix[31m it"},
 		{"a line break", "fix\nit", "fix it"},
 		{"space around it", " fix it\n", "fix it"},
+		{"a character nobody can see", string(rune(0x200B)), ""},
+		{"a direction override", "a" + string(rune(0x202E)) + "b", "ab"},
+		{"a line separator", "a" + string(rune(0x2028)) + "b", "a b"},
 		{"too long", tooLong, strings.Repeat("é", plan.TitleMaxRunes)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

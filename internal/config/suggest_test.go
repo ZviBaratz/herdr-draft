@@ -16,7 +16,7 @@ func TestLoad_SuggestTable(t *testing.T) {
 	}{
 		{"no table", "branch_prefix = \"you/\"\n", SuggestConfig{}},
 		{"an empty table is the switch", "[suggest]\n", SuggestConfig{Configured: true}},
-		{"every key", "[suggest]\non_tab = true\naccount_dir = \" ~/src \"\ncommand = [\"my-suggester\", \"--fast\"]\n",
+		{"every key", "[suggest]\non_tab = true\naccount_dir = \"~/src\"\ncommand = [\"my-suggester\", \"--fast\"]\n",
 			SuggestConfig{Configured: true, OnTab: true, AccountDir: filepath.Join(home, "src"), Command: []string{"my-suggester", "--fast"}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -112,16 +112,18 @@ func projectText(raw json.RawMessage) string {
 // traceback, out of the program's memory of it.
 const maxReasonRunes = 300
 
-// doubleQuotes are the marks that could close the quotation the model's
-// reason is drawn in (suggest spec §9.5), and so read as herdr-draft's own
-// words after it.
-const doubleQuotes = "\"“”„‟«»″＂"
+// lookLikeQuotes are marks that read as a double quotation mark without being
+// one to Unicode: the double prime, the Hebrew gershayim, and the two
+// ornaments.
+const lookLikeQuotes = "″״❝❞"
 
-// cleanReason makes the model's reason safe to draw between quotation marks:
-// cleanLine, with every double quotation mark made single.
+// cleanReason makes the model's reason safe to draw between quotation marks
+// (suggest spec §9.5): cleanLine, with every quotation mark made a plain
+// single one, so that it cannot close the quotation and go on in
+// herdr-draft's own voice.
 func cleanReason(reason string) string {
 	singleQuoted := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(doubleQuotes, r) {
+		if unicode.Is(unicode.Quotation_Mark, r) || strings.ContainsRune(lookLikeQuotes, r) {
 			return '\''
 		}
 		return r
@@ -129,24 +131,37 @@ func cleanReason(reason string) string {
 	return cleanLine(singleQuoted)
 }
 
-// cleanLine makes text from outside this program safe to draw on one line.
-// Control characters and invisible formatting ones go: an escape sequence
-// would drive the terminal, and a direction override would reorder the words
-// around it. Every run of white space becomes one space.
+// cleanLine makes text from outside this program safe to draw on one line:
+// visibleLine, cut to maxReasonRunes.
 func cleanLine(text string) string {
-	printable := strings.Map(func(r rune) rune {
+	line := visibleLine(text)
+	if runes := []rune(line); len(runes) > maxReasonRunes {
+		return string(runes[:maxReasonRunes]) + "…"
+	}
+	return line
+}
+
+// visibleLine is text on one line with nothing in it that cannot be seen.
+// Control and invisible characters go: an escape sequence would drive the
+// terminal, and a direction override would reorder the words around it. Every
+// run of white space becomes one space.
+func visibleLine(text string) string {
+	visible := strings.Map(func(r rune) rune {
 		switch {
 		case unicode.IsSpace(r):
 			return ' '
-		case unicode.IsControl(r), unicode.Is(unicode.Cf, r), r == unicode.ReplacementChar:
+		case unicode.IsControl(r), unicode.In(r, invisible...), r == unicode.ReplacementChar:
 			return -1
 		default:
 			return r
 		}
 	}, text)
-	line := strings.Join(strings.Fields(printable), " ")
-	if runes := []rune(line); len(runes) > maxReasonRunes {
-		return string(runes[:maxReasonRunes]) + "…"
-	}
-	return line
+	return strings.Join(strings.Fields(visible), " ")
+}
+
+// invisible is the characters Unicode gives no appearance of their own:
+// formatting ones, variation selectors, and the fillers and joiners that are
+// none of those but that a program is told to draw as nothing.
+var invisible = []*unicode.RangeTable{
+	unicode.Cf, unicode.Variation_Selector, unicode.Other_Default_Ignorable_Code_Point,
 }

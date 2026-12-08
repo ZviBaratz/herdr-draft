@@ -1,10 +1,13 @@
 package suggest
 
 import (
+	"bytes"
+	"cmp"
 	"context"
 	_ "embed"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -13,12 +16,16 @@ import (
 	"github.com/ZviBaratz/herdr-draft/internal/skill"
 )
 
-// The built-in suggester's program, and the model and effort it asks with
-// (suggest spec §3.1 has the measurements behind the choice).
+// claudeProgram is what the built-in suggester runs.
+const claudeProgram = "claude"
+
+// BuiltinModel and BuiltinEffort are what the built-in suggester asks with
+// (suggest spec §3.1 has the measurements behind the choice). They are
+// exported for the account picker, which is told what its account will run
+// (§8.3).
 const (
-	claudeProgram = "claude"
-	claudeModel   = "sonnet"
-	claudeEffort  = "low"
+	BuiltinModel  = "sonnet"
+	BuiltinEffort = "low"
 )
 
 // claudeConfigDirVariable names the directory Claude Code reads its login
@@ -85,13 +92,13 @@ func (c claudeSuggester) process(question Question) (process, error) {
 			"--strict-mcp-config",
 			"--tools", "",
 			"--no-session-persistence",
-			"--model", claudeModel,
-			"--effort", claudeEffort,
+			"--model", BuiltinModel,
+			"--effort", BuiltinEffort,
 			"--output-format", "json",
 			"--system-prompt", rules,
 		},
-		dir:   workDir(c.stateDir),
-		stdin: stdin,
+		stateDir: c.stateDir,
+		stdin:    withoutMentions(stdin),
 	}
 	if c.configDir != "" {
 		call.env = accountEnvironment(c.environ, c.configDir)
@@ -99,23 +106,54 @@ func (c claudeSuggester) process(question Question) (process, error) {
 	return call, nil
 }
 
+// withoutMentions is question with every `@` written as its JSON escape. It is
+// the same object to the model, and holds no `@` for Claude Code to find:
+// Claude Code replaces an `@/some/file` in a prompt with that file's contents,
+// and that is no tool call, so `--tools ""` is not known to stop it. The
+// prompt can hold an issue's text, and nobody may send the user's files by
+// writing a path in an issue (suggest spec §6.1 and §13).
+//
+// An `@` is never part of JSON's own syntax, so each one is inside a string,
+// where the escape is valid.
+func withoutMentions(question []byte) []byte {
+	escapedAt := fmt.Appendf(nil, `\u%04x`, '@')
+	return bytes.ReplaceAll(question, []byte("@"), escapedAt)
+}
+
 // claudeResult is the part of `--output-format json` this package reads.
 type claudeResult struct {
 	IsError bool `json:"is_error"`
 	// Result is the model's text, or the error's when IsError.
 	Result string `json:"result"`
+	// Errors holds the error's text for the kinds of error that have no
+	// Result.
+	Errors []string `json:"errors"`
+}
+
+// reason is what claude said went wrong, or "".
+func (r claudeResult) reason() string {
+	return cleanLine(cmp.Or(r.Result, strings.Join(r.Errors, "; ")))
+}
+
+// decodeClaudeResult reads claude's output: one object, or, when the user's
+// settings make claude verbose, a list of messages that ends with it.
+func decodeClaudeResult(stdout []byte) (claudeResult, error) {
+	var messages []json.RawMessage
+	if err := json.Unmarshal(stdout, &messages); err == nil && len(messages) > 0 {
+		stdout = messages[len(messages)-1]
+	}
+	var result claudeResult
+	err := json.Unmarshal(stdout, &result)
+	return result, err
 }
 
 // readClaudeOutput is the answer in what claude printed. An error claude
 // reports in its JSON, such as a spent limit, is the reason; otherwise a
 // failure's reason is on stderr.
 func readClaudeOutput(output processOutput) (Answer, error) {
-	var result claudeResult
-	decodeErr := json.Unmarshal(output.stdout, &result)
-	if decodeErr == nil && result.IsError {
-		if reason := cleanLine(result.Result); reason != "" {
-			return Answer{}, errors.New(reason)
-		}
+	result, decodeErr := decodeClaudeResult(output.stdout)
+	if reason := result.reason(); decodeErr == nil && result.IsError && reason != "" {
+		return Answer{}, errors.New(reason)
 	}
 	if output.exitCode != 0 {
 		return Answer{}, output.failure(claudeProgram)

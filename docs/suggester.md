@@ -21,7 +21,7 @@ on_tab = false                 # ⇥ out of the prompt asks too
 ```
 
 - **`account_dir`** needs a [`[clauth] picker`](account-picker.md). Without
-  one, every suggestion is refused with that reason. No other login is tried.
+  one, or with clauth turned off, every suggestion is refused with that reason. No other login is tried.
 - **`command`** replaces the built-in suggester whole, including how it is
   paid for. Setting `account_dir` as well refuses every suggestion.
   `command = []` is the same as leaving it out.
@@ -62,15 +62,19 @@ spaces are offered as well, without a description.
 One call to `claude`, found on your `PATH`, with no tools and none of your
 `CLAUDE.md`, skills, plugins or hooks. The question goes to it on stdin, never
 on the command line, and it runs in the plugin's state directory, never in a
-project. Without `account_dir` it uses whatever login `claude` has in the
+project. Claude Code normally replaces `@/some/file` in a prompt with that
+file's contents. Here every `@` is sent in an escaped form, so a path in a
+pasted issue stays text. Without `account_dir` it uses whatever login `claude` has in the
 popup's environment.
 
 ## Writing your own
 
 A suggester is any executable that reads one JSON object on stdin and writes
 one on stdout. It is run with the arguments you configured and nothing added,
-without a shell, in the plugin's state directory (or the system's temporary
-directory, when there is none), with the popup's environment.
+without a shell, in the plugin's state directory (or an empty temporary one,
+when there is none), with the popup's environment. Name a program on your
+`PATH` or write its full path: `./my-suggester` and `~/bin/my-suggester` are
+refused.
 
 ### The question
 
@@ -128,7 +132,7 @@ herdr-draft checks each value before it reaches the form:
 | key | used when |
 |---|---|
 | `project` | it is the `path` of one of `projects`. **Any other path fails the whole suggestion** |
-| `title` | it is not blank. It is cut to 32 characters |
+| `title` | it is not blank. Invisible characters are removed, and it is cut to 32 characters |
 | `worktree` | it is `true` or `false`, and the project is a git repository |
 | `model` | it is one of `offers.model`, and not the family the session would use anyway: `opus` does not replace a default of `opus[1m]` |
 | `effort` | it is one of `offers.effort` |
