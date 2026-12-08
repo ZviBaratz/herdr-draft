@@ -1,7 +1,9 @@
 package app
 
 import (
+	"errors"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -256,6 +258,69 @@ func TestLanding_AppliesEveryValue(t *testing.T) {
 	}
 	if m.worktreeTouched || m.placementTouched || m.agentTouched || m.baseTouched || m.projectByHand() {
 		t.Error("the landing's own moves were taken for the user's")
+	}
+}
+
+// TestLanding_ShowsNothingOfTheOldRepository: until the new project's branch
+// list answers, the worktree row knows no branches, rather than the ones of
+// the project the form has left.
+func TestLanding_ShowsNothingOfTheOldRepository(t *testing.T) {
+	git := suggestionGit()
+	git.currentBranchResult = "api-trunk"
+	m := apiFormWith(t, testSetup{Git: git})
+	s := moveTo(m, webRepo) // Whose own default is a worktree, so the panel lists branches.
+	if before := focusedFrame(t, m, "title"); !strings.Contains(before, "api-trunk") {
+		t.Fatalf("setup: the header does not name the branch checked out in the old project:\n%s", before)
+	}
+	m, _ = land(t, m, s)
+	for _, old := range []string{"api-trunk", "develop"} {
+		if got := focusedFrame(t, m, "worktree"); strings.Contains(got, old) {
+			t.Errorf("the form still shows the old project's %s:\n%s", old, got)
+		}
+	}
+
+	git.listBranchesErr = errors.New("no refs")
+	m = apiFormWith(t, testSetup{Git: git})
+	m, _ = land(t, m, moveTo(m, webRepo))
+	if got := focusedFrame(t, m, "worktree"); strings.Contains(got, "couldn't list") {
+		t.Errorf("the old project's failed list is reported about the new one:\n%s", got)
+	}
+}
+
+// TestLanding_ChecksTheTitleAgainForTheToggle: the duplicate check reads the
+// toggle, so a landing that moves nothing else still owes a new one.
+func TestLanding_ChecksTheTitleAgainForTheToggle(t *testing.T) {
+	git := suggestionGit()
+	git.branchExists = true
+	m := apiFormWith(t, testSetup{Git: git})
+	m = pressKeys(t, m, "title", rn('m'))
+	m = answerAll(t, m, m.scheduleTitleCheck("m", "m", apiRepo, false, false))
+	if m.titleDupBlocked {
+		t.Fatal("setup: a session with no worktree makes no branch to collide with")
+	}
+	m, cmd := land(t, m, suggestion{project: apiRepo, worktree: ptrBool(true)})
+	if m = answerAll(t, m, cmd); !m.titleDupBlocked {
+		t.Error("the suggested worktree's branch exists and the create is not refused")
+	}
+	m, cmd = m.undoSuggestion()
+	if m = answerAll(t, m, cmd); m.titleDupBlocked {
+		t.Error("undo took the worktree away and the create is still refused for its branch")
+	}
+}
+
+// TestLanding_AnUncheckedProjectTakesNoWorktree: the check of the project on
+// the row timed out, so what the worktree row says is about the one before.
+func TestLanding_AnUncheckedProjectTakesNoWorktree(t *testing.T) {
+	m := apiForm(t)
+	retypeProject(&m, plainDir)
+	next, _ := m.Update(dirResultMsg{req: request{version: m.reqs.dir, key: plainDir}, timedOut: true})
+	m = next.(Model)
+	if !m.dirUnknown || !m.worktree.Enabled() {
+		t.Fatal("setup: the worktree row is not still the previous project's")
+	}
+	m, _ = land(t, m, suggestion{project: plainDir, title: "Export button", worktree: ptrBool(true)})
+	if m.worktree.On() {
+		t.Error("a worktree was turned on in a project nobody knows to be a repository")
 	}
 }
 
@@ -566,6 +631,138 @@ func TestUndo_PutsTheWholeFormBack(t *testing.T) {
 	}
 }
 
+// TestUndo_GivesBackTheBaseAndWhatIsSaidAboutIt: each state the base part can
+// be in, read in the undo's own update, before any check has answered. The
+// two projects list different branches.
+func TestUndo_GivesBackTheBaseAndWhatIsSaidAboutIt(t *testing.T) {
+	const ownBase = "develop"
+	tests := []struct {
+		name  string
+		setUp func(*fakeGit)
+		shows string
+	}{
+		{"a listed base", func(*fakeGit) {}, "from " + ownBase},
+		{"a base that was dropped", func(git *fakeGit) { delete(git.commits, apiRepo+" "+ownBase) }, "no such commit here"},
+		{"a base behind its upstream", func(git *fakeGit) {
+			git.behind = map[string]fakeBehind{apiRepo + " " + ownBase: {upstream: "origin/" + ownBase, count: 7}}
+		}, "behind"},
+		{"a list that failed", func(git *fakeGit) { git.listBranchesErr = errors.New("no refs") }, "couldn't list"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			git := suggestionGit()
+			git.commits = map[string]string{apiRepo + " " + ownBase: "0a1b2c3"}
+			git.listBranchesResult, git.currentBranchResult = []string{ownBase, "api-only"}, "api-trunk"
+			tc.setUp(git)
+			m := newTestModel(t, testSetup{
+				Git: git, Ctx: herdrc.Context{WorkspaceCwd: apiRepo},
+				Projects: memoryFor(map[string]config.ProjectDefaults{apiRepo: {Worktree: ptrBool(true), Base: ownBase}}),
+			})
+			m = answerAll(t, m, m.initCmds...)
+			before := frames(t, m)
+			if !strings.Contains(before["worktree"], tc.shows) {
+				t.Fatalf("setup: the worktree panel does not say %q:\n%s", tc.shows, before["worktree"])
+			}
+
+			git.listBranchesResult, git.currentBranchResult, git.listBranchesErr = []string{"web-only"}, "web-trunk", nil
+			m, cmd := land(t, m, moveTo(m, webRepo))
+			m = answerAll(t, m, cmd)
+			m, _ = m.undoSuggestion()
+			assertFrames(t, frames(t, m), before)
+		})
+	}
+}
+
+// TestUndo_GivesBackThePlan: what a create would be built from is the same,
+// in the undo's own update, from each kind of project a form can open on.
+func TestUndo_GivesBackThePlan(t *testing.T) {
+	for name, openOn := range map[string]string{"a repository": apiRepo, "a lane": webLane, "a plain directory": plainDir} {
+		t.Run(name, func(t *testing.T) {
+			// The space holding each repository is offered as a placement.
+			spaceOf := func(label, repo string) herdrc.WorkspaceInfo {
+				return herdrc.WorkspaceInfo{WorkspaceID: "ws-" + label, Label: label, Worktree: &herdrc.ContextWorktree{RepoRoot: repo, CheckoutPath: repo}}
+			}
+			git := suggestionGit()
+			git.primary = map[string]string{webLane: webRepo}
+			m := newTestModel(t, testSetup{
+				Git: git, Ctx: herdrc.Context{WorkspaceCwd: openOn},
+				Config:     config.Config{DefaultWorktree: true},
+				Workspaces: []herdrc.WorkspaceInfo{spaceOf("api", apiRepo), spaceOf("web", webRepo)},
+			})
+			m = answerAll(t, m, m.initCmds...)
+			m = pressKeys(t, m, "title", rn('m'))
+			wantPlan, wantFrames := m.buildPlanInput(), frames(t, m)
+
+			m, cmd := land(t, m, moveTo(m, "/repo-other"))
+			m = answerAll(t, m, cmd)
+			m, _ = m.undoSuggestion()
+			if got := m.buildPlanInput(); !reflect.DeepEqual(got, wantPlan) {
+				t.Errorf("the plan's input is\n%+v\nwant\n%+v", got, wantPlan)
+			}
+			assertFrames(t, frames(t, m), wantFrames)
+		})
+	}
+}
+
+// TestUndo_GivesBackAnInvalidProject: a create was refused before the landing
+// and is refused again after the undo.
+func TestUndo_GivesBackAnInvalidProject(t *testing.T) {
+	git := suggestionGit()
+	git.dirExists = false
+	m := newTestModel(t, testSetup{Git: git, Ctx: herdrc.Context{WorkspaceCwd: "/gone"}})
+	m = answerAll(t, m, m.initCmds...)
+	before := frames(t, m)
+	git.dirExists = true
+	m, cmd := land(t, m, moveTo(m, webRepo))
+	m = answerAll(t, m, cmd)
+	if m.dirInvalid {
+		t.Fatal("setup: the suggested project is invalid too")
+	}
+	m, _ = m.undoSuggestion()
+	assertFrames(t, frames(t, m), before)
+	if !m.dirInvalid {
+		t.Error("a create would go ahead in a directory that does not exist")
+	}
+}
+
+// TestUndo_GivesBackTheRepositorysReport: the project panel lists what the
+// own project's .herdr-draft.toml asked for and may not have.
+func TestUndo_GivesBackTheRepositorysReport(t *testing.T) {
+	const note = "agent is not allowed here"
+	m, _ := repoConfigModel(t, apiRepo, testSetup{Git: suggestionGit()}, map[string]config.RepoConfig{
+		apiRepo: {Notes: []string{note}},
+	})
+	m, _ = land(t, m, moveTo(m, webRepo))
+	if strings.Contains(focusedFrame(t, m, "dir"), note) {
+		t.Fatal("the suggested project is blamed for the own project's file")
+	}
+	m, _ = m.undoSuggestion()
+	if !strings.Contains(focusedFrame(t, m, "dir"), note) {
+		t.Error("undo did not give back the report about the own project's file")
+	}
+}
+
+// TestUndo_DerivesTheBranchForTheProjectThatStays: the title was the user's
+// all along, and the branch beside it was shaped by the old project's prefix.
+func TestUndo_DerivesTheBranchForTheProjectThatStays(t *testing.T) {
+	prefixed := func(prefix string) config.RepoConfig { return config.RepoConfig{BranchPrefix: prefix} }
+	const otherRepo = "/repo-other"
+	m, _ := repoConfigModel(t, apiRepo, testSetup{Git: suggestionGit()}, map[string]config.RepoConfig{
+		apiRepo: prefixed("api/"), otherRepo: prefixed("other/"),
+	})
+	m = pressKeys(t, m, "title", rn('m'))
+	if got := m.worktree.Branch(); got != "api/m" {
+		t.Fatalf("setup: branch = %q, want api/m", got)
+	}
+	m, cmd := land(t, m, moveTo(m, webRepo))
+	m = answerAll(t, m, cmd)
+	m = answerAll(t, m, retypeProject(&m, otherRepo)...)
+	m, _ = m.undoSuggestion()
+	if got := m.worktree.Branch(); got != "other/m" {
+		t.Errorf("branch = %q, want the kept project's other/m", got)
+	}
+}
+
 // TestUndo_AnEmptyTitleLeavesNoBranchBehind is #417's third "done when":
 // gitx.BranchSlug answers an empty title with a session-… name, and the form
 // had no branch before the landing.
@@ -768,6 +965,18 @@ func TestUndo_ChecksAProjectWhoseCheckNeverAnswered(t *testing.T) {
 	}
 }
 
+// TestUndo_ChecksItAgainAfterASecondLanding: the second landing starts from a
+// project whose check the first one retired, and that is still unanswered.
+func TestUndo_ChecksItAgainAfterASecondLanding(t *testing.T) {
+	m := newTestModel(t, testSetup{Git: suggestionGit(), Ctx: herdrc.Context{WorkspaceCwd: apiRepo}})
+	m, _ = land(t, m, moveTo(m, webRepo))
+	m, _ = land(t, m, moveTo(m, plainDir))
+	m, checks := m.undoSuggestion()
+	if m = answerAll(t, m, checks); m.projectKey != apiRepo {
+		t.Errorf("the form is on %q with the key %q: its project was never checked", m.dir.Value(), m.projectKey)
+	}
+}
+
 // TestUndo_GivesBackAClearedMemory: ⌃R⌃R left the project's memory out, and
 // moving away ends that. Undo is not a move back, so the clear still holds.
 func TestUndo_GivesBackAClearedMemory(t *testing.T) {
@@ -965,6 +1174,24 @@ func TestMemory_ASuggestedWorktreeIsNotRemembered(t *testing.T) {
 				t.Error("the suggested project did not join the recents")
 			}
 		})
+	}
+}
+
+// TestMemory_AfterAnUndoIsTheOwnProjects: the create is remembered under the
+// project it was made in.
+func TestMemory_AfterAnUndoIsTheOwnProjects(t *testing.T) {
+	m := newTestModel(t, testSetup{Git: suggestionGit(), Ctx: herdrc.Context{WorkspaceCwd: apiRepo}})
+	m = answerAll(t, m, m.initCmds...)
+	m, _ = land(t, m, moveTo(m, webRepo))
+	m, _ = m.undoSuggestion()
+	m.submitInput = m.buildPlanInput()
+	m.persistStateCmd()()
+	projects, err := config.LoadProjects(m.stateDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if keys := slices.Collect(maps.Keys(projects.Entries)); !slices.Equal(keys, []string{apiRepo}) {
+		t.Errorf("projects.json remembers %v, want %s alone", keys, apiRepo)
 	}
 }
 

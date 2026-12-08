@@ -110,12 +110,11 @@ type ownForm struct {
 
 	project           string
 	projectCandidates []string
-	// projectAnswered is whether the project's own check had answered. When
-	// it had not, what follows describes the project before it, and undo
-	// checks this one again.
+	// projectAnswered is whether the project's own check had answered, which
+	// one that timed out has not (#202). Without an answer, what follows
+	// describes the project before it, and undo checks this one again.
 	projectAnswered bool
 	dirInvalid      bool
-	dirUnknown      bool
 	isGitRepo       bool
 	linked          linkedProject
 	projectKey      string
@@ -401,7 +400,6 @@ func (m Model) captureOwnForm() ownForm {
 		projectCandidates: m.projectCandidates,
 		projectAnswered:   !m.dirCheckPending() && !m.dirUnknown,
 		dirInvalid:        m.dirInvalid,
-		dirUnknown:        m.dirUnknown,
 		isGitRepo:         m.worktree.Enabled(),
 		linked:            m.linked,
 		projectKey:        m.projectKey,
@@ -474,17 +472,16 @@ func (m *Model) putBackProject(own ownForm) tea.Cmd {
 		// One past the landed version: unanswered is what it was.
 		m.reqs.dir++
 	}
-	m.dirInvalid, m.dirUnknown = own.dirInvalid, own.dirUnknown
+	m.dirInvalid = own.dirInvalid
 	m.linked = own.linked
 	m.projectKey = own.projectKey
 	m.repoConfig = own.repoConfig
 	m.resolved = own.resolved
 	m.clearedDir, m.clearedKey = own.clearedDir, own.clearedKey
 
-	// SetOn does nothing on an inert row, and a plain directory's row is
-	// inert over a toggle that keeps its value. So the toggle is set while
-	// the row is live, whichever side of this is the repository.
-	m.worktree.SetGitTarget(true)
+	// The toggle before the git target: SetOn does nothing on an inert row,
+	// and this may be about to make the row inert. A row that is inert now is
+	// a plain directory's, where no landing moved the toggle.
 	if !m.worktreeTouched {
 		m.worktree.SetOn(own.worktreeOn)
 	}
@@ -560,7 +557,6 @@ func (m *Model) followRows(projectReplaced, focusWasEnabled bool) tea.Cmd {
 		// Already answered, or scheduled by undoSuggestion: reactToChanges
 		// must not see a moved row to check.
 		m.lastDir = project
-		m.lastPickerSession = m.pickerSessionKey()
 		cmds = append(cmds, m.scheduleBaseCheck(project), m.schedulePickerPreview(project))
 	}
 	// No real key is empty, so the duplicate check always starts again. Its

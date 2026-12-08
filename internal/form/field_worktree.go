@@ -735,10 +735,8 @@ func (w *WorktreeField) BaseState() BaseState {
 // All four parts at once, because setting them one at a time passes through
 // states that lose the selection: widgets.Picker keeps a vanished row's
 // index, so a list replaced under a selected ref selects whichever branch
-// sits there next. The hold goes first for the same reason, or the refresh
-// would land the previous project's ref.
+// sits there next.
 func (w *WorktreeField) RestoreBase(version int, s BaseState) {
-	w.pendingBase, w.havePendingBase = "", false
 	w.haveBaseVersion, w.baseVersion = true, version
 	w.baseRefs = s.refs
 	w.headBranch = s.headBranch
