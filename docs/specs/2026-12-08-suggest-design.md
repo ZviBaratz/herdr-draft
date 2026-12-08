@@ -102,6 +102,8 @@ place of rows. Here the rows stay, stay editable, and remain the only input
 to a create. The text you type is the prompt you would have typed anyway, in
 its own row. What changes is who fills the other rows first.
 
+Typed syntax in place of the rows is still declined.
+
 ### 2.4 Added in review
 
 The plan did not settle these. An independent review of this document's
@@ -114,6 +116,9 @@ first draft raised them.
 14. A base picked by hand counts as having chosen the project (§10.1).
 15. Choosing a project where the model named none is recorded as a
     correction (§11).
+16. Decision 7 has a limit: a `manual` mode that only Claude's own settings
+    name is not known to herdr-draft, so plan mode can replace it, marked
+    (§7.3).
 
 ## 3. Evidence
 
@@ -196,8 +201,9 @@ on_tab = false                 # ⇥ out of the prompt asks too
   suggestion is refused with that reason. It never falls back to another
   login (decision 5).
 - **`command`** replaces the built-in suggester whole, including how it is
-  paid for, so `account_dir` does not apply beside it and the first ask says
-  so.
+  paid for. With `account_dir` set as well, every suggestion is refused with
+  that reason, rather than paid for by something the pool was meant to
+  exclude.
 
 A repository's `.herdr-draft.toml` may set none of it: `suggest` joins
 `repoDeniedKeys` with the reason "it decides where your prompts are sent".
@@ -239,7 +245,7 @@ The union of four sources, one entry per canonical path:
 1. the map's lines
 2. `projects.json`'s keys: a repository's root, or the directory itself when
    it is not a repository
-3. the project on screen
+3. your own form's project (§6.1)
 4. the repository of every open space
 
 A linked worktree is listed as the repository it belongs to, and a directory
@@ -272,7 +278,7 @@ one on stdout. The built-in one takes and gives the same objects in process.
 
 - `prompt` is the prompt row's text, without the reaper's sentence, cut to
   its first 8,000 characters. `prompt_cut` says whether it was.
-- `project` is the one on screen.
+- `project` is the one in your own form (below).
 - `set` holds the values changed by hand so far (§10.1), under the answer's
   names, plus `permission_mode` when that is one of them. It is advice to
   the model. What protects those values is §7.
@@ -282,9 +288,11 @@ one on stdout. The built-in one takes and gives the same objects in process.
 Nothing else is sent: no account names, no issue list, no space names, no
 file contents.
 
-When an earlier suggestion is still on screen, the question is built from
-the form as undoing it would leave it (§9.5), so one answer is never taken
-for your own choice by the next.
+**Your own form** is the form without a suggestion on it: what is on screen,
+or, when a suggestion is there, what undoing it would leave (§9.5). The
+question is always built from your own form, `project` included, so one
+answer is never taken for your own choice by the next. §7 and §9 use the
+term in the same sense.
 
 ### 6.2 The answer
 
@@ -309,7 +317,9 @@ project (§9.3) all spend it, and whichever spends the last of it fails the
 suggestion. It is not configurable.
 
 `command` runs in the plugin's state directory, with the popup's
-environment. `command = []` is the same as leaving it out.
+environment. `command = []` is the same as leaving it out. Where there is no
+state directory, the system's temporary directory stands in, here and in
+§8.1.
 
 ## 7. Checking the answer
 
@@ -318,15 +328,20 @@ what they need from disk or git is resolved first and passed in.
 
 ### 7.1 The project
 
-When you chose the project yourself (§10.1), the answer's `project` is not
-read. Otherwise:
+When you chose the project yourself (§10.1), no answer moves it. That is
+decided when the answer arrives, and again in the landing, because the check
+in between takes time. Otherwise:
 
 | the answer names | then |
 |---|---|
 | nothing | the project stays |
-| the project on screen, or the repository it is a linked worktree of | the project stays, so a popup opened from a worktree's space keeps that checkout |
+| your own form's project, or the repository it is a linked worktree of | the project stays, so a popup opened from a worktree's space keeps that checkout |
 | another entry of the question's `projects`, by canonical path | it is checked (§9.3), and the row moves there |
 | anything else | **the whole suggestion fails.** An answer that invents a path is not worth half applying |
+
+"Stays" means your own form's project. When an earlier suggestion moved the
+row to X and a second answer names X again, X is another entry: it is
+checked, and the row ends there.
 
 ### 7.2 The rest
 
@@ -347,9 +362,10 @@ A value that is not applied leaves its row as it was, without a message.
   before the key or while the model was thinking. The question's `set` is
   already out of date by the time an answer lands, so it is not what this
   reads.
-- **A worktree choice belongs to the project it was made for.** When the
-  answer names one project and you have chosen another, its `worktree` is
-  ignored. When it names none, the choice is about the project that stays.
+- **A worktree choice belongs to the project it was made for**: the one the
+  answer names, or the question's when it names none. `worktree` is applied
+  only when the session will be in that project, so moving the project
+  during the wait leaves the toggle to the new project's own default.
 - **The options are applied only to the agent kind they were asked for.**
   The new project's memory can bring another kind with it, and then `model`,
   `effort` and `plan_first` are ignored.
@@ -431,17 +447,21 @@ and runs `claude` with `CLAUDE_CONFIG_DIR` set to the answer's `config_dir`.
 - **The picker is probed first**, as the draw-first spec §7.1 requires of
   any pick that is recorded. When the opening preview has not already
   answered that, because the form has no `account` row or another machine is
-  selected, the suggester makes the dry run itself. A picker that failed its
-  probe is not asked.
+  selected, the suggester makes the dry run itself. A preview still on its
+  way is waited for, inside the 10 seconds. A picker that failed its probe is
+  not asked.
 - **The answer is kept for the life of the popup**, a clear included. A
   second ask picks again only when the call before it failed, which is how an
   account that ran out in between is replaced.
-- **Nothing else may pay.** `claude` prefers several environment variables
+- **Nothing in the environment may pay instead.** `claude` prefers several environment variables
   to a subscription login, `ANTHROPIC_API_KEY` among them. So with
   `account_dir` set the child's environment is an allow-list: the home,
   path, user, locale, temporary-directory, `XDG_*`, proxy and certificate
   variables, and `CLAUDE_CONFIG_DIR`. §3.1's calls were made that way. A
-  list of names to remove would miss the next one Claude Code adds.
+  list of names to remove would miss the next one Claude Code adds. This
+  does not cover a login Claude Code reads from a file outside the account's
+  directory, such as a profile under `~/.config/anthropic`. Step 4 of §17
+  tests that case, and the documentation states the result.
 - **Every refusal is shown** as the reason there is no suggestion: the
   picker's own, a missing `config_dir`, an `account_dir` that does not
   exist, no picker configured, and clauth turned off.
@@ -468,7 +488,7 @@ not change, and `⇧⇥` reaches the title.
   With an empty prompt it sends nothing and says `type a prompt first`.
 - **`⇥` from the prompt, with `on_tab`.** Focus moves on exactly as it does
   without the setting. It asks only when the prompt is not empty and has
-  changed since the last ask.
+  changed since the last ask, and never while a create is held (§9.6).
 
 `⌃G` is free because this repository makes it so: bubbles v2.2.1 binds it to
 select-all in a text area, and `internal/form/widgets/textarea.go` turns
@@ -479,7 +499,7 @@ While the model thinks, every key works. The left of the footer shows the
 wait in place of the focused row's hints, and the buttons stay:
 
 ```
- suggesting… 1s · ⌃G stop                              create    esc cancel
+ suggesting… 1s · ⌃G stop                            ↵ create    esc cancel
 ```
 
 | during the wait | then |
@@ -488,7 +508,7 @@ wait in place of the focused row's hints, and the buttons stay:
 | `⇥` from a prompt you have edited, with `on_tab` | a new ask replaces this one |
 | you edit the prompt and stay in it | it goes on |
 | you change another row | it goes on, and that row is yours (§7.2) |
-| you choose an issue | it is dropped, because the issue replaced what was asked |
+| you choose an issue | its title is yours, and the ask goes on. If the issue also replaced the prompt, the ask is dropped: it was about another text |
 | you create | §9.6 |
 
 Dropped, stopped and replaced all mean the same thing: the process is killed
@@ -509,19 +529,26 @@ fails and no row changes. Otherwise, in one update and in this order:
    the base-behind note, the duplicate title, the machine's probe, the
    picker's preview, and the repository's first `git fetch --prune`
 
-When the project stays, step 1 is skipped.
+When the project stays, step 1 is skipped. A landing on top of an earlier
+suggestion first goes back to your own form, in the same update (§9.5).
 
 **The order is forced.** Before step 1 the worktree toggle may be inert,
 because the *old* project is not a repository. And step 1 applies the
 project's own default, so it would overwrite a worktree choice made before
 it.
 
-**The landing is the project's check.** It retires any check still in
-flight, and the form must not see the moved row as a change to check again.
-Either one would run `applyProjectDefaults` a second time and put the
-project's default back over the suggestion. For the same reason
+**A landing that moves the project is that project's check.** It retires any
+check still in flight, and the form must not see the moved row as a change
+to check again. Either one would run `applyProjectDefaults` a second time
+and put the project's default back over the suggestion. For the same reason
 `applyProjectDefaults` leaves a suggested worktree value alone while the
 project is the one it was suggested for.
+
+**A landing that leaves the project alone retires nothing.** When that
+project's own check is still out, because you moved the row during the wait
+or asked as the popup opened, the landing waits for it, inside the 10
+seconds. Retiring it would leave `⌃S` waiting for an answer that never comes
+(#202), or create with another project's answers (#195).
 
 **Focus stays where it is**, unless the landing makes that row unavailable,
 such as the worktree row when the new project is not a repository. Focus
@@ -532,7 +559,7 @@ then moves to the next row that takes it.
 Two things are tracked, and they are not the same:
 
 - **The mark is about rows.** Every row that reads differently after a
-  landing than before it carries `✦`, in the first cell of its gutter and in
+  landing than in your own form carries `✦`, in the first cell of its gutter and in
   the accent colour. That includes rows no answer can name: a new project
   can bring another agent, machine or placement with it, and a new title
   another branch. A row that reads the same carries nothing.
@@ -544,8 +571,9 @@ Changing a value by hand makes it yours. A row loses its mark once nothing
 the landing changed is left in it, so changing the effort leaves `✦` on an
 options row whose model is still the suggestion.
 
-The `account` row is never marked. It goes on saying `auto`, and what the
-picker would choose for the new project arrives later, as it does today.
+**The `account` row is marked like any other**, because it says who pays.
+With an account picker it changes a moment after the others, when the
+picker's answer for the new project arrives, and takes its mark then.
 
 The focus bar `▌` uses the same cell and wins it. A focused row that would
 be marked says `suggested` in its panel instead, as the options panel says
@@ -571,8 +599,12 @@ After a landing, the left of the footer says what happened:
 **The words before the first `·` are herdr-draft's**, and the model cannot
 write them. Its reason follows in quotation marks, on one line, with any
 quotation mark of its own made single, and with control and invisible
-formatting characters removed. A line too long for the footer loses the
-reason first, then cuts the path from its left. `⌃G undo` always stays.
+formatting characters removed.
+
+**In a narrow popup** the reason goes first. Then a path is cut from its
+left, keeping the directory's own name, and `so it stays …` goes whole. `⌃G
+undo` always stays, and so does the name of a project the session moved to.
+Every other line, a failure's included, is cut at its end with `…`.
 
 The line stays until focus moves or a row changes. The footer then goes back
 to the row's own hints, with `⌃G undo` among them on the prompt.
@@ -588,19 +620,25 @@ So asking again about the same prompt takes two presses, undo and then ask.
 When you edited the prompt during the wait, the line
 offers `⌃G suggest again` in place of `⌃G undo`.
 
-**Undo is one update, with nothing to wait for.** The landing keeps the form
-as it was: the six values, the rows that followed from them, the branch, the
-old project's check and resolved defaults, and whether `⌃R ⌃R` had cleared
-its memory. Undo puts that back from what it kept and runs no new check of
-the project. Two exceptions follow from §10:
+**Undo is one update, with nothing to wait for.** The landing keeps your own
+form whole: every row, the branch, the project's check and resolved
+defaults, and whether `⌃R ⌃R` had cleared its memory. Undo puts it back from
+there, and then:
 
-- a value you changed after the landing stays yours
-- when that value is the project, the rows that follow from a project stay
-  too, and undo gives back only the title and the options
+- **What you changed after the landing stays**, in any row and not only
+  among the six values: an agent or a machine you set is yours.
+- **When you changed the project**, the rows that follow from a project stay
+  with it, and undo gives back only the title and the options.
+- **The branch goes with the title.** It is put back when the title is, and
+  derived again when the title is now yours. A branch you typed stays.
+- **The checks start again for the restored form.** Undo retires the ones
+  the landing scheduled and schedules §9.3's step 3 anew. Otherwise a late
+  answer about the undone project would reach the rows. The project itself
+  is checked again only if its first check had never answered.
 
-**A second landing starts from your own form.** It puts back what the first
-one changed, then applies itself, in the same update. So undo always returns
-to what you had, never to an earlier suggestion.
+**A second landing starts from your own form**, as an undo would leave it,
+and applies itself in the same update. So undo always returns to what you
+had, never to an earlier suggestion.
 
 ### 9.6 Creating
 
@@ -615,8 +653,9 @@ to what you had, never to an earlier suggestion.
   is refused.
 - **While a create is held or resolving, nothing lands.** `⌃G` then does
   nothing but say `waiting to create`. Without this rule a held create would
-  go ahead by itself with rows that arrived after the key was pressed: a
-  hold lasts up to five seconds, and the form is not frozen during it.
+  go ahead by itself with rows that arrived after the key was pressed. A
+  hold lasts up to five seconds, or thirty for another machine, and the form
+  is not frozen during it.
 - **Within 500 ms of a landing**, the first create is refused, and the line
   says `just suggested: press again`. The key was pressed for the screen
   before it. An undo needs no such guard.
@@ -641,7 +680,7 @@ Each ask has a context of its own, under `app.Lifetime`'s. `esc` kills the
 call and waits for the kill, as it does for the picker. `⌃R ⌃R` kills it
 too, rather than only ignoring an answer somebody is still paying for, and
 its request version retires an answer already on its way. The cleared form
-has no suggestion, no marks and nothing to undo.
+has no suggestion, no marks, nothing to undo and nothing to record (§11).
 
 ## 10. Where a suggestion sits
 
@@ -791,7 +830,12 @@ what it learns.
 - **The trust claims (§13)** get a test of their own: an answer that asks
   for everything it may not have changes nothing.
 - **Edits during the wait:** each of the six values changed, a base picked
-  and an issue chosen, after the key and before the answer.
+  and an issue chosen, after the key and before the answer. The project is
+  also moved while its own check is out, and while the suggested project's
+  is: `⌃S` still works afterwards, with the right project's answers.
+- **A second ask:** the same project named twice, another project, and none.
+  Each ends as if the first had never landed, and undo returns to your own
+  form.
 - **A held create:** `⌃S`, held, then `⌃G`; and `⌃G`, then `⌃S`, held. In
   neither does a suggested value reach the plan. With an empty title and a
   check still out, the create is refused and the suggestion lands.
@@ -800,9 +844,10 @@ what it learns.
   ends with the worktree on and changes the screen once. It does so with an
   older check in flight, and no second check of the project follows.
 - **Undo:** after a landing, after a hand edit to one option, after the
-  project was changed by hand, after two landings, with an empty title
+  project was changed by hand, after an agent was, with an empty title
   before the landing (the branch must not become a `session-` name), and
-  followed at once by `⌃S`.
+  followed at once by `⌃S`. A check the landing scheduled, answering after
+  the undo, changes nothing.
 - **Memory:** a suggested worktree value is not written, and one touched
   afterwards is.
 - **Corrections:** a kept default, a dropped value and a cut title record
@@ -840,9 +885,9 @@ what it learns.
 
 | step | what | needs |
 |---|---|---|
-| 1 | `internal/suggest`: the question, the answer, the map, the check and the `claude` runner, with the user documentation of the format and `SECURITY.md`'s account of what is sent | — |
+| 1 | `internal/suggest`: the question, the answer, the map, the check and the `claude` runner, with the user documentation of the format | — |
 | 2 | setters for the project and options rows, and the suggested and changed-by-hand states | — |
-| 3 | `⌃G`, `on_tab`, waiting, landing, the marks, undo, the create guard, and opening on the prompt | 1, 2 |
+| 3 | `⌃G`, `on_tab`, waiting, landing, the marks, undo, the create guard, and opening on the prompt, with `SECURITY.md`'s account of what is sent and run | 1, 2 |
 | 4 | `account_dir` through the account picker, with that protocol's documentation | 1, 3 |
 | 5 | the map skill, and the record of corrections | 1, 3 |
 | 6 | the trial before a release | all |
@@ -872,4 +917,4 @@ than behaviour, and change with this document.
 | spawn-skill spec | §3 | `herdr-draft skill` prints a second skill, and `--check` tells the two apart by name (§12). |
 | CONTRIBUTING.md | "What not to propose" | "a command bar" comes off the list. |
 | docs/account-picker.md | the protocol | `--dir`, `--model` and `--effort` may describe a suggestion rather than the session, the real call is no longer made only once per create, and a suggestion's calls have less than 30 seconds (§8.3). |
-| SECURITY.md | the picker, and network access | One more real pick per popup. Prompts and the map go to a model when the user asks, through `claude` or the `command` they named. |
+| SECURITY.md | commands you configure, the picker, and network access | `[suggest] command` is a fourth key that names something to run. A popup may make real picks for suggestions. Prompts and the map go to a model when the user asks, through `claude` or that `command`. |
