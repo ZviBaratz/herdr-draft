@@ -88,6 +88,25 @@ func TestDigestIsAShortHashOfTheTemplate(t *testing.T) {
 	}
 }
 
+// TestModelGuidanceIsPartOfTheSkill: the passage is a file of its own only so
+// that internal/suggest can send the same text (suggest spec §8.2). An agent
+// must still read it in the skill, in its place, and a change to it must still
+// make an installed copy stale.
+func TestModelGuidanceIsPartOfTheSkill(t *testing.T) {
+	guidance := ModelGuidance()
+	if !strings.HasPrefix(guidance, "| the task | model | effort |\n") || !strings.HasSuffix(guidance, ".\n") {
+		t.Errorf("the guidance is not the table and its paragraph:\n%s", guidance)
+	}
+	inItsPlace := "`acceptEdits` or `auto`.\n\n" + guidance + "\n**Keep the user's own model id.**"
+	if !strings.Contains(Render("/opt/bin/herdr-draft", "1.2.3"), inItsPlace) {
+		t.Error("the rendered skill does not hold the guidance between the options and the model id rule")
+	}
+	withoutGuidance := strings.Replace(spawnSkillDoc, guidance, "", 1)
+	if digestOf(withoutGuidance) == Digest() {
+		t.Error("the digest does not cover the guidance")
+	}
+}
+
 func TestRenderStampsTheDigest(t *testing.T) {
 	out := Render("/opt/bin/herdr-draft", "1.2.3")
 	if !strings.Contains(out, "herdr-draft 1.2.3, skill "+Digest()) {

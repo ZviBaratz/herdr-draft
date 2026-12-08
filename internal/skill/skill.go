@@ -24,14 +24,35 @@ import (
 	"strings"
 )
 
-// spawnSkillDoc is the shipped document: the core an agent carries for the
-// rest of its session once it loads the skill, so it holds every rule and
-// none of the evidence (its size is held by TestCoreStaysSmall). Embedded rather than generated so
-// the prose is reviewed as prose and reads like the rest of this
-// repository's documentation.
+// spawnSkillFile is the shipped document but for modelGuidance: the core an
+// agent carries for the rest of its session once it loads the skill, so it
+// holds every rule and none of the evidence (its size is held by
+// TestCoreStaysSmall). Embedded rather than generated so the prose is
+// reviewed as prose and reads like the rest of this repository's
+// documentation.
 //
 //go:embed spawn_skill.md
-var spawnSkillDoc string
+var spawnSkillFile string
+
+// modelGuidance says which model and effort suit which task. It is a file of
+// its own because two readers need the one text: an agent spawning a session,
+// through this skill, and the model that suggests a session's configuration,
+// through internal/suggest (suggest spec §8.2).
+//
+//go:embed model_guidance.md
+var modelGuidance string
+
+// ModelGuidance is the skill's passage on choosing a model and an effort.
+func ModelGuidance() string { return modelGuidance }
+
+// spawnSkillDoc is the whole document, with modelGuidance in its place.
+// Everything below reads this one, the digest included, so a change to the
+// guidance makes an installed copy stale like any other change to the skill.
+var spawnSkillDoc = strings.Replace(spawnSkillFile, modelGuidancePlaceholder, modelGuidance, 1)
+
+// modelGuidancePlaceholder is the line of spawn_skill.md that modelGuidance
+// replaces, its line break included, since the file ends with one.
+const modelGuidancePlaceholder = "{{MODEL_GUIDANCE}}\n"
 
 // referenceFiles holds the detail moved out of the core, one file a topic.
 // The binary prints them rather than the install writing them beside
@@ -62,8 +83,8 @@ const (
 // within one unreleased version the document changed 26 times in six days
 // while every copy of it, current or not, said the same version.
 //
-// It hashes the embedded SOURCE -- the template, placeholders and all --
-// not a render. That is what breaks the circularity of a document
+// It hashes the embedded SOURCE -- the template, with the model guidance in
+// place and the three placeholders above still in it -- not a render. That is what breaks the circularity of a document
 // carrying its own hash: the source holds the literal `{{DIGEST}}`, never
 // the digest, so hashing it is well defined, and the footer says what the
 // hash covers. It also makes the digest one value per build rather than
