@@ -125,9 +125,9 @@ type ownForm struct {
 	projectMoves  int
 	projectFilter string
 	basePicks     int
-	// projectAnswered is whether the project's own check had answered, which
-	// one that timed out has not (#202). Without an answer, what follows
-	// describes the project before it, and undo checks this one again.
+	// projectAnswered is whether the project's own check had answered. Without
+	// an answer, what follows describes the project before it, and undo checks
+	// this one again.
 	projectAnswered bool
 	dirInvalid      bool
 	isGitRepo       bool
@@ -230,6 +230,10 @@ func (m Model) undoMovesProject() bool {
 	return m.landing.movedProject && !m.projectByHand()
 }
 
+// projectAnswered reports whether the check of the project on the row has
+// answered. One that timed out has not (#202).
+func (m Model) projectAnswered() bool { return !m.dirCheckPending() && !m.dirUnknown }
+
 // projectMadeYours reports whether the user has made the project their own
 // since the landing. The rows that follow from a project then stay with it
 // (suggest spec §9.5), a suggested toggle included: a base is picked for the
@@ -266,22 +270,25 @@ func (m Model) landSuggestion(s suggestion) (Model, tea.Cmd, suggestionOutcome) 
 	focusWasEnabled := m.form.FocusedEnabled()
 	replacesLanding := m.landing.active
 	projectReplaced, checks := m.putBackOwnForm()
-	// A check of the user's own project belongs to their own form, so it is
-	// applied before that form is kept, and undo has nothing left to ask.
-	returnsToOwnProject := moves && s.check.req.key == m.dir.Value()
-	if returnsToOwnProject {
-		checks = m.moveProject(*s.check)
+	if moves && s.check.req.key == m.dir.Value() {
+		// Back on the user's own project, which their own form answers for.
+		// Only when its check never answered is this one needed. It is then
+		// part of their own form, so it is applied before that form is kept.
+		moves = false
+		if !m.projectAnswered() {
+			checks = m.moveProject(*s.check)
+			projectReplaced = true
+		}
 	}
-	next := landing{active: true, own: m.captureOwnForm()}
-	if moves && !returnsToOwnProject {
+	next := landing{active: true, own: m.captureOwnForm(), movedProject: moves}
+	if moves {
 		checks = m.moveProject(*s.check)
-		next.movedProject = true
+		projectReplaced = true
 	}
-	projectReplaced = projectReplaced || moves
 	next.projectKey = m.projectKey
 	next.worktreeSuggested = m.worktreeIsSuggested() // Left on by an earlier undo.
 	valueCmd, applied := m.applySuggestedValues(s, &next)
-	if !moves && !applied && !replacesLanding {
+	if !projectReplaced && !applied && !replacesLanding {
 		return m, nil, suggestionChangesNothing
 	}
 	m.landing = next
@@ -428,7 +435,7 @@ func (m Model) captureOwnForm() ownForm {
 		projectMoves:      m.dir.Moves(),
 		projectFilter:     m.dir.Typed(),
 		basePicks:         m.worktree.BasePicks(),
-		projectAnswered:   !m.dirCheckPending() && !m.dirUnknown,
+		projectAnswered:   m.projectAnswered(),
 		dirInvalid:        m.dirInvalid,
 		isGitRepo:         m.worktree.Enabled(),
 		linked:            m.linked,
@@ -466,7 +473,8 @@ func (m *Model) putBackOwnForm() (projectReplaced bool, baseCheck tea.Cmd) {
 	}
 	undone := m.landing
 	projectReplaced = m.undoMovesProject()
-	worktreeGoesBack := m.worktreeIsSuggested() && !projectReplaced && !m.projectMadeYours()
+	staysOnOwnProject := !projectReplaced && !m.projectMadeYours()
+	worktreeGoesBack := m.worktreeIsSuggested() && staysOnOwnProject
 	options := m.suggestedOptions()
 	// A suggested toggle that stays is still nobody's choice: a create does
 	// not remember it (suggest spec §10.3), and it ends with its project.
@@ -486,6 +494,15 @@ func (m *Model) putBackOwnForm() (projectReplaced bool, baseCheck tea.Cmd) {
 	}
 	if worktreeGoesBack {
 		m.worktree.SetOn(undone.own.worktreeOn)
+	}
+	baseGaveUpSince := m.uncheckedBaseRef != "" && undone.own.uncheckedBaseRef == ""
+	if staysOnOwnProject && baseGaveUpSince && !m.baseTouched {
+		// A landing that came back to this project checked its base again. A
+		// create is refused while that is unknown, and it was not before. Not
+		// for a base the user picked, which scheduleBaseSettle does not check.
+		m.uncheckedBaseRef = ""
+		baseCheck = m.scheduleBaseSettle()
+		m.refreshBaseStatus()
 	}
 	if undone.titleSuggested || projectReplaced {
 		m.putBackBranch(undone)

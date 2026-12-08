@@ -1560,6 +1560,103 @@ func TestSecondLanding_TheOwnProjectsCheckIsKept(t *testing.T) {
 	}
 }
 
+// TestSecondLanding_BackToAProjectThatWasChecked: the user's own form is kept
+// whole, so it is given back from there, and a check the answer brings is not
+// applied over it. Such a check would derive the branch again.
+func TestSecondLanding_BackToAProjectThatWasChecked(t *testing.T) {
+	const issueBranch = "eng-7-export"
+	for name, bringsCheck := range map[string]bool{"with its check": true, "without": false} {
+		t.Run(name, func(t *testing.T) {
+			// An issue chosen and dropped leaves a branch no title gives.
+			m := pressKeys(t, apiForm(t), "title", rn('m'))
+			for _, issue := range []*linear.Issue{{Title: "Export", BranchName: issueBranch}, nil} {
+				next, cmd := m.Update(form.IssueChosenMsg{Issue: issue})
+				m = answerAll(t, next.(Model), cmd)
+			}
+			before := frames(t, m)
+
+			m, cmd := land(t, m, moveTo(m, webRepo))
+			m = answerAll(t, m, cmd)
+			back := suggestion{project: apiRepo, projectKey: apiRepo, worktree: ptrBool(true)}
+			if bringsCheck {
+				back.check = checked(m, apiRepo)
+			}
+			m, cmd = land(t, m, back)
+			if got := m.worktree.Branch(); got != issueBranch {
+				t.Errorf("branch = %q once back on the own project, want %q", got, issueBranch)
+			}
+			m = answerAll(t, m, cmd)
+			m, _ = m.undoSuggestion()
+			assertFrames(t, frames(t, m), before)
+		})
+	}
+}
+
+// TestUndo_AsksAgainAboutABaseWhoseCheckGaveUp: going back to the own project
+// checks its base again. That check can give up, which refuses a create, and
+// the form the user had was not refused.
+func TestUndo_AsksAgainAboutABaseWhoseCheckGaveUp(t *testing.T) {
+	gaveUp := func(m Model) Model {
+		next, _ := m.Update(baseSettledMsg{version: m.reqs.baseSettle, timedOut: true})
+		return next.(Model)
+	}
+	back := suggestion{project: apiRepo, projectKey: apiRepo, worktree: ptrBool(true)}
+
+	t.Run("since the landing", func(t *testing.T) {
+		m := apiForm(t)
+		before := frames(t, m)
+		m, cmd := land(t, m, moveTo(m, webRepo))
+		m = answerAll(t, m, cmd)
+		m, _ = land(t, m, back)
+		if m = gaveUp(m); !m.baseUnknown() {
+			t.Fatal("setup: the base check did not give up")
+		}
+		m, cmd = m.undoSuggestion()
+		if m.baseUnknown() || !m.baseSettlePending() {
+			t.Errorf("after the undo the base is unknown %v, being checked %v; want it checked again", m.baseUnknown(), m.baseSettlePending())
+		}
+		m = answerAll(t, m, cmd)
+		assertFrames(t, frames(t, m), before)
+		if m.baseSettlePending() {
+			t.Error("undo did not hand out the base check it started, so a create would wait for good")
+		}
+	})
+	t.Run("before the landing", func(t *testing.T) {
+		m := gaveUp(apiForm(t))
+		m, _ = land(t, m, back)
+		if m, _ = m.undoSuggestion(); !m.baseUnknown() {
+			t.Error("undo took back a refusal that was there before the landing")
+		}
+	})
+	// Nothing checks a picked base a second time, so its refusal has to stay.
+	pickedGaveUp := func(t *testing.T, m Model) Model {
+		next, _ := m.Update(baseSettledMsg{version: m.reqs.baseSettle, chosen: m.worktree.Base(), timedOut: true})
+		m = next.(Model)
+		if !m.baseTouched || !m.baseUnknown() {
+			t.Fatal("setup: the picked base is not unknown")
+		}
+		return m
+	}
+	t.Run("about a base picked since", func(t *testing.T) {
+		m, _ := land(t, apiForm(t), back)
+		m = pickedGaveUp(t, pressKeys(t, m, "worktree", keyDown, keyDown, keyDown))
+		if m, _ = m.undoSuggestion(); !m.baseUnknown() {
+			t.Error("undo let a create branch from a picked base nobody could check")
+		}
+	})
+	t.Run("about a base picked before", func(t *testing.T) {
+		m := apiForm(t)
+		m.projects = memoryFor(map[string]config.ProjectDefaults{apiRepo: {Worktree: ptrBool(true)}})
+		m = answerAll(t, m, m.scheduleDirCheck(apiRepo))
+		m = pressKeys(t, m, "worktree", keyDown, keyDown, keyDown)
+		m, _ = land(t, m, suggestion{project: apiRepo, title: "Export button"})
+		m = pickedGaveUp(t, m)
+		if m, _ = m.undoSuggestion(); !m.baseUnknown() {
+			t.Error("undo let a create branch from a picked base nobody could check")
+		}
+	})
+}
+
 // TestSecondLanding_KeepsTheOwnBehindNote: the line about the own project's
 // base comes back in the undo's own update, however many answers landed, and
 // no suggested project's line comes back with it.
