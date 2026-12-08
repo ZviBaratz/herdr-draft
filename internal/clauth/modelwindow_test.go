@@ -58,3 +58,27 @@ func TestModelWindowLabel(t *testing.T) {
 		})
 	}
 }
+
+func TestIsModelOfFamily(t *testing.T) {
+	for _, tc := range []struct {
+		model, family string
+		want          bool
+	}{
+		{"opus", "opus", true},
+		{"opus[1m]", "opus", true},
+		{"claude-opus-5[1m]", "opus", true},
+		{"Claude-Opus-5", "opus", true},
+		{"claude-opus-5", "Opus", true},
+		{"claude-sonnet-5", "opus", false},
+		{"opusplan", "opus", false},
+		{"opus", "opusplan", false},
+		{"claude-opus-5", "claude", false},
+		{"", "opus", false},
+		{"opus", "", false},
+		{"", "", false},
+	} {
+		if got := IsModelOfFamily(tc.model, tc.family); got != tc.want {
+			t.Errorf("IsModelOfFamily(%q, %q) = %v, want %v", tc.model, tc.family, got, tc.want)
+		}
+	}
+}
