@@ -590,6 +590,5 @@ func (m *Model) followRows(projectReplaced, focusWasEnabled bool) tea.Cmd {
 	// Forced for the same reason: after an undo the base reads as already
 	// asked about, while the answer still out is about the undone one.
 	cmds = append(cmds, m.scheduleBaseBehind(true))
-	m.showRepoConfig()
 	return tea.Batch(append(cmds, m.reactToChanges()...)...)
 }

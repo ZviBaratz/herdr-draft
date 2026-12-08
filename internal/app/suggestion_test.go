@@ -1122,6 +1122,42 @@ func TestUndo_AfterTheProjectWasMadeYours(t *testing.T) {
 			t.Error("the toggle stayed, and nothing about the project changed since the landing")
 		}
 	})
+	t.Run("yours before the landing, and a base picked since", func(t *testing.T) {
+		m := apiForm(t)
+		m.projects = memoryFor(map[string]config.ProjectDefaults{webRepo: {Worktree: ptrBool(false)}})
+		m = answerAll(t, m, retypeProject(&m, webRepo)...)
+		m, landed := land(t, m, suggestion{project: webRepo, worktree: ptrBool(true)})
+		m = answerAll(t, m, landed)
+		m = pressKeys(t, m, "worktree", keyDown, keyDown, keyDown)
+		if !m.baseTouched {
+			t.Fatal("setup: no base was picked")
+		}
+		if m, _ = m.undoSuggestion(); !m.worktree.On() {
+			t.Error("undo turned off the worktree whose base was picked since the landing")
+		}
+	})
+}
+
+// TestUndo_GivesBackTheLineAboutTheBaseWithTheToggle: without a worktree the
+// base does not matter and nothing is said about it.
+func TestUndo_GivesBackTheLineAboutTheBaseWithTheToggle(t *testing.T) {
+	const base = "develop"
+	git := suggestionGit()
+	git.commits = map[string]string{apiRepo + " " + base: "0a1b2c3"}
+	git.behind = map[string]fakeBehind{apiRepo + " " + base: {upstream: "origin/" + base, count: 7}}
+	m := newTestModel(t, testSetup{
+		Git: git, Ctx: herdrc.Context{WorkspaceCwd: apiRepo},
+		Projects: memoryFor(map[string]config.ProjectDefaults{apiRepo: {Base: base, Worktree: ptrBool(true)}}),
+	})
+	m = answerAll(t, m, m.initCmds...)
+	before := frames(t, m)
+	if !strings.Contains(before["worktree"], "behind") {
+		t.Fatalf("setup: nothing is said about the base:\n%s", before["worktree"])
+	}
+	m, cmd := land(t, m, suggestion{project: apiRepo, worktree: ptrBool(false)})
+	m = answerAll(t, m, cmd)
+	m, _ = m.undoSuggestion()
+	assertFrames(t, frames(t, m), before)
 }
 
 // TestUndo_LeavesTheLineAboutABasePickedSince: the project and its base stay,
@@ -1370,13 +1406,18 @@ func TestSecondLanding_BackToAProjectNobodyChecked(t *testing.T) {
 // the user's own project brought its check, so undoing it has nothing left to
 // ask, and the worktree row does not go inert under the focus meanwhile.
 func TestSecondLanding_TheOwnProjectsCheckIsKept(t *testing.T) {
-	m := newTestModel(t, testSetup{Git: suggestionGit(), Ctx: herdrc.Context{WorkspaceCwd: apiRepo}})
+	m := newTestModel(t, testSetup{
+		Git: suggestionGit(), Ctx: herdrc.Context{WorkspaceCwd: apiRepo},
+		Projects: memoryFor(map[string]config.ProjectDefaults{apiRepo: {Base: "develop"}}),
+	})
 	m, cmd := land(t, m, moveTo(m, webRepo))
 	m = answerAll(t, m, cmd)
 	back := suggestion{project: apiRepo, projectKey: apiRepo, title: "Second", worktree: ptrBool(true)}
 	back.check = checked(m, m.ownValues().project)
 	m, cmd = land(t, m, back)
-	m = answerAll(t, m, cmd)
+	if m = answerAll(t, m, cmd); m.baseSettlePending() {
+		t.Error("the own project's base was never checked, so a create would wait for good")
+	}
 	m.form.FocusByID("worktree")
 
 	m, _ = m.undoSuggestion()
