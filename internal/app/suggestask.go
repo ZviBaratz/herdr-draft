@@ -116,6 +116,8 @@ type askState struct {
 	// has answered (suggestionAwaitsProjectCheck,
 	// suggestionNeedsOwnProjectChecked).
 	pending *suggestion
+	// pendingWait is which check pending waits for.
+	pendingWait pendingWait
 
 	// lastAskedPrompt is the prompt of the last ask, for `on_tab`, which asks
 	// only about a prompt that has changed since (suggest spec §9.2).
@@ -131,6 +133,19 @@ type askState struct {
 	line footerLine
 }
 
+// pendingWait is the check an answer that could not land yet waits for.
+type pendingWait int
+
+const (
+	// waitsForRowCheck is the project row's own check, which handleDirResult
+	// lands (suggestionAwaitsProjectCheck).
+	waitsForRowCheck pendingWait = iota + 1
+	// waitsForOwnCheck is the check of the user's own project that the
+	// answer itself asked for (suggestionNeedsOwnProjectChecked), which
+	// handleAskOwnChecked lands.
+	waitsForOwnCheck
+)
+
 // askRequest is everything an ask's goroutine reads, taken on the update
 // loop when the key is pressed.
 type askRequest struct {
@@ -145,6 +160,9 @@ type askRequest struct {
 	openSpaces  []string
 	remembered  config.Projects
 	projectKept bool // the project is the user's own choice (suggest spec §10.1)
+	// ownProjectKey is the projects.json key of own.project, as the form
+	// knew it when the key was pressed.
+	ownProjectKey string
 }
 
 // askAnsweredMsg is an ask's answer: the model's, checked as far as it can be
@@ -156,6 +174,13 @@ type askAnsweredMsg struct {
 	answer suggest.Answer
 	named  string
 	asked  suggest.Asked
+	// askedProject and askedKey are the question's project, as the row
+	// spelled it and by its projects.json key: the project an answer that
+	// names none, or names it, is about. Read from the question rather than
+	// the form, since the user can move the row while the model thinks, and
+	// a worktree choice made for one project is applied in no other (§7.2).
+	askedProject string
+	askedKey     string
 	// moveTo is the listed project the row is to move to, "" when it stays.
 	// projectErr is CheckProject's refusal, which does not count when the
 	// user has made the project their own by the time the answer lands.
@@ -231,6 +256,8 @@ func (m Model) handleSuggestKey() (Model, tea.Cmd) {
 	}
 	if m.landing.active && m.prompt.Value() == m.ask.landedPrompt {
 		m.clearLine()
+		// An undo needs no guard against a create (suggest spec §9.6).
+		m.ask.landedAt = time.Time{}
 		return m.undoSuggestion()
 	}
 	return m.startAsk()
@@ -257,6 +284,12 @@ func (m Model) startAsk() (Model, tea.Cmd) {
 	m.endAsk()
 	m.reqs.suggest++
 	request := m.askRequest(prompt)
+	// Begun here rather than in the Cmd, unlike the checks: the ask's stop
+	// has to exist the moment it is asked, so that a ⌃G, a create or a
+	// clear before bubbletea runs the Cmd still kills the call. A quit in
+	// that window waits out Shutdown's grace instead. The suggested
+	// project's check inside runAsk is bounded by its own budget and is not
+	// stopped by ⌃G; the model, which costs, is.
 	ctx, release := m.deps.Lifetime.Begin()
 	ctx, stop := context.WithCancel(ctx)
 	m.ask.active = true
@@ -264,7 +297,7 @@ func (m Model) startAsk() (Model, tea.Cmd) {
 	m.ask.stop = stop
 	m.ask.startedAt = m.deps.Clock.now()
 	m.ask.prompt = prompt
-	m.ask.pending = nil
+	m.ask.pending, m.ask.pendingWait = nil, 0
 	m.ask.lastAskedPrompt = prompt
 	m.setLine(lineWaiting, waitingLine(0))
 	return m, tea.Batch(m.askCmd(ctx, release, request), m.askTick(request.version))
@@ -284,6 +317,8 @@ func (m Model) askRequest(prompt string) askRequest {
 		set:         m.setByHand(own),
 		remembered:  m.projects,
 		projectKept: m.projectByHand(),
+
+		ownProjectKey: m.ownProjectKey(),
 	}
 	for _, ws := range m.workspaces {
 		if ws.Worktree == nil {
@@ -373,7 +408,7 @@ func (m Model) suggestSource() suggestSource {
 // runAsk is one ask, from the map to the suggested project's check. Every
 // error is a reason that reads after "no suggestion: ".
 func runAsk(ctx context.Context, request askRequest, source suggestSource, worktrees suggest.WorktreeResolver, checkProject func(string) dirResultMsg) askAnsweredMsg {
-	msg := askAnsweredMsg{version: request.version}
+	msg := askAnsweredMsg{version: request.version, askedProject: request.own.project, askedKey: request.ownProjectKey}
 	projectMap, err := source.LoadMap(request.configDir)
 	if err != nil {
 		msg.err = err
@@ -462,7 +497,7 @@ func (m *Model) endAsk() {
 	}
 	m.ask.active = false
 	m.ask.stop = nil
-	m.ask.pending = nil
+	m.ask.pending, m.ask.pendingWait = nil, 0
 	m.reqs.suggest++
 }
 
@@ -498,8 +533,8 @@ func (m Model) handleAskAnswered(msg askAnsweredMsg) (Model, tea.Cmd) {
 		return m.failAsk(msg.projectErr)
 	}
 	s := suggestion{
-		project:    m.ownValues().project,
-		projectKey: m.ownProjectKey(),
+		project:    msg.askedProject,
+		projectKey: msg.askedKey,
 		place:      msg.asked.Project,
 		asked:      &askedAnswer{answer: msg.answer, named: msg.named, asked: msg.asked},
 	}
@@ -541,10 +576,10 @@ func (m Model) landAsked(s suggestion) (Model, tea.Cmd) {
 		next.setLine(lineUntilNextKey, changesNothingLine)
 		return next, cmd
 	case suggestionAwaitsProjectCheck:
-		m.ask.pending = &s
+		m.ask.pending, m.ask.pendingWait = &s, waitsForRowCheck
 		return m, nil
 	case suggestionNeedsOwnProjectChecked:
-		m.ask.pending = &s
+		m.ask.pending, m.ask.pendingWait = &s, waitsForOwnCheck
 		return m, m.checkOwnProject(m.landing.own.project)
 	default: // suggestionProjectUnusable
 		reason := errProjectNotADirectory
@@ -575,28 +610,29 @@ func (m Model) checkOwnProject(project string) tea.Cmd {
 
 // handleAskOwnChecked lands the pending answer with its own project's check.
 func (m Model) handleAskOwnChecked(msg askOwnCheckedMsg) (Model, tea.Cmd) {
-	if !m.ask.active || msg.version != m.ask.version || m.ask.pending == nil {
+	if !m.ask.active || msg.version != m.ask.version || m.ask.pendingWait != waitsForOwnCheck {
 		return m, nil
 	}
 	s := *m.ask.pending
-	m.ask.pending = nil
+	m.ask.pending, m.ask.pendingWait = nil, 0
+	// Should the user have chosen a project themselves meanwhile,
+	// landSuggestion moves nothing and leaves this check unread, and the
+	// answer waits for the row's own check instead (waitsForRowCheck).
 	check := msg.check
 	s.check = &check
 	return m.landAsked(s)
 }
 
 // landPending lands an answer that waited for the project row's own check,
-// once that check has answered.
+// once that check has answered. It runs after every dirResultMsg, a stale one
+// included, so it asks whether the row's check is still out rather than
+// whether one answered.
 func (m Model) landPending() (Model, tea.Cmd) {
-	if !m.ask.active || m.ask.pending == nil || m.dirCheckPending() {
+	if !m.ask.active || m.ask.pendingWait != waitsForRowCheck || m.dirCheckPending() {
 		return m, nil
 	}
 	s := *m.ask.pending
-	if s.check != nil {
-		// It waits for its own check instead (handleAskOwnChecked).
-		return m, nil
-	}
-	m.ask.pending = nil
+	m.ask.pending, m.ask.pendingWait = nil, 0
 	return m.landAsked(s)
 }
 
@@ -631,22 +667,25 @@ func (m Model) guardCreate() (Model, tea.Cmd, bool) {
 // --- what else ends an ask (suggest spec §9.2, §9.8) ------------------------
 
 // noteKeyForLine ends a line that lasts until the next key, and the landed
-// line once the focus has moved.
-func (m *Model) noteKeyForLine(focusBefore string) {
+// line once the focus has moved or the prompt changed: an edited prompt is
+// one ⌃G asks about rather than undoes, which the line would misstate.
+func (m *Model) noteKeyForLine(focusBefore, promptBefore string) {
 	switch m.ask.line {
 	case lineUntilNextKey:
 		m.clearLine()
 	case lineLanded:
-		if m.form.FocusedID() != focusBefore {
+		if m.form.FocusedID() != focusBefore || m.prompt.Value() != promptBefore {
 			m.clearLine()
 		}
 	}
 }
 
-// dropAskForIssue drops the ask when a chosen issue replaced the prompt: the
-// answer would be about another text (suggest spec §9.2).
-func (m *Model) dropAskForIssue() {
-	if m.ask.active && m.prompt.Value() != m.ask.prompt {
+// dropAskForIssue drops the ask when a chosen issue replaced the prompt, which
+// read promptBefore until then: the answer would be about another text
+// (suggest spec §9.2). An issue that leaves a prompt the user typed alone
+// leaves the ask alone too.
+func (m *Model) dropAskForIssue(promptBefore string) {
+	if m.ask.active && m.prompt.Value() != promptBefore {
 		m.endAsk()
 		m.clearLine()
 	}

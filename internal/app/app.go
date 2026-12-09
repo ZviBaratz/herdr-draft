@@ -1969,13 +1969,13 @@ func (m Model) routeToForm(msg tea.Msg) (Model, tea.Cmd) {
 	if m.submitResolving && !reachesAFrozenForm(msg) {
 		return m, nil
 	}
-	focusBefore := m.form.FocusedID()
+	focusBefore, promptBefore := m.form.FocusedID(), m.prompt.Value()
 	key, isKey := msg.(tea.KeyPressMsg)
 	next, cmd := m.form.Update(msg)
 	m.form = next.(form.Model)
 	cmds := append(m.reactToChanges(), cmd)
 	if isKey {
-		m.noteKeyForLine(focusBefore)
+		m.noteKeyForLine(focusBefore, promptBefore)
 		if focusBefore == "prompt" && key.String() == "tab" {
 			var ask tea.Cmd
 			m, ask = m.promptTabbed()
@@ -2014,8 +2014,9 @@ func (m Model) handleIssueChosen(msg form.IssueChosenMsg) (Model, tea.Cmd) {
 		m.selectedIssueBranch = iss.BranchName
 		m.title.SetTitle(iss.Title, true)
 		m.worktree.SetBranch(m.branchSuggestion(), true)
+		promptBefore := m.prompt.Value()
 		m.prompt.SetValue(RenderPromptTemplate(m.cfg.Linear.PromptTemplate, iss), true)
-		m.dropAskForIssue()
+		m.dropAskForIssue(promptBefore)
 	}
 	cmds := m.reactToChanges()
 	return m, tea.Batch(cmds...)
@@ -2186,6 +2187,12 @@ func (m Model) updateResolving(msg tea.Msg) (Model, tea.Cmd, bool) {
 	case tea.KeyPressMsg:
 		if s := msg.String(); s == "esc" || s == "ctrl+c" {
 			return m, tea.Quit, true
+		}
+		if msg.String() == "ctrl+g" && m.suggestConfigured() {
+			// The frozen form never hears it, so it is answered here, as
+			// suggest spec §9.6 asks: nothing lands, and the line says why.
+			m.setLine(lineUntilNextKey, waitingToCreateLine)
+			return m, nil, true
 		}
 	case tea.MouseClickMsg:
 		if form.IsCancelClick(msg) {

@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/ZviBaratz/herdr-draft/internal/config"
 	"github.com/ZviBaratz/herdr-draft/internal/form"
+	"github.com/ZviBaratz/herdr-draft/internal/herdrc"
 	"github.com/ZviBaratz/herdr-draft/internal/suggest"
 )
 
@@ -434,7 +436,9 @@ func TestAsk_TheFooterCountsTheWaitAndStopsWithIt(t *testing.T) {
 	if m.ask.active || m.form.FooterStatus() != "" {
 		t.Errorf("⌃G did not stop the wait: asking %v, footer %q", m.ask.active, m.form.FooterStatus())
 	}
-	if _, tick = m.Update(askTickMsg{version: m.ask.version - 1}); tick != nil {
+	stopped := m.form.FooterStatus()
+	next, tick = m.Update(askTickMsg{version: m.ask.version})
+	if tick != nil || next.(Model).form.FooterStatus() != stopped {
 		t.Error("a stopped wait still counts")
 	}
 }
@@ -585,10 +589,11 @@ func TestAsk_ASecondAnswerNamingTheSameProjectEndsThere(t *testing.T) {
 	if !m.ask.active {
 		t.Fatal("⌃G on an edited prompt did not ask")
 	}
-	if got := fake.questions; len(got) == 2 && got[1].Project != apiRepo {
-		t.Errorf("the second question is about %q, want your own project", got[1].Project)
+	second := answerOf(t, askCmd)
+	if got := fake.questions; len(got) != 2 || got[1].Project != apiRepo {
+		t.Errorf("asked %d questions, the last about %q: want the second about your own project", len(got), got[len(got)-1].Project)
 	}
-	m = update(t, m, answerOf(t, askCmd))
+	m = update(t, m, second)
 	if !m.landing.active || m.dir.Value() != webRepo {
 		t.Fatalf("the second answer: landing %v, project %q", m.landing.active, m.dir.Value())
 	}
@@ -652,5 +657,152 @@ func TestAsk_AProjectChosenDuringTheWaitOutranksAnUnlistedOne(t *testing.T) {
 	if !m.landing.active || mode(m) != "plan" || m.dir.Value() != webRepo {
 		t.Errorf("landing %v, mode %q, project %q, footer %q: want the rest landed in your project",
 			m.landing.active, mode(m), m.dir.Value(), m.form.FooterStatus())
+	}
+}
+
+// --- review round 1 ---------------------------------------------------------
+
+// A worktree choice belongs to the project it was asked about. Moving the
+// project during the wait leaves the toggle to the new project's own default
+// (suggest spec §7.2), whether the check of the new project answered before
+// the answer or after it.
+func TestAsk_AWorktreeChoiceStaysWithTheProjectAskedAbout(t *testing.T) {
+	for _, named := range []string{"", apiRepo} {
+		for _, checkFirst := range []bool{true, false} {
+			t.Run(fmt.Sprintf("named %q, check first %v", named, checkFirst), func(t *testing.T) {
+				answer := suggest.Answer{Project: named, Title: "Export button", Worktree: ptrBool(false)}
+				m := suggestingForm(t, &fakeSuggest{answers: []suggest.Answer{answer}})
+				m, askCmd := askNow(t, m)
+				checks := chooseProject(t, &m, webRepo)
+				if checkFirst {
+					m = answerAll(t, m, checks...)
+				}
+				next, cmd := m.Update(answerOf(t, askCmd))
+				m = answerAll(t, next.(Model), append(checks, cmd)...)
+				if !m.landing.active || m.title.Value() != "Export button" {
+					t.Fatalf("landing %v, title %q: want the title landed", m.landing.active, m.title.Value())
+				}
+				if !m.worktree.On() || m.worktreeIsSuggested() {
+					t.Errorf("worktree %v, suggested %v: want webRepo's own default, on", m.worktree.On(), m.worktreeIsSuggested())
+				}
+			})
+		}
+	}
+}
+
+// ownCheckForm is a form whose first landing moved away from its own project
+// before that project's check answered, with a second ask out whose answer
+// stays: it needs that check before it can land.
+func ownCheckForm(t *testing.T) (Model, tea.Cmd) {
+	t.Helper()
+	stay := suggest.Answer{Title: "Second"}
+	fake := &fakeSuggest{answers: []suggest.Answer{planWeb, stay}, listed: []suggest.Project{{Path: apiRepo}, {Path: webRepo}}}
+	setup := testSetup{Git: suggestionGit(), Ctx: herdrc.Context{WorkspaceCwd: apiRepo}, Suggest: fake}
+	setup.Config.Suggest.Configured = true
+	m := newTestModel(t, setup)
+	m.form.FocusByID("prompt")
+	m = typeInto(t, m, "the export button")
+	m, askCmd := askNow(t, m)
+	m = update(t, m, answerOf(t, askCmd))
+	if m.dir.Value() != webRepo || m.landing.own.projectAnswered {
+		t.Fatalf("setup: on %q, own project answered %v", m.dir.Value(), m.landing.own.projectAnswered)
+	}
+	m.form.FocusByID("prompt")
+	m = typeInto(t, m, " again")
+	m, askCmd = askNow(t, m)
+	next, ownCheck := m.Update(answerOf(t, askCmd))
+	m = next.(Model)
+	if m.ask.pendingWait != waitsForOwnCheck {
+		t.Fatalf("setup: the answer waits for %v, want its own project's check", m.ask.pendingWait)
+	}
+	return m, ownCheck
+}
+
+func TestAsk_AnAnswerBackToAProjectNobodyCheckedLandsWithItsCheck(t *testing.T) {
+	m, ownCheck := ownCheckForm(t)
+	m = answerAll(t, m, ownCheck)
+	if m.ask.active || m.dir.Value() != apiRepo || m.title.Value() != "Second" {
+		t.Errorf("asking %v, project %q, title %q: want it landed back on apiRepo", m.ask.active, m.dir.Value(), m.title.Value())
+	}
+}
+
+func TestAsk_AProjectChosenWhileTheOwnCheckIsOutStillLands(t *testing.T) {
+	m, ownCheck := ownCheckForm(t)
+	checks := chooseProject(t, &m, webLane)
+	m = answerAll(t, m, append(checks, ownCheck)...)
+	if m.ask.active || !m.landing.active || m.title.Value() != "Second" || m.dir.Value() != webLane {
+		t.Errorf("asking %v, landing %v, title %q, project %q: want it landed in the project you chose",
+			m.ask.active, m.landing.active, m.title.Value(), m.dir.Value())
+	}
+}
+
+func TestAsk_AnAnswerWaitingPastTheLimitFails(t *testing.T) {
+	stay := suggest.Answer{Title: "Export button"}
+	m := suggestingForm(t, &fakeSuggest{answers: []suggest.Answer{stay}})
+	now := testClockNow
+	m.deps.Clock.Now = func() time.Time { return now }
+	m, askCmd := askNow(t, m)
+	chooseProject(t, &m, webRepo) // its check never answers
+	m = update(t, m, answerOf(t, askCmd))
+	if m.ask.pendingWait != waitsForRowCheck {
+		t.Fatal("setup: the answer is not waiting for the row's check")
+	}
+	now = now.Add(suggest.Limit)
+	next, _ := m.Update(askTickMsg{version: m.ask.version})
+	m = next.(Model)
+	if m.ask.active || m.form.FooterStatus() != failedLinePrefix+suggest.ErrNoAnswer.Error() {
+		t.Errorf("asking %v, footer %q", m.ask.active, m.form.FooterStatus())
+	}
+}
+
+func TestAsk_AnIssueThatLeavesAnEditedPromptKeepsTheAsk(t *testing.T) {
+	m := suggestingForm(t, &fakeSuggest{answers: []suggest.Answer{planWeb}})
+	m, _ = askNow(t, m)
+	m = typeInto(t, m, " more")
+	issues := frameIssues()
+	m = update(t, m, form.IssueChosenMsg{Issue: &issues[0]})
+	if !m.ask.active {
+		t.Error("an issue that left the edited prompt alone dropped the ask")
+	}
+}
+
+func TestAsk_CtrlGWhileACreateResolvesSaysSo(t *testing.T) {
+	m := suggestingForm(t, &fakeSuggest{answers: []suggest.Answer{planWeb}})
+	m.submitResolving = true
+	next, cmd := m.Update(key('g', tea.ModCtrl))
+	m = next.(Model)
+	if cmd != nil || m.ask.active || m.form.FooterStatus() != waitingToCreateLine {
+		t.Errorf("asking %v, footer %q: want nothing asked and %q", m.ask.active, m.form.FooterStatus(), waitingToCreateLine)
+	}
+}
+
+func TestCreate_RightAfterAnUndoGoesAhead(t *testing.T) {
+	m := suggestingForm(t, &fakeSuggest{answers: []suggest.Answer{planWeb}})
+	m.form.FocusByID("title")
+	m = typeInto(t, m, "my title")
+	m.form.FocusByID("prompt")
+	m, askCmd := askNow(t, m)
+	m = update(t, m, answerOf(t, askCmd))
+	m = update(t, m, form.SuggestKeyMsg{}) // undo, within the same instant
+	if m.landing.active {
+		t.Fatal("setup: ⌃G did not undo")
+	}
+	m = update(t, m, form.SubmitMsg{})
+	if !m.submitting || m.submitInput.Title != "my title" {
+		t.Errorf("submitting %v, title %q: want the create of your own form", m.submitting, m.submitInput.Title)
+	}
+}
+
+func TestAsk_EditingThePromptEndsTheLandedLine(t *testing.T) {
+	m := suggestingForm(t, &fakeSuggest{answers: []suggest.Answer{planWeb}})
+	m, askCmd := askNow(t, m)
+	m = update(t, m, answerOf(t, askCmd))
+	if m.form.FooterStatus() != landedUndoLine {
+		t.Fatalf("setup: the footer says %q", m.form.FooterStatus())
+	}
+	m.form.FocusByID("prompt")
+	m = typeInto(t, m, "!")
+	if m.form.FooterStatus() != "" {
+		t.Errorf("after the prompt changed the footer still says %q", m.form.FooterStatus())
 	}
 }
