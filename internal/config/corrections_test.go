@@ -1,11 +1,17 @@
 package config
 
 import (
+	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
+	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ZviBaratz/herdr-draft/internal/skill"
 )
 
 func correctionAt(minute int) Correction {
@@ -152,5 +158,43 @@ func TestPromptStartKeepsTheFirstTwoHundredCharacters(t *testing.T) {
 	exact := strings.Repeat("a", promptStartRunes)
 	if got := PromptStart(exact); got != exact {
 		t.Errorf("a prompt of exactly %d characters was cut", promptStartRunes)
+	}
+}
+
+// TestTheMapSkillDescribesTheRecordAsItIs: the skill that reads the record
+// tells the agent its shape, and the agent has nothing else to go by. Its
+// example must decode into Correction with no key left over, and the keys it
+// lists must be CorrectionValues' own.
+func TestTheMapSkillDescribesTheRecordAsItIs(t *testing.T) {
+	var printed strings.Builder
+	exe := func() (string, error) { return "/opt/bin/herdr-draft", nil }
+	if code := skill.Run([]string{"map-projects"}, &printed, io.Discard, exe, os.ReadFile, "1.2.3"); code != 0 {
+		t.Fatalf("skill map-projects = %d", code)
+	}
+	doc := printed.String()
+
+	example := regexp.MustCompile("(?s)```json\n(.*?)```").FindStringSubmatch(doc)
+	if example == nil {
+		t.Fatal("the map skill has no JSON example of the record")
+	}
+	decoder := json.NewDecoder(strings.NewReader(example[1]))
+	decoder.DisallowUnknownFields()
+	var entry Correction
+	if err := decoder.Decode(&entry); err != nil {
+		t.Errorf("the skill's example is not an entry: %v", err)
+	}
+	if entry.Suggested.Project == nil || entry.Created.Effort == nil || entry.PromptStart == "" || entry.At.IsZero() {
+		t.Errorf("the example decoded to %+v: a key it uses was not read", entry)
+	}
+
+	var tags []string
+	values := reflect.TypeFor[CorrectionValues]()
+	for i := range values.NumField() {
+		name, _, _ := strings.Cut(values.Field(i).Tag.Get("json"), ",")
+		tags = append(tags, "`"+name+"`")
+	}
+	listed := strings.Join(tags[:len(tags)-1], ", ") + " and " + tags[len(tags)-1]
+	if !strings.Contains(strings.Join(strings.Fields(doc), " "), "under "+listed+".") {
+		t.Errorf("the map skill does not list the record's keys as %s", listed)
 	}
 }
