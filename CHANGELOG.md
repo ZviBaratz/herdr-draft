@@ -24,8 +24,9 @@ for why a heading here may read `unreleased`.
   `⌃G` again puts your own form back. A `projects.md` beside `config.toml`
   tells it what your projects are, and `[suggest] command` puts a program of
   your own in place of the built-in one. Without the table nothing changes.
-  `account_dir` is read but not used yet: with it set, every suggestion is
-  refused until the account picker is asked (#414, #416, #417, #418).
+  `account_dir` pays for suggestions with the account your account picker
+  gives that directory, and nothing in the popup's environment can pay
+  instead (#414, #416, #417, #418, #419).
 - **`herdr-draft skill map-projects` writes `projects.md` for you.** It prints
   a skill to run in an agent session: it reads each project's `CLAUDE.md`,
   README, listing and git remote, writes one line a project, and saves only

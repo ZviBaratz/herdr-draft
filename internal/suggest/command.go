@@ -29,7 +29,7 @@ func (c commandSuggester) Suggest(ctx context.Context, question Question) (Answe
 		return Answer{}, err
 	}
 	if output.exitCode != 0 {
-		return Answer{}, output.failure(filepath.Base(c.argv[0]))
+		return Answer{}, &CallFailure{Reason: output.failure(filepath.Base(c.argv[0]))}
 	}
 	return DecodeAnswer(output.stdout)
 }

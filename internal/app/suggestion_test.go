@@ -70,6 +70,14 @@ func apiForm(t *testing.T) Model {
 
 func apiFormWith(t *testing.T, s testSetup) Model {
 	t.Helper()
+	m := apiModelWith(t, s)
+	return answerAll(t, m, m.initCmds...)
+}
+
+// apiModelWith is apiFormWith before its opening checks have run: a test
+// that has to hold one of them back runs m.initCmds itself.
+func apiModelWith(t *testing.T, s testSetup) Model {
+	t.Helper()
 	if s.Git == nil {
 		s.Git = suggestionGit()
 	}
@@ -81,8 +89,7 @@ func apiFormWith(t *testing.T, s testSetup) Model {
 		apiRepo: {Kind: "claude", Worktree: ptrBool(false), Placement: "split-here", Base: "develop"},
 		webRepo: {Kind: "claude", Worktree: ptrBool(true), Placement: "tab-here", Base: "main"},
 	})
-	m := newTestModel(t, s)
-	return answerAll(t, m, m.initCmds...)
+	return newTestModel(t, s)
 }
 
 // chooseProject types path over whatever is in the project row's filter, and

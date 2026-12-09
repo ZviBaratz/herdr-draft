@@ -42,3 +42,13 @@ func TestReview3_AStatusWithoutATailIsCutAtItsEnd(t *testing.T) {
 		t.Errorf("fitStatus at width 1 = %q, want a bare ellipsis", got)
 	}
 }
+
+// Review 4: one cell wider than a Tail that does not open with an ellipsis,
+// the cut head shows as one, so the line still says something was cut.
+func TestReview4_OneCellOverAPlainTailShowsTheCut(t *testing.T) {
+	stays := FooterStatus{Rungs: []string{"✦ stays in ~/src/acme-api · ⌃G undo"}, Tail: " · ⌃G undo"}
+	width := lipgloss.Width(stays.Tail) + 1
+	if got, want := fitStatus(stays, width), "…"+stays.Tail; got != want {
+		t.Errorf("fitStatus at width %d = %q, want %q", width, got, want)
+	}
+}

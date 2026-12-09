@@ -161,17 +161,18 @@ func decodeClaudeResult(stdout []byte) (claudeResult, error) {
 
 // readClaudeOutput is the answer in what claude printed. An error claude
 // reports in its JSON, such as a spent limit, is the reason; otherwise a
-// failure's reason is on stderr.
+// failure's reason is on stderr. Both are CallFailures; an answer that does
+// not decode is not.
 func readClaudeOutput(output processOutput) (Answer, error) {
 	result, decodeErr := decodeClaudeResult(output.stdout)
 	if reason := result.reason(); decodeErr == nil && result.IsError && reason != "" {
-		return Answer{}, errors.New(reason)
+		return Answer{}, &CallFailure{Reason: errors.New(reason)}
 	}
 	if output.exitCode != 0 {
-		return Answer{}, output.failure(claudeProgram)
+		return Answer{}, &CallFailure{Reason: output.failure(claudeProgram)}
 	}
 	if result.IsError {
-		return Answer{}, errors.New(claudeProgram + " reported an error without a reason")
+		return Answer{}, &CallFailure{Reason: errors.New(claudeProgram + " reported an error without a reason")}
 	}
 	if decodeErr != nil {
 		return Answer{}, ErrNotJSON

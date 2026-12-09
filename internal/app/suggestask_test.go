@@ -35,6 +35,8 @@ type fakeSuggest struct {
 
 	mu        sync.Mutex
 	questions []suggest.Question
+	// configDirs is the account directory each suggester was made with.
+	configDirs []string
 	// ended is told each ask its context ended, as it happens: the answer
 	// can reach the form first, since only the answer is waited for.
 	ended chan error
@@ -55,7 +57,12 @@ func (f *fakeSuggest) ResolvePlace(_ context.Context, path string, _ suggest.Wor
 
 func (f *fakeSuggest) CanonicalProject(answer suggest.Answer) string { return answer.Project }
 
-func (f *fakeSuggest) New(config.Config, string) (suggest.Suggester, error) { return f, nil }
+func (f *fakeSuggest) New(_ config.Config, _, accountConfigDir string) (suggest.Suggester, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.configDirs = append(f.configDirs, accountConfigDir)
+	return f, nil
+}
 
 func (f *fakeSuggest) Suggest(ctx context.Context, question suggest.Question) (suggest.Answer, error) {
 	f.mu.Lock()

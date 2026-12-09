@@ -39,7 +39,11 @@ same way.
   `--dry-run` preview for the opening project — and every project change
   runs another preview, whether or not the `account` row is on `auto`.
   Submitting runs it once more, for real, when the row *is* on `auto`; and
-  `herdr-draft create --account auto` runs it once. It is argv with no shell
+  `herdr-draft create --account auto` runs it once. With `[suggest]
+  account_dir` set, the first suggestion of a popup runs it for real too,
+  against that directory, and so does the first after `claude` reported a
+  call failed; when
+  no preview has checked it, a `--dry-run` comes first. It is argv with no shell
   either, and every call is bounded by a 30-second deadline. herdr-draft
   never goes looking for a picker, so one that merely happens to sit on your
   `PATH` under the expected name is not run: it does nothing unless this key
@@ -221,7 +225,16 @@ branch or base, and not your environment.
   `@/some/file` in a prompt with that file's contents, and a prompt can hold
   an issue someone else wrote. It runs in the plugin's state directory, or a
   fresh temporary one, never in a project, so no project's `CLAUDE.md` or
-  settings reach it. It pays with the login the popup's environment gives.
+  settings reach it. Without `account_dir` it pays with the login the
+  popup's environment gives. With it, it pays with the account your picker
+  gives that directory, and nothing else: `claude` gets that account's
+  directory and an allow-list of the popup's environment (home, path, user,
+  locale, temporary-directory, `XDG_*`, proxy and certificate variables), so
+  an `ANTHROPIC_API_KEY` or any other variable that would log in does not
+  reach it. A login in a file outside the account's directory is not covered
+  by that: managed settings under `/etc/claude-code` still apply, and an
+  `apiKeyHelper` or `env` there would pay instead
+  ([docs/suggester.md](docs/suggester.md#paying-from-one-pool)).
 - **`[suggest] command`**, when set, runs instead, as above, with the same
   question on its standard input. What it does with it is up to that
   program.
@@ -235,7 +248,8 @@ ask for is plan mode. A value you set by hand is never replaced. Every
 change shows on screen before anything is created, `⌃G` undoes it, and a
 create within half a second of the form changing is refused once, so a
 session is never created from rows you have not seen
-(`internal/suggest`, `internal/app/suggestask.go`, design §13).
+(`internal/suggest`, `internal/app/suggestask.go`,
+`internal/app/suggestaccount.go`, design §13).
 
 Every way out of the popup ends the call: `esc` kills the process and waits
 for it, as does `⌃R ⌃R`, `⌃G` while it is thinking, and a create.

@@ -1288,10 +1288,13 @@ func fitStatus(status FooterStatus, width int) string {
 	switch {
 	case room > 1:
 		return keepHead(head, room) + tail
+	case room == 1 && !strings.HasPrefix(tail, widgets.Ellipsis):
+		// A head cut to one cell is a bare ellipsis, and it is the only
+		// sign that something was cut.
+		return keepHead(head, room) + tail
 	case room >= 0:
-		// The Tail fits whole, and a head cut to one cell would be a bare
-		// ellipsis, which beside a Tail that opens with one reads as a
-		// stutter.
+		// The Tail fits whole. A bare ellipsis beside a Tail that opens
+		// with one would read as a stutter, so the Tail is drawn alone.
 		return tail
 	}
 	return keepTail(line, width)

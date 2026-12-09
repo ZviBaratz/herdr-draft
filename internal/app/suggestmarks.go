@@ -144,10 +144,12 @@ func (m Model) accountChoice() string {
 }
 
 // pickerAsk is what the account picker is asked with besides the project:
-// the agent kind and the session's model and effort.
+// the agent kind and the session's model and effort, and the machine, which
+// decides whether the picker is asked at all (another machine uses its own
+// login, machine spec §6.3) and so what the row says.
 func (m Model) pickerAsk() string {
 	model, effort := m.pickerSession()
-	return strings.Join([]string{m.agent.Value(), model, effort}, accountChoiceSeparator)
+	return strings.Join([]string{m.agent.Value(), model, effort, m.machineLabel()}, accountChoiceSeparator)
 }
 
 // captureOwnRows reads every row of the user's own form, before a landing

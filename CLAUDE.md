@@ -28,7 +28,7 @@ every other document that code cites by section carries a prefix:
 | `draw-first spec §N` | `2026-09-21-draw-first-design.md` | amends v1's §6, §8, §9, §10 and §13, v2's §6.1 and §13 and v3's §12; implemented 2026-09-22 (#293, #292); its §12 itemises |
 | `host-colours spec §N` | `2026-09-23-host-colours-design.md` | amends v3's §5.3a (the `terminal` exemption becomes conditional) and §5.4 (the focused row's fill returns); implemented 2026-09-23 (#347); its §13 itemises |
 | `machine spec §N` | `2026-10-13-machine-design.md` | amends v2's §10, §11 and §13, the placement spec's §14 and v3's §7.2, and adds the `v0.9.1` citation exception below; its §15 itemises |
-| `suggest spec §N` | `2026-12-08-suggest-design.md` | reverses part of v2's §16, and amends v1's §12, v2's §3, §8, §10 and §11, v3's §5.4, the agent-options spec's §7.2 and the spawn-skill spec's §3; **implemented only in part** (its header says which sections: all but the account pick), so the rest describes a plan; its §18 itemises |
+| `suggest spec §N` | `2026-12-08-suggest-design.md` | reverses part of v2's §16, and amends v1's §12, v2's §3, §8, §10 and §11, v3's §5.4, the agent-options spec's §7.2 and the spawn-skill spec's §3; implemented but for §17's step 6, the trial before a release (its header says which issue built which sections); its §18 itemises |
 
 Two more carry no section prefix because nothing cites them by section, so
 name them by filename: `2026-09-07-herdr-membership-assessment.md` is the
@@ -267,7 +267,8 @@ Layering, outermost to innermost:
   account, a machine, an agent, a branch or a base, and `trust_test.go` pins
   their fields: adding one is a trust-boundary change. `New` is the only
   constructor, and refuses rather than let another login pay when
-  `account_dir` is set.
+  `account_dir` is set. The account it is handed comes from the account
+  picker, through `internal/app`'s `suggestaccount.go` (#419).
 - **`internal/skill`** — not a client: the embedded `spawn_skill.md` that
   `herdr-draft skill` prints, the `references/` that `skill <topic>` prints
   (#405: a rule's operative line goes in `spawn_skill.md`, which a test

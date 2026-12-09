@@ -109,7 +109,8 @@ picker = "my-picker"   # a command on PATH, or an absolute path
 
 herdr-draft never goes looking for a picker on its own. With one configured,
 the `account` row gains an `auto` entry (`auto → alpha`), and `create`
-accepts `--account auto`.
+accepts `--account auto`. With [`[suggest] account_dir`](suggester.md#paying-from-one-pool)
+set as well, the picker also chooses the account that pays for suggestions.
 
 ### Invocation
 
@@ -117,7 +118,8 @@ accepts `--account auto`.
 <picker> --dir <project path> --json --strict [--dry-run] [--model <model>] [--effort <effort>]
 ```
 
-- `--dir` is the project directory the session is being created in.
+- `--dir` is the project directory the session is being created in, or, for
+  a suggestion, `[suggest] account_dir`.
 - `--json` is always passed.
 - `--strict` asks for headless behaviour: no interactive fallback, no
   waiting for a person. It is always passed. `herdr-draft create` has nobody
@@ -130,8 +132,9 @@ accepts `--account auto`.
 - `--dry-run` asks the picker **not** to record the pick in whatever ledger
   it keeps, and **not** to build an account directory, so `config_dir` comes
   back `null`. The popup's preview passes it, on every project change. The
-  one call that picks for real, when you create, does not.
-- `--model` and `--effort` are what the session will launch with: the
+  calls that pick for real, when you create and for a suggestion, do not.
+- `--model` and `--effort` are what the session will launch with, or, for a
+  suggestion, what its call runs with (`sonnet` and `low`): the
   values the agent's own command line carries, from the `options` row or
   `[agents.extra_args]`, such as `--model fable --effort xhigh`. Each is
   left out when the launch carries none. Use them to weigh a limit that
@@ -260,6 +263,15 @@ real pick with nothing on screen.
   moves focus to the account list, where pinning a profile by hand is the
   way past a refusal you disagree with. It never falls back to an unpinned
   launch.
+- **For a suggestion**, with `[suggest] account_dir` set: `--json --strict
+  --model sonnet --effort low` against that directory, at most once a popup,
+  and again only after `claude` reported a call on the account failed. It is a real pick, so
+  your picker records it as it records a session's, and its `config_dir` is
+  where the suggestion's `claude` logs in. When no preview has made the
+  check above, because the form has no `account` row or another machine is
+  selected, the suggestion makes it first, with `--dry-run` against the same
+  directory. A refusal means no suggestion, with your reason on the line. A
+  real pick of this kind answered in about 0.6 s on the owner's machine.
 
 A ⌃S pressed before that first call has answered waits for it, up to the
 popup's five-second check budget, and is refused — with the reason on the

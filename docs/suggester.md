@@ -19,12 +19,11 @@ on_tab = false                 # ⇥ out of the prompt asks too
 # command = ["my-suggester"]   # argv, no shell: replaces the built-in suggester
 ```
 
-- **`account_dir`** needs a [`[clauth] picker`](account-picker.md). Without
-  one, or with clauth turned off, every suggestion is refused with that
-  reason. No other login is tried. **Not yet in this version:** the popup
-  does not ask the picker yet, so with `account_dir` set every suggestion is
-  refused (`the account picker named no account directory`).
-  [#419](https://github.com/ZviBaratz/herdr-draft/issues/419) tracks it.
+- **`account_dir`** pays for every suggestion with the account your
+  [account picker](account-picker.md) gives that directory, whatever project
+  the prompt is about. It needs `[clauth] picker`. Without one, or with
+  clauth turned off, every suggestion is refused with that reason. No other
+  login is tried. [Paying from one pool](#paying-from-one-pool) says how.
 - **`command`** replaces the built-in suggester whole, including how it is
   paid for. Setting `account_dir` as well refuses every suggestion.
   `command = []` is the same as leaving it out.
@@ -104,6 +103,46 @@ project. Claude Code normally replaces `@/some/file` in a prompt with that
 file's contents. Here every `@` is sent in an escaped form, so a path in a
 pasted issue stays text. Without `account_dir` it uses whatever login `claude` has in the
 popup's environment.
+
+### Paying from one pool
+
+With `account_dir` set, the first `⌃G` of a popup asks your picker for an
+account before the call:
+
+```
+<picker> --dir <account_dir> --json --strict --model sonnet --effort low
+```
+
+That is a real pick, which your picker records, because only a real pick
+builds the account directory `claude` needs. It comes after the picker's
+check, as every real pick does: the popup's opening preview makes that
+check, and when the form has no `account` row, or another machine is
+selected, the suggestion makes the `--dry-run` itself. A picker that failed
+its check is not asked.
+
+The account is kept until the popup closes, `⌃R ⌃R` included. When
+`claude` itself reports that a call failed, such as one on an account whose
+limit ran out, the next `⌃G` picks again. Nothing else does: a `claude` that
+is not on your `PATH`, or an answer that is not JSON, says nothing against
+the account. When the picker refuses, there is no suggestion, and the line gives
+its reason: `no suggestion: the account picker refused: pool exhausted`.
+Stopping a suggestion with `⌃G` does not stop a pick that is under way: its
+account pays for the next one.
+
+`claude` then gets that account's directory as `CLAUDE_CONFIG_DIR`, and from
+the popup's environment only the home, path, user, locale,
+temporary-directory, `XDG_*`, proxy and certificate variables. An
+`ANTHROPIC_API_KEY`, or any other variable Claude Code would use to log in,
+does not reach it.
+
+What the environment cannot cover is a login Claude Code reads from a file
+outside the account's directory. Managed settings, under `/etc/claude-code`
+on Linux, still apply under `--safe-mode`, and an administrator's
+`apiKeyHelper` or `env` there would pay in the account's place. With no such
+settings, an empty account directory and the variables above give `claude
+auth status` no login at all: that was measured on Linux with Claude Code
+2.1.340, home directory and all. A suggestion is then paid for by the
+picked account or not at all.
 
 ## Writing your own
 
