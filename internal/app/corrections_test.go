@@ -319,18 +319,70 @@ func TestCorrections_ATogglePutBackInItsProjectIsCorrected(t *testing.T) {
 // itself (suggest spec §7.1; review 1 of #420, S2). A move to a checkout of
 // another repository is recorded under that repository, not the lane.
 func TestCorrections_ALinkedCheckoutIsTheSameProject(t *testing.T) {
-	m := landedAnswer(t, planWeb)
+	m := landedOnGit(t, checkoutsGit(), planWeb)
 	m = answerAll(t, m, chooseProject(t, &m, webLane)...)
-	if m.projectKey != webRepo {
-		t.Fatalf("setup: the lane's key is %q", m.projectKey)
+	if m.rowProject() != webRepo {
+		t.Fatalf("setup: the lane is named %q", m.rowProject())
 	}
 	if got := createdCorrections(t, m); len(got) != 0 {
 		t.Errorf("recorded %s -> %s", describeValues(got[0].Suggested), describeValues(got[0].Created))
 	}
 
-	m = landedAnswer(t, suggest.Answer{Title: "Export button"})
+	m = landedOnGit(t, checkoutsGit(), suggest.Answer{Title: "Export button"})
 	m = answerAll(t, m, chooseProject(t, &m, webLane)...)
 	oneCorrection(t, createdCorrections(t, m),
 		config.CorrectionValues{Project: config.StringValue("")},
 		config.CorrectionValues{Project: config.StringValue(webRepo)})
+}
+
+// checkoutsGit is suggestionGit with webLane a linked checkout of webRepo, and
+// webSub a subdirectory of webRepo.
+func checkoutsGit() *fakeGit {
+	git := suggestionGit()
+	git.repoRoots[webSub] = webRepo
+	git.primary = map[string]string{webLane: webRepo, webSub: webRepo, webRepo: webRepo}
+	return git
+}
+
+// webSub is a subdirectory of webRepo, which a map may list as a project of
+// its own.
+const webSub = "/repo-web/admin"
+
+// landedOnGit is landedAnswer over git.
+func landedOnGit(t *testing.T, git *fakeGit, answer suggest.Answer) Model {
+	t.Helper()
+	fake := &fakeSuggest{answers: []suggest.Answer{answer}, listed: []suggest.Project{{Path: apiRepo}, {Path: webRepo}, {Path: webSub}}}
+	setup := testSetup{Suggest: fake, Git: git}
+	setup.Config.Suggest.Configured = true
+	m := apiFormWith(t, setup)
+	m.form.FocusByID("prompt")
+	m = typeInto(t, m, "the export button")
+	m, askCmd := askNow(t, m)
+	return update(t, m, answerOf(t, askCmd))
+}
+
+// TestCorrections_ASubdirectoryIsAProjectOfItsOwn: a map may list two
+// directories of one repository, and the suggester tells them apart, so the
+// record does too (review 2 of #420, R2-1).
+func TestCorrections_ASubdirectoryIsAProjectOfItsOwn(t *testing.T) {
+	m := landedOnGit(t, checkoutsGit(), planWeb)
+	m = answerAll(t, m, chooseProject(t, &m, webSub)...)
+	oneCorrection(t, createdCorrections(t, m),
+		config.CorrectionValues{Project: config.StringValue(webRepo)},
+		config.CorrectionValues{Project: config.StringValue(webSub)})
+}
+
+// TestCorrections_AToggleIsNotRevivedByComingBack: moving away ends the
+// applied toggle, and moving back applies the project's default again, which
+// nobody corrected (review 2 of #420, R2-2).
+func TestCorrections_AToggleIsNotRevivedByComingBack(t *testing.T) {
+	m := landedAnswer(t, suggest.Answer{Title: "Export button", Worktree: ptrBool(true)})
+	m = answerAll(t, m, chooseProject(t, &m, webRepo)...)
+	m = answerAll(t, m, chooseProject(t, &m, apiRepo)...)
+	if m.worktreeTouched || m.worktree.On() {
+		t.Fatalf("setup: touched %v, on %v: want apiRepo's default, off", m.worktreeTouched, m.worktree.On())
+	}
+	if got := createdCorrections(t, m); len(got) != 0 {
+		t.Errorf("recorded %s -> %s", describeValues(got[0].Suggested), describeValues(got[0].Created))
+	}
 }

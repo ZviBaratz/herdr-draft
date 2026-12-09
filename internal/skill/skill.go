@@ -81,18 +81,24 @@ var (
 // installedDocuments are the skills --check knows.
 var installedDocuments = []document{spawnSkill, mapProjectsSkill}
 
-// documentFor is the skill the file at path holds a copy of, which --check
-// compares it with. It is the first that says which: the name in its front
-// matter, the digest in its stamp, the directory it is installed in
-// (`skills/<name>/SKILL.md`), and only then the spawn skill, which every file
-// was before there were two.
+// documentFor is the skill the file at path should be a copy of, which
+// --check compares it with. It is the first that says which: the directory it
+// is installed in (`skills/<name>/SKILL.md`), the name in its front matter, the
+// digest in its stamp, and only then the spawn skill, which every file was
+// before there were two.
 //
 // The order matters because a wrong answer is worse than a stale verdict: the
-// verdict prints a command to regenerate the file, and the spawn skill written
-// into skills/map-projects/ is a skill Claude Code skips without a word
-// (review 1 of #420, S3). A file mangled past its name, such as one an editor
-// saved with CRLF line endings, still has its directory.
+// verdict prints a command to regenerate the file, and a skill whose name
+// differs from its directory's is one Claude Code skips without a word. So the
+// directory decides first. The spawn skill written into skills/map-projects/
+// by a command missing its verb is then stale, with the command that puts the
+// map skill back, rather than current (reviews 1 and 2 of #420). A file
+// mangled past its name, such as one an editor saved with CRLF line endings,
+// still has its directory.
 func documentFor(installed, path string) document {
+	if doc, isKnown := documentNamed(filepath.Base(filepath.Dir(path))); isKnown {
+		return doc
+	}
 	if doc, isKnown := documentNamed(frontMatterName(installed)); isKnown {
 		return doc
 	}
@@ -102,9 +108,6 @@ func documentFor(installed, path string) document {
 				return doc
 			}
 		}
-	}
-	if doc, isKnown := documentNamed(filepath.Base(filepath.Dir(path))); isKnown {
-		return doc
 	}
 	return spawnSkill
 }

@@ -170,6 +170,7 @@ file means no corrections yet. Never edit or delete it; the user may.
 ```bash
 draft=<the draft's path> &&
 config_dir="$(herdr plugin config-dir zvibaratz.draft)" &&
+mkdir -p "$config_dir" &&
 install -m 600 "$draft" "$config_dir/projects.md.new" &&
 mv "$config_dir/projects.md.new" "$config_dir/projects.md"
 ```

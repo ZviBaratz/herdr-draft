@@ -444,3 +444,19 @@ func TestCheckNeverOffersTheSpawnSkillForTheMapSkill(t *testing.T) {
 		t.Errorf("--check on a renamed map skill = %d, %q", code, stdout)
 	}
 }
+
+// TestCheckTrustsTheDirectoryOverTheName: the spawn skill written into
+// skills/map-projects/ by a command missing its verb is skipped there by
+// Claude Code, so it is not current, and the fix restores the map skill
+// (review 2 of #420, R2-3).
+func TestCheckTrustsTheDirectoryOverTheName(t *testing.T) {
+	var stdout strings.Builder
+	exe := func() (string, error) { return "/opt/bin/herdr-draft", nil }
+	read := func(string) ([]byte, error) { return []byte(Render("/opt/bin/herdr-draft", "1.2.3")), nil }
+	const installedPath = "/home/u/.claude/skills/map-projects/SKILL.md"
+	code := Run([]string{"--check", installedPath}, &stdout, io.Discard, exe, read, "1.2.3")
+	want := "'/opt/bin/herdr-draft' skill map-projects > '" + installedPath + "'"
+	if code != 1 || !strings.Contains(stdout.String(), want) {
+		t.Errorf("--check = %d, %q: want stale, regenerated with %s", code, stdout.String(), want)
+	}
+}

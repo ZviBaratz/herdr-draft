@@ -277,9 +277,10 @@ Layering, outermost to innermost:
   file of its own because `internal/suggest` sends the same text.
   `map_projects_skill.md` is a second installable skill, `skill
   map-projects` (suggest spec §12): it writes the map of projects, and
-  improves it from the record of corrections that `internal/app/corrections.go` appends to
-  `suggestions.json`, and `--check` tells the two skills apart by the
-  `name:` in an installed file's front matter. No interface
+  improves it from the record of corrections that
+  `internal/app/corrections.go` writes to `suggestions.json`, and `--check`
+  tells the two skills apart by the directory a file is installed in, then
+  its front matter's `name:`, then its stamp. No interface
   and no I/O beyond what `Run` is handed (the writers, `os.Executable`,
   and the `os.ReadFile` that `--check` reads through), and it imports
   nothing else from this module, because prose about the CLI must not

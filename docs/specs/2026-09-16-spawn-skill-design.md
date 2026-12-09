@@ -201,9 +201,9 @@ flags, no `--install`, no `--check`.
 
 > **Amended, suggest spec §12 (#420, 2026-12-09).** The verb prints a
 > second skill: `herdr-draft skill map-projects`, which writes the map of
-> projects the suggester reads. `--check` tells the two apart by the `name:`
-> in an installed file's front matter, then by the digest in its stamp, then
-> by the directory it is installed in, and only then takes it for the spawn
+> projects the suggester reads. `--check` tells the two apart by the
+> directory a file is installed in, then by the `name:` in its front matter,
+> then by the digest in its stamp, and only then takes it for the spawn
 > skill; each verdict prints the command for its own skill.
 
 It routes in `dispatch` (`cmd/herdr-draft/main.go:146-167`) beside

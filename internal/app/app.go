@@ -3403,6 +3403,7 @@ func (m *Model) applyProjectDefaults(dir, key string, isGitRepo bool, repo confi
 	// (suggest spec §9.3, §10.2).
 	if key != m.landing.projectKey {
 		m.landing.worktreeSuggested = false
+		m.applied.worktree = nil // Nor is it on record as applied (corrections.go).
 	}
 	if isGitRepo && !m.worktreeTouched && !m.worktreeIsSuggested() {
 		m.worktree.SetOn(m.resolved.UseWorktree)
