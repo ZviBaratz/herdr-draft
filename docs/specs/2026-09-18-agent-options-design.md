@@ -336,6 +336,10 @@ focus an inert row (`form.go`'s `FocusByID`).
   one.
 - Warnings about `[agents.options]` (§6.2) come next, then a provenance line
   (`from config.toml`) while the values shown are the config file's own.
+
+  > **Amended, suggest spec §9.4 (#418, 2026-12-09).** After a suggestion
+  > changed the row, the panel also says `suggested` on a line of its own,
+  > below everything else, where the region has a row to spare.
 - **Shortening when rows are scarce:** the provenance line goes first, then
   the notes, then the `extra_args` line, then the hint. The parts go last,
   and when even they outnumber the rows (four parts with `other` open, at

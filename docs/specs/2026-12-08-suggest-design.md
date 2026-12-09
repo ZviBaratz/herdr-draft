@@ -2,11 +2,9 @@
 
 - **Date:** 2026-12-08
 - **Status:** design approved by the owner 2026-12-08 (#414). §17's step 1
-  is implemented (#416): §4 to §7, and §8 but for the account pick. Step 2
-  is (#417), and step 3 in part (#418): §9.1 to §9.3, §9.5's table of what
-  `⌃G` does, §9.6 to §9.8 and §13's `SECURITY.md`, but not §9.4's marks or
-  §9.5's line. A citation of any other section names a plan, not the shipped
-  code.
+  is implemented (#416): §4 to §7, and §8 but for the account pick. Steps 2
+  and 3 are (#417, #418): §9, §10.1 to §10.3 and §13's `SECURITY.md`. A
+  citation of any other section names a plan, not the shipped code.
 - **Why:** the owner wants the popup to be the one place to start any work,
   whichever project it belongs to. You type what you want done, press one
   key, and a quick model that knows your projects and habits fills in the

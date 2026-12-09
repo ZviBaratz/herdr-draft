@@ -1,15 +1,14 @@
 # Suggestions
 
-herdr-draft is getting a key that fills in the form from your prompt: the
-project, the title, whether the session gets a worktree, the model, the
-effort, and whether to plan first. This page describes the file it learns
-your projects from, what is sent, and how to put a program of your own in
-place of the built-in one.
+`⌃G` in the popup fills in the form from your prompt: the project, the
+title, whether the session gets a worktree, the model, the effort, and whether
+to plan first. [The form](the-form.md#suggestions) shows what it looks like
+and how to undo it. This page describes the file it learns your projects
+from, what is sent, and how to put a program of your own in place of the
+built-in one.
 
-> **Not in the form yet.** This version reads the settings and holds the
-> code, but no key asks for a suggestion, so nothing on this page is sent or
-> run. [#414](https://github.com/ZviBaratz/herdr-draft/issues/414) tracks the
-> rest.
+Nothing is sent until you ask: a suggestion is made only when you press `⌃G`,
+or leave a changed prompt with `⇥` under `on_tab`.
 
 ## Settings
 
@@ -22,7 +21,10 @@ on_tab = false                 # ⇥ out of the prompt asks too
 
 - **`account_dir`** needs a [`[clauth] picker`](account-picker.md). Without
   one, or with clauth turned off, every suggestion is refused with that
-  reason. No other login is tried.
+  reason. No other login is tried. **Not yet in this version:** the popup
+  does not ask the picker yet, so with `account_dir` set every suggestion is
+  refused (`the account picker named no account directory`).
+  [#419](https://github.com/ZviBaratz/herdr-draft/issues/419) tracks it.
 - **`command`** replaces the built-in suggester whole, including how it is
   paid for. Setting `account_dir` as well refuses every suggestion.
   `command = []` is the same as leaving it out.

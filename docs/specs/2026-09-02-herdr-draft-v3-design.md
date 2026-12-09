@@ -285,6 +285,11 @@ enough, and a 1.40:1 fill on its own is still not enough.
 The bar costs nothing: v2 removed the glyph but kept the two-cell
 `gutterWidth` it lived in.
 
+> **Amended, suggest spec §9.4 (#418, 2026-12-09).** The bar's cell may
+> hold `✦`, in the accent, on a row that is not focused: the row reads
+> differently since a suggestion landed. The bar wins the cell on a focused
+> row, whose panel says `suggested` instead.
+
 ### 5.5 The primary button
 
 `↵ create` is filled — `Background(Accent)`, `Foreground(panel-contrast)`,

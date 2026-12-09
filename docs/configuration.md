@@ -73,7 +73,7 @@ mark_ready = false                 # start every prompt on "reap"
 [machine.paths]                    # projects to machines, longest match wins
 # "~/work" = "dev"
 
-# [suggest]                        # read, but nothing in the form uses it yet
+# [suggest]                        # ⌃G fills in the form from the prompt
 # on_tab = false
 # account_dir = "~/src"
 # command = ["my-suggester"]       # argv, no shell
@@ -593,10 +593,12 @@ On another machine:
 
 ## `[suggest]`
 
-Filling in the form from the prompt. The settings are read, but this version
-has no key that asks for a suggestion, so the table changes nothing yet.
-[Suggestions](suggester.md) describes the settings, the file that tells it
-about your projects, and the format for a program of your own.
+Filling in the form from the prompt. The table itself turns it on: the popup
+then opens on the prompt, and `⌃G` asks for a suggestion
+([the form](the-form.md#suggestions) shows what happens next). Without the
+table nothing on screen changes. [Suggestions](suggester.md) describes the
+settings, the file that tells it about your projects, what is sent, and the
+format for a program of your own.
 
 Only `config.toml` can set it: it decides where your prompts are sent.
 

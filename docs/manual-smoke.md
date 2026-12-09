@@ -2024,8 +2024,10 @@ prints an answer such as `{"title": "export button second click",
 "worktree": false, "effort": "high", "plan_first": true}`. In the form, type
 a prompt and press `⌃G`: the footer counts (`suggesting… 0s · ⌃G stop`),
 then the title, the worktree, the placement that follows it and the options
-change together, and the footer offers `⌃G undo`. `⌃G` again gives back the
-form as it was. `just live` can drive this; give it the arguments directly
+change together, each marked `✦` in the margin, and the footer says
+`✦ no project map yet, so it stays <project> · ⌃G undo` (or `stays in`, or
+`moved to`, with a `project` in the answer and a `projects.md` beside
+`config.toml`). `⌃G` again gives back the form as it was, with no mark left. `just live` can drive this; give it the arguments directly
 (`hack/live/drive.py`), since `just` splits a `--type` with spaces.
 
 ## After the matrix
