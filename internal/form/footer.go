@@ -208,6 +208,14 @@ var promptSuggestRungs = []string{
 	"⌃J newline",
 }
 
+// promptUndoRungs are promptSuggestRungs while ⌃G undoes the suggestion on
+// the form (suggest spec §9.5).
+var promptUndoRungs = []string{
+	"⌃G undo · ⌃J newline · ⌃X keep or reap",
+	"⌃G undo · ⌃J newline",
+	"⌃J newline",
+}
+
 // tailRungs is v2's constant tail, widest first -- the form-global
 // grammar every zone shares, and only the part of it no rung and no
 // button already carries. armed selects between "⌃R clear" and "⌃R

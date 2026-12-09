@@ -252,16 +252,37 @@ const panelCursorGlyph = "▸"
 // beside it.
 const focusBarGlyph = "▌"
 
+// suggestedMarkGlyph marks a row that reads differently after a suggestion
+// landed than in the user's own form (suggest spec §9.4). It takes the focus
+// bar's cell, in the same accent, and the bar wins it: a focused row that
+// would be marked says so in its panel instead (suggestedPanelLine).
+const suggestedMarkGlyph = "✦"
+
 // rowGutter returns a stack row's two-cell gutter: the accent focus bar
-// plus a space when focused, two blanks otherwise. Always exactly
-// gutterWidth cells wide -- the row-stack counterpart of panelGutter
-// above, and deliberately the same shape, because the two glyphs share a
-// column.
-func rowGutter(focused bool, p theme.Palette) string {
-	if !focused {
+// plus a space when focused, the accent suggestion mark plus a space when
+// marked, two blanks otherwise. Always exactly gutterWidth cells wide --
+// the row-stack counterpart of panelGutter below, and deliberately the
+// same shape, because the glyphs share a column.
+func rowGutter(focused, marked bool, p theme.Palette) string {
+	accent := lipgloss.NewStyle().Foreground(p.Accent)
+	switch {
+	case focused:
+		return accent.Render(focusBarGlyph) + " "
+	case marked:
+		return accent.Render(suggestedMarkGlyph) + " "
+	default:
 		return strings.Repeat(" ", gutterWidth)
 	}
-	return lipgloss.NewStyle().Foreground(p.Accent).Render(focusBarGlyph) + " "
+}
+
+// suggestedPanelWord is what the panel of a focused row that would carry
+// the suggestion mark says in its place (suggest spec §9.4), in the dim
+// tone and the column of v2 spec §11's provenance line.
+const suggestedPanelWord = "suggested"
+
+// suggestedPanelLine composes that line.
+func suggestedPanelLine(w int, p theme.Palette) string {
+	return panelText(dimHint(p).Render(suggestedPanelWord), w)
 }
 
 // panelGutter returns a panel line's two-cell gutter: the accent-colored

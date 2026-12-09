@@ -25,6 +25,8 @@ import (
 type fakeSuggest struct {
 	listed  []suggest.Project
 	answers []suggest.Answer
+	// projectMap is what LoadMap reads: none, unless a test gives one.
+	projectMap suggest.Map
 	err     error
 	// hold makes an ask wait until it is closed or the ask's context ends.
 	hold chan struct{}
@@ -38,7 +40,7 @@ type fakeSuggest struct {
 	ended chan error
 }
 
-func (f *fakeSuggest) LoadMap(string) (suggest.Map, error) { return suggest.Map{}, nil }
+func (f *fakeSuggest) LoadMap(string) (suggest.Map, error) { return f.projectMap, nil }
 
 func (f *fakeSuggest) ListProjects(context.Context, suggest.Sources, suggest.WorktreeResolver) ([]suggest.Project, error) {
 	if f.stallList {
@@ -797,7 +799,7 @@ func TestAsk_EditingThePromptEndsTheLandedLine(t *testing.T) {
 	m := suggestingForm(t, &fakeSuggest{answers: []suggest.Answer{planWeb}})
 	m, askCmd := askNow(t, m)
 	m = update(t, m, answerOf(t, askCmd))
-	if m.form.FooterStatus() != landedUndoLine {
+	if !strings.HasSuffix(m.form.FooterStatus(), landedUndoKey) {
 		t.Fatalf("setup: the footer says %q", m.form.FooterStatus())
 	}
 	m.form.FocusByID("prompt")
