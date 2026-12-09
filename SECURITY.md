@@ -21,7 +21,7 @@ is the surface, stated so you can audit it before deciding.
 
 ### It runs commands you configure
 
-Three keys in `config.toml` name something to run, and they are not run the
+Four keys in `config.toml` name something to run, and they are not run the
 same way.
 
 - `[linear] api_key_cmd` is argv that herdr-draft executes to obtain your
@@ -46,6 +46,11 @@ same way.
   names it (`internal/picker/cli.go`).
 - `[clauth] launcher` is the one that is **typed into a shell** rather than
   executed. See the section on `herdr pane run` below.
+- `[suggest] command` is a program that answers in place of the built-in
+  suggester ([its protocol](docs/suggester.md)). It is argv with no shell, it
+  must be an absolute path, and it runs once each time you ask for a
+  suggestion, under the same 10-second bound as the built-in one. See the
+  section on suggestions below.
 
 **A repository cannot set any of them.** See the trust boundary below: the
 five keys a `.herdr-draft.toml` may set are named there, and none of these
@@ -188,10 +193,59 @@ sufficient — a `new-space` placement needs none of them — so to run it
 safely, point `HERDR_BIN_PATH` at a nonexistent path and check for exit
 code 3.
 
+### It can send your prompt to a model, when you ask
+
+With a `[suggest]` table in `config.toml`, `⌃G` in the popup (and, with
+`on_tab = true`, `⇥` out of an edited prompt) asks a model to fill in the
+form from your prompt. Nothing is sent without that table, and nothing is
+sent until you press the key; a repository's `.herdr-draft.toml` cannot set
+any of `[suggest]`.
+
+**What is sent** is one JSON object, the question in
+[docs/suggester.md](docs/suggester.md): your prompt, cut at 8000
+characters; the project the form is on; the list of projects it may choose
+among, each with its path, the description your `projects.md` gives it and
+the date it was last used; the preferences section of `projects.md`; the
+values you have already chosen by hand; and the model and effort names the
+form offers. Not the contents of any file, not your account, machine, agent,
+branch or base, and not your environment.
+
+**What is run** is one of two things:
+
+- **The built-in suggester** runs `claude -p` from your `PATH`, with
+  `--safe-mode --strict-mcp-config --tools "" --no-session-persistence`, so
+  the model has no tools and nothing to run or read, and the session is not
+  saved. The question goes on its standard input, never on its command
+  line, where any user of the machine could read it. Every `@` in it is
+  written as its JSON escape, because Claude Code would otherwise replace an
+  `@/some/file` in a prompt with that file's contents, and a prompt can hold
+  an issue someone else wrote. It runs in the plugin's state directory, or a
+  fresh temporary one, never in a project, so no project's `CLAUDE.md` or
+  settings reach it. It pays with the login the popup's environment gives.
+- **`[suggest] command`**, when set, runs instead, as above, with the same
+  question on its standard input. What it does with it is up to that
+  program.
+
+**What comes back is assumed hostile.** The prompt can carry an issue's text
+and a description can quote a README, so the answer is checked, not
+trusted: it can choose only a project from your own list, never a path; it
+cannot name an account, a machine, an agent, a branch, a base, a placement
+or a model id, or change your prompt; and the only permission mode it can
+ask for is plan mode. A value you set by hand is never replaced. Every
+change shows on screen before anything is created, `⌃G` undoes it, and a
+create within half a second of the form changing is refused once, so a
+session is never created from rows you have not seen
+(`internal/suggest`, `internal/app/suggestask.go`, design §13).
+
+Every way out of the popup ends the call: `esc` kills the process and waits
+for it, as does `⌃R ⌃R`, `⌃G` while it is thinking, and a create.
+
 ### What it does not do
 
 - No network access of its own except Linear's GraphQL API, and only when
   you have configured a key — bounded, as above, by a 30-second deadline.
+  A suggestion reaches the network only through the program it runs, as
+  above.
   It does, separately, make **git** talk to the
   network on your behalf: opening the form on a git repository fires a
   background `git fetch --prune` there — once per repository per form open,
