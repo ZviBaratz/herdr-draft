@@ -547,9 +547,19 @@ func (m Model) handleAskAnswered(msg askAnsweredMsg) (Model, tea.Cmd) {
 
 // ownProjectKey is the projects.json key of the user's own project, while the
 // form knows it.
+//
+// "" when it is not known: until a project's own check has answered,
+// projectKey still names the project before it, and a key that named another
+// project would let that project take this one's worktree choice.
 func (m Model) ownProjectKey() string {
 	if m.undoMovesProject() {
+		if !m.landing.own.projectAnswered {
+			return ""
+		}
 		return m.landing.own.projectKey
+	}
+	if !m.projectAnswered() {
+		return ""
 	}
 	return m.projectKey
 }
@@ -666,13 +676,16 @@ func (m Model) guardCreate() (Model, tea.Cmd, bool) {
 
 // --- what else ends an ask (suggest spec §9.2, §9.8) ------------------------
 
-// noteKeyForLine ends a line that lasts until the next key, and the landed
-// line once the focus has moved or the prompt changed: an edited prompt is
-// one ⌃G asks about rather than undoes, which the line would misstate.
-func (m *Model) noteKeyForLine(focusBefore, promptBefore string) {
+// noteLineAfter ends a line that lasts until the next key, and the landed
+// line once the focus has moved or the prompt changed, by a key or a paste:
+// an edited prompt is one ⌃G asks about rather than undoes, which the line
+// would misstate.
+func (m *Model) noteLineAfter(isKey bool, focusBefore, promptBefore string) {
 	switch m.ask.line {
 	case lineUntilNextKey:
-		m.clearLine()
+		if isKey {
+			m.clearLine()
+		}
 	case lineLanded:
 		if m.form.FocusedID() != focusBefore || m.prompt.Value() != promptBefore {
 			m.clearLine()

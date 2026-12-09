@@ -806,3 +806,43 @@ func TestAsk_EditingThePromptEndsTheLandedLine(t *testing.T) {
 		t.Errorf("after the prompt changed the footer still says %q", m.form.FooterStatus())
 	}
 }
+
+// --- review round 2 ---------------------------------------------------------
+
+// Asked while the row's own check was out, the question's project has no key
+// yet: projectKey still names the project before it. Going back to that one
+// during the wait must not let it take this one's worktree choice.
+func TestAsk_AProjectAskedBeforeItsCheckAnsweredLendsNoKey(t *testing.T) {
+	answer := suggest.Answer{Title: "Export button", Worktree: ptrBool(true)}
+	m := suggestingForm(t, &fakeSuggest{answers: []suggest.Answer{answer}})
+	chooseProject(t, &m, webRepo) // its check is still out
+	m, askCmd := askNow(t, m)
+	checks := chooseProject(t, &m, apiRepo)
+	m = answerAll(t, m, checks...)
+	if m.worktree.On() {
+		t.Fatal("setup: apiRepo's own default is on")
+	}
+
+	m = update(t, m, answerOf(t, askCmd))
+	if !m.landing.active || m.title.Value() != "Export button" {
+		t.Fatalf("landing %v, title %q: want the title landed", m.landing.active, m.title.Value())
+	}
+	if m.worktree.On() {
+		t.Error("apiRepo took the worktree choice made for webRepo")
+	}
+}
+
+func TestAsk_APasteIntoThePromptEndsTheLandedLine(t *testing.T) {
+	m := suggestingForm(t, &fakeSuggest{answers: []suggest.Answer{planWeb}})
+	m, askCmd := askNow(t, m)
+	m = update(t, m, answerOf(t, askCmd))
+	m.form.FocusByID("prompt")
+	next, _ := m.Update(tea.PasteMsg{Content: " more"})
+	m = next.(Model)
+	if m.prompt.Value() == m.ask.landedPrompt {
+		t.Fatal("setup: the paste did not reach the prompt")
+	}
+	if m.form.FooterStatus() != "" {
+		t.Errorf("after a paste the footer still says %q", m.form.FooterStatus())
+	}
+}

@@ -1974,8 +1974,8 @@ func (m Model) routeToForm(msg tea.Msg) (Model, tea.Cmd) {
 	next, cmd := m.form.Update(msg)
 	m.form = next.(form.Model)
 	cmds := append(m.reactToChanges(), cmd)
+	m.noteLineAfter(isKey, focusBefore, promptBefore)
 	if isKey {
-		m.noteKeyForLine(focusBefore, promptBefore)
 		if focusBefore == "prompt" && key.String() == "tab" {
 			var ask tea.Cmd
 			m, ask = m.promptTabbed()
