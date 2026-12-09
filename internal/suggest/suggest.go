@@ -19,7 +19,7 @@
 // field for an account, a machine, an agent, a branch, a base or a placement,
 // and the only thing an Answer can say about the permission mode is PlanFirst.
 //
-// Nothing in the form calls this package yet (#418 does).
+// The popup calls it through internal/app's suggestask.go, from ⌃G (#418).
 package suggest
 
 import (

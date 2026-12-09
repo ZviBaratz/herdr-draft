@@ -260,8 +260,9 @@ Layering, outermost to innermost:
 - **`internal/suggest`** — a prompt and a list of projects in, checked
   values out (suggest spec §4 to §8): the map (`projects.md`), the question,
   the two suggesters (`claude` with no tools, or `[suggest] command`), and the
-  check. **Nothing calls it yet** (#418 does). `CheckProject` and
-  `CheckValues` are the only way an answer may reach a row, and both are pure.
+  check. The popup calls it from `⌃G`, through `internal/app`'s
+  `suggestask.go` (#418). `CheckProject` and `CheckValues` are the only way
+  an answer may reach a row, and both are pure.
   The model is assumed hostile, so `Answer` and `Values` have no field for an
   account, a machine, an agent, a branch or a base, and `trust_test.go` pins
   their fields: adding one is a trust-boundary change. `New` is the only
