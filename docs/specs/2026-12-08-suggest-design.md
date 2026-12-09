@@ -3,8 +3,9 @@
 - **Date:** 2026-12-08
 - **Status:** design approved by the owner 2026-12-08 (#414). §17's step 1
   is implemented (#416): §4 to §7, and §8 but for the account pick. Steps 2
-  and 3 are (#417, #418): §9, §10.1 to §10.3 and §13's `SECURITY.md`. A
-  citation of any other section names a plan, not the shipped code.
+  and 3 are (#417, #418): §9, §10.1 to §10.3 and §13's `SECURITY.md`. Step 4
+  is (#419): §8.3. A citation of any other section names a plan, not the
+  shipped code.
 - **Why:** the owner wants the popup to be the one place to start any work,
   whichever project it belongs to. You type what you want done, press one
   key, and a quick model that knows your projects and habits fills in the
@@ -486,6 +487,16 @@ protocol gains nothing. Its documentation does change, because a pick is no
 longer only for the session being created (§18). The picker's dry run
 answered in about 0.2 s on the owner's machine; the real pick has not been
 timed.
+
+> **Added, #419 (2026-12-09).** The real pick answered in 0.59 s on the
+> owner's machine. A login outside the account's directory: with an empty
+> account directory and the allow-list, `claude auth status` (Claude Code
+> 2.1.340, Linux) found no login, so none in the home directory stands in.
+> Managed settings under `/etc/claude-code` still apply under `--safe-mode`,
+> and an `apiKeyHelper` or `env` there would; docs/suggester.md says so. A
+> pick is not stopped by `⌃G`, only by quitting, so a late one is kept for
+> the next ask rather than wasted. A combination of settings that refuses
+> every suggestion is refused before the probe, so it spends no pick.
 
 Without `account_dir`, `claude` runs with the popup's whole environment and
 whatever login that gives it.
