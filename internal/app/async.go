@@ -2555,7 +2555,7 @@ func (m Model) persistStateCmd() tea.Cmd {
 		Base:      base,
 	}, time.Now())
 	notify := notifyRemoteCmd(m.deps.Runner, m.submitInput)
-	correction, isCorrected := m.applied.correction(m.submitInput, m.rowProject(), m.deps.Clock.now())
+	correction, isCorrected := m.applied.correction(m.submitInput, m.rowProject(), m.projectKey, m.deps.Clock.now())
 
 	return func() tea.Msg {
 		// Before the state write's own message ends the submit: the toast

@@ -3,6 +3,7 @@ package skill
 import (
 	"errors"
 	"io"
+	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -458,5 +459,18 @@ func TestCheckTrustsTheDirectoryOverTheName(t *testing.T) {
 	want := "'/opt/bin/herdr-draft' skill map-projects > '" + installedPath + "'"
 	if code != 1 || !strings.Contains(stdout.String(), want) {
 		t.Errorf("--check = %d, %q: want stale, regenerated with %s", code, stdout.String(), want)
+	}
+}
+
+// TestCheckReadsTheDirectoryOfARelativePath: `--check SKILL.md` run inside
+// skills/map-projects/ is about the map skill (review 3 of #420, R3-4).
+func TestCheckReadsTheDirectoryOfARelativePath(t *testing.T) {
+	dir := t.TempDir() + "/skills/map-projects"
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+	if got := documentFor(Render("/opt/bin/herdr-draft", "1.2.3"), "SKILL.md"); got.name != mapProjectsSkill.name {
+		t.Errorf("documentFor(SKILL.md) inside skills/map-projects = %s", got.name)
 	}
 }

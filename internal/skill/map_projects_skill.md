@@ -136,7 +136,9 @@ entries:
 
 `suggested` and `created` hold only the values that differed, under `project`,
 `title`, `worktree`, `model`, `effort` and `permission_mode`. A suggested
-`"project": ""` means the model named none and the user then chose one. An
+`"project": ""` means the model named none and the user then chose one. A
+project is a directory's path, or for a linked worktree the repository it is
+a checkout of, so it matches a map line or names a project to add. An
 empty value under `created` means the user left that option unset, to its
 default. No
 file means no corrections yet. Never edit or delete it; the user may.

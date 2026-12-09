@@ -2,8 +2,6 @@ package app
 
 import (
 	"maps"
-	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/ZviBaratz/herdr-draft/internal/agentopts"
@@ -27,14 +25,15 @@ type appliedSuggestion struct {
 	promptStart string
 	project     *appliedProject
 	title       *string
-	// worktree is the applied toggle, and worktreeProject the project it was
-	// applied in. A toggle is a choice about one project: once the form is on
-	// another, the toggle there is that project's default, which nobody
-	// corrected (suggest spec §10.2). So a project change ends it
+	// worktree is the applied toggle, and worktreeKey the projects.json key of
+	// the project it was applied in: the toggle follows a repository, as the
+	// suggested toggle does (landing.projectKey). A toggle is a choice about
+	// one repository: on another, it is that one's default, which nobody
+	// corrected (suggest spec §10.2). So a change of key ends it
 	// (applyProjectDefaults), as it ends the suggested toggle, and coming back
 	// does not revive it: the default is applied again on the way in.
-	worktree        *bool
-	worktreeProject string
+	worktree    *bool
+	worktreeKey string
 	// options are the applied options of optionsKind, by the name
 	// internal/agentopts declares them under.
 	optionsKind string
@@ -58,21 +57,16 @@ type appliedProject struct {
 // projects.json key, which is the repository root for any subdirectory and
 // would merge two mapped subdirectories of one repository (review 2 of #420).
 //
-// m.linked names the primary checkout for any path in a repository, so the
-// path is taken for a linked checkout only when it lies outside that checkout,
-// as a worktree herdr makes does. A subdirectory keeps its own path. A linked
-// checkout made inside its own repository's directory keeps its own path too,
-// which costs the record one entry that names a lane. And the link counts
-// only when it was found for the path on the row: until that path's own check
-// answers, m.linked describes the project before it.
+// m.linked.root is set only for a path inside a linked worktree
+// (gitx.PrimaryCheckout), wherever that worktree sits, so a subdirectory of a
+// primary checkout keeps its own path. The link counts only when it was found
+// for the path on the row: until that path's own check answers, m.linked
+// describes the project before it.
 func (m Model) rowProject() string {
-	dir := pathx.ExpandTilde(m.dir.Value())
-	root := m.linked.root
-	isElsewhere := root != "" && !strings.HasPrefix(dir+string(filepath.Separator), root+string(filepath.Separator))
-	if isElsewhere && m.linked.dir == m.dir.Value() {
-		return root
+	if m.linked.root != "" && m.linked.dir == m.dir.Value() {
+		return m.linked.root
 	}
-	return dir
+	return pathx.ExpandTilde(m.dir.Value())
 }
 
 // appliedBy is what s has just put on the form, read from the landing it left
@@ -96,7 +90,7 @@ func (m Model) appliedBy(s suggestion) appliedSuggestion {
 	}
 	if m.landing.worktreeApplied {
 		on := m.worktree.On()
-		applied.worktree, applied.worktreeProject = &on, onRow
+		applied.worktree, applied.worktreeKey = &on, m.projectKey
 	}
 	if len(m.landing.replacedOptions) > 0 {
 		current := m.options.ValuesOf(m.landing.optionsKind)
@@ -110,11 +104,12 @@ func (m Model) appliedBy(s suggestion) appliedSuggestion {
 }
 
 // correction is the entry a create made with created, in createdProject (a
-// rowProject), adds to the record, and whether it adds one: only when
-// some applied value differs from the created one. The worktree is compared
-// only in the project it was applied in, and the options only while the agent
-// kind is the one they were suggested for: elsewhere neither was on screen.
-func (a appliedSuggestion) correction(created plan.Input, createdProject string, at time.Time) (config.Correction, bool) {
+// rowProject) under createdKey (its projects.json key), adds to the record,
+// and whether it adds one: only when some applied value differs from the
+// created one. The worktree is compared only in the repository it was applied
+// in, and the options only while the agent kind is the one they were
+// suggested for: elsewhere neither was on screen.
+func (a appliedSuggestion) correction(created plan.Input, createdProject, createdKey string, at time.Time) (config.Correction, bool) {
 	var suggested, made config.CorrectionValues
 	if a.project != nil && createdProject != a.project.landedOn {
 		suggested.Project, made.Project = config.StringValue(a.project.suggested), config.StringValue(createdProject)
@@ -122,7 +117,7 @@ func (a appliedSuggestion) correction(created plan.Input, createdProject string,
 	if a.title != nil && created.Title != *a.title {
 		suggested.Title, made.Title = config.StringValue(*a.title), config.StringValue(created.Title)
 	}
-	if a.worktree != nil && createdProject == a.worktreeProject && created.UseWorktree != *a.worktree {
+	if a.worktree != nil && createdKey == a.worktreeKey && created.UseWorktree != *a.worktree {
 		madeWorktree := created.UseWorktree
 		suggested.Worktree, made.Worktree = a.worktree, &madeWorktree
 	}

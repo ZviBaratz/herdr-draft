@@ -781,11 +781,14 @@ Suggestions accepted as they were are not recorded.
 > **Amended, #420 (2026-12-09).** "The last landing" is the last answer: one
 > that changed nothing replaces an undone landing's values, since it is the
 > newer word on the prompt, and it is what lets a blank project with nothing
-> else to change still count. A project is compared by its `projects.json`
-> key, so a linked checkout of the suggested repository is not a correction,
-> and is recorded as its repository when it is one. The worktree is compared
-> only in the project it was applied in: once the user moves the project, the
-> toggle is that project's default (§10.2).
+> else to change still count. A project is compared and recorded as the
+> suggester names it: its path, or for a linked worktree the repository it is
+> a checkout of, so a checkout of the suggested repository is not a
+> correction, and two mapped subdirectories of one repository stay two. The
+> worktree is compared only under the `projects.json` key it was applied
+> under, as the suggested toggle follows that key (§10.2): a change of key
+> ends it for the record too, and coming back, where the default applies
+> again, does not revive it.
 
 ## 12. The skill that writes the map
 

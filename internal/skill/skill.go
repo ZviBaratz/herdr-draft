@@ -64,8 +64,9 @@ const modelGuidancePlaceholder = "{{MODEL_GUIDANCE}}\n"
 //go:embed map_projects_skill.md
 var mapProjectsSkillDoc string
 
-// document is one installable skill: the name in its front matter, which is
-// how --check tells the two apart (suggest spec §12), the argument that prints
+// document is one installable skill: its name, which is both its directory
+// and the name in its front matter, and which --check tells the two apart by
+// (suggest spec §12, documentFor), the argument that prints
 // it, "" for the spawn skill, which `skill` alone prints, and its source.
 type document struct {
 	name   string
@@ -96,6 +97,11 @@ var installedDocuments = []document{spawnSkill, mapProjectsSkill}
 // mangled past its name, such as one an editor saved with CRLF line endings,
 // still has its directory.
 func documentFor(installed, path string) document {
+	// A relative path names its directory too: `--check SKILL.md` run inside
+	// skills/map-projects/ is about the map skill.
+	if absolute, err := filepath.Abs(path); err == nil {
+		path = absolute
+	}
 	if doc, isKnown := documentNamed(filepath.Base(filepath.Dir(path))); isKnown {
 		return doc
 	}
@@ -268,8 +274,8 @@ var usage = "usage: herdr-draft skill                   print the spawn skill\n"
 // Run is the `skill` verb. With no arguments it writes the rendered spawn
 // skill to stdout and returns 0; with a reference topic, that reference; with
 // `map-projects`, the map-projects skill. With `--check <path>` it compares
-// the file at path against the render of the skill its front matter names
-// instead (#311), and returns 0 when they match, 1 when they do not, and 2
+// the file at path against the render of the skill it should be a copy of
+// (documentFor) instead (#311), and returns 0 when they match, 1 when they do not, and 2
 // for a usage error or a file it could not read.
 //
 // exe is os.Executable in production and a fake in tests. When it fails,
@@ -336,10 +342,10 @@ func Run(args []string, stdout, stderr io.Writer, exe func() (string, error), re
 var stampPattern = regexp.MustCompile(`Generated from herdr-draft (\S+), skill ([0-9a-f]+)`)
 
 // check is `--check`. The verdict itself is a byte comparison with the
-// render of the skill the file's front matter names, so nothing the stamp
-// misses can make a stale copy pass; the stamp is read only to explain a
-// mismatch. The name only chooses what to compare with: a file that names
-// one skill and holds the other is stale either way. Both verdicts go to stdout, because
+// render of the skill the file should be a copy of (documentFor), so nothing
+// the stamp misses can make a stale copy pass; the stamp is read only to
+// explain a mismatch. documentFor only chooses what to compare with: a file
+// installed as one skill and holding the other is stale either way. Both verdicts go to stdout, because
 // a stale copy is the answer to the question asked, not an error; stderr
 // is for the cases with no answer at all.
 func check(stdout, stderr io.Writer, readFile func(string) ([]byte, error), path, bin, version string) int {

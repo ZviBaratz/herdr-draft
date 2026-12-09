@@ -261,7 +261,7 @@ func TestCorrections_OnlyTheValuesThatDifferAreKept(t *testing.T) {
 		promptStart: "fix it",
 		project:     &appliedProject{suggested: webRepo, landedOn: webRepo},
 		title:       config.StringValue("Fix it"),
-		worktree:    ptrBool(true), worktreeProject: webRepo,
+		worktree:    ptrBool(true), worktreeKey: webRepo,
 		optionsKind: "claude",
 		options:     map[string]string{"model": "opus", "effort": "high"},
 	}
@@ -269,7 +269,7 @@ func TestCorrections_OnlyTheValuesThatDifferAreKept(t *testing.T) {
 		ProjectDir: webRepo, Title: "Fix it", UseWorktree: true, AgentKind: "claude",
 		AgentOptions: map[string]string{"model": "opus", "effort": "low"},
 	}
-	got, isCorrected := applied.correction(created, webRepo, time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC))
+	got, isCorrected := applied.correction(created, webRepo, webRepo, time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC))
 	if !isCorrected {
 		t.Fatal("a changed effort was not a correction")
 	}
@@ -278,7 +278,7 @@ func TestCorrections_OnlyTheValuesThatDifferAreKept(t *testing.T) {
 	}
 
 	created.AgentOptions["effort"] = "high"
-	if _, isCorrected := applied.correction(created, webRepo, time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)); isCorrected {
+	if _, isCorrected := applied.correction(created, webRepo, webRepo, time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)); isCorrected {
 		t.Error("a create with every applied value was a correction")
 	}
 }
@@ -340,7 +340,9 @@ func TestCorrections_ALinkedCheckoutIsTheSameProject(t *testing.T) {
 func checkoutsGit() *fakeGit {
 	git := suggestionGit()
 	git.repoRoots[webSub] = webRepo
-	git.primary = map[string]string{webLane: webRepo, webSub: webRepo, webRepo: webRepo}
+	git.repoRoots[innerLane] = webRepo
+	// As git answers: a primary checkout and its subdirectories have none.
+	git.primary = map[string]string{webLane: webRepo, innerLane: webRepo}
 	return git
 }
 
@@ -385,4 +387,33 @@ func TestCorrections_AToggleIsNotRevivedByComingBack(t *testing.T) {
 	if got := createdCorrections(t, m); len(got) != 0 {
 		t.Errorf("recorded %s -> %s", describeValues(got[0].Suggested), describeValues(got[0].Created))
 	}
+}
+
+// innerLane is a linked checkout of webRepo kept inside webRepo's own
+// directory, as Claude Code keeps its worktrees.
+const innerLane = "/repo-web/.claude/worktrees/fix"
+
+// TestCorrections_ACheckoutInsideItsRepositoryIsThatRepository: where a
+// linked checkout sits does not matter (review 3 of #420, R3-1).
+func TestCorrections_ACheckoutInsideItsRepositoryIsThatRepository(t *testing.T) {
+	m := landedOnGit(t, checkoutsGit(), planWeb)
+	m = answerAll(t, m, chooseProject(t, &m, innerLane)...)
+	if got := createdCorrections(t, m); len(got) != 0 {
+		t.Errorf("recorded %s -> %s", describeValues(got[0].Suggested), describeValues(got[0].Created))
+	}
+}
+
+// TestCorrections_AToggleFollowsItsRepository: in a sibling subdirectory of
+// the same repository the toggle is still the suggestion's, so turning it
+// there is a correction (review 3 of #420, R3-7).
+func TestCorrections_AToggleFollowsItsRepository(t *testing.T) {
+	m := landedOnGit(t, checkoutsGit(), suggest.Answer{Project: webRepo, Worktree: ptrBool(false)})
+	m = answerAll(t, m, chooseProject(t, &m, webSub)...)
+	if !m.worktreeIsSuggested() {
+		t.Fatal("setup: the toggle is no longer the suggestion's in a subdirectory of its repository")
+	}
+	m = pressKeys(t, m, "worktree", keyRight)
+	oneCorrection(t, createdCorrections(t, m),
+		config.CorrectionValues{Project: config.StringValue(webRepo), Worktree: ptrBool(false)},
+		config.CorrectionValues{Project: config.StringValue(webSub), Worktree: ptrBool(true)})
 }
