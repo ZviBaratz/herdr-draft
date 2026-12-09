@@ -1281,8 +1281,15 @@ func fitStatus(status FooterStatus, width int) string {
 	if status.Tail != "" && strings.HasSuffix(line, status.Tail) {
 		head, tail = strings.TrimSuffix(line, status.Tail), status.Tail
 	}
-	if room := width - lipgloss.Width(tail); room > 0 {
+	room := width - lipgloss.Width(tail)
+	switch {
+	case room > 1:
 		return keepHead(head, room) + tail
+	case room >= 0:
+		// The Tail fits whole, and a head cut to one cell would be a bare
+		// ellipsis, which beside a Tail that opens with one reads as a
+		// stutter.
+		return tail
 	}
 	if tail != "" {
 		return keepTail(line, width)

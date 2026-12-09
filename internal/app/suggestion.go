@@ -122,11 +122,9 @@ type landing struct {
 
 	// ownRows are the rows of the user's own form as they read when it
 	// landed, accountChoice the account row's choice once landed, and
-	// optionsTouched the options changed by hand by then: the marks are
 	// decided by them (suggestmarks.go).
-	ownRows        map[string]string
-	accountChoice  string
-	optionsTouched string
+	ownRows       map[string]string
+	accountChoice string
 
 	// What the user did since that no value or touched flag shows: an issue
 	// can give a branch without a title, and a placement touched before the
@@ -316,7 +314,7 @@ func (m Model) landSuggestion(s suggestion) (Model, tea.Cmd, suggestionOutcome) 
 	// inert row from the project) are settled first, as followRows would
 	// settle them for the form undo leaves.
 	m.syncDerivedInertness()
-	next.ownRows = m.captureOwnRows(replaced.ownRows, accountRowLags)
+	next.ownRows = m.captureOwnRows(replaced.ownRows, projectReplaced, accountRowLags)
 	if moves {
 		checks = m.moveProject(*s.check)
 		projectReplaced = true
@@ -331,7 +329,6 @@ func (m Model) landSuggestion(s suggestion) (Model, tea.Cmd, suggestionOutcome) 
 		return m, nil, suggestionChangesNothing
 	}
 	next.accountChoice = m.accountChoice()
-	next.optionsTouched = m.optionsTouched()
 	m.landing = next
 	follow := m.followRows(projectReplaced, focusWasEnabled)
 	return m, tea.Batch(checks, valueCmd, follow), suggestionLanded

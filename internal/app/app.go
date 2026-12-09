@@ -1904,7 +1904,14 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if refused {
 			return next, cmd
 		}
-		return next.startSubmitRequest()
+		next, cmd = next.startSubmitRequest()
+		if next.createHeld() && next.ask.line == lineLanded {
+			// While a create is held ⌃G does not undo (suggest spec §9.6),
+			// so the line offering it goes. A create refused outright
+			// leaves it, as it leaves the focus and the rows.
+			next.clearLine()
+		}
+		return next, cmd
 	case form.ClearRequestedMsg:
 		return m.handleClearRequested()
 	case form.SuggestKeyMsg:

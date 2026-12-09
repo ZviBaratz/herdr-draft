@@ -3,7 +3,6 @@ package app
 import (
 	"strings"
 
-	"github.com/ZviBaratz/herdr-draft/internal/agentopts"
 	"github.com/ZviBaratz/herdr-draft/internal/form"
 )
 
@@ -101,10 +100,11 @@ func accountNamed(row string) string {
 // space), and the account the options, which the picker is asked with.
 func (m Model) landingOwnsRow(id string) bool {
 	followsProject := m.undoMovesProject()
-	// The options follow the project only while the agent and every option
-	// are as they were at the landing, and are the suggestion's only while
-	// the agent is the kind they were suggested for.
-	optionsFollowProject := followsProject && !m.agentTouched && m.optionsTouched() == m.landing.optionsTouched
+	// A project changes the options only through the agent kind it brings,
+	// so they follow it while that kind is on the row and the agent is not
+	// the user's. They are the suggestion's only while the agent is the kind
+	// they were suggested for.
+	optionsFollowProject := followsProject && !m.agentTouched && m.agent.Value() != m.landing.own.agentKind
 	optionsSuggested := m.agent.Value() == m.landing.optionsKind && len(m.suggestedOptions()) > 0
 	switch id {
 	case "title":
@@ -143,32 +143,29 @@ func (m Model) accountChoice() string {
 	return m.account.Pin() + accountChoiceSeparator + auto
 }
 
-// optionsTouched names the options of the agent on the row that were
-// changed by hand, in one string.
-func (m Model) optionsTouched() string {
-	kind := m.agent.Value()
-	var touched []string
-	for _, name := range []string{agentopts.ModelOption, agentopts.EffortOption, permissionModeOption} {
-		if m.options.Touched(kind, name) {
-			touched = append(touched, name)
-		}
-	}
-	return kind + accountChoiceSeparator + strings.Join(touched, ",")
-}
-
 // captureOwnRows reads every row of the user's own form, before a landing
-// moves anything. On top of an earlier suggestion whose undo moved the
-// project back, the account row still names the account of that
-// suggestion's project, so it is taken from the earlier reading instead.
-func (m Model) captureOwnRows(replaced map[string]string, accountRowLags bool) map[string]string {
+// moves anything.
+//
+// On top of an earlier suggestion whose undo moved the project back, the
+// account row still names the account of that suggestion's project: the
+// picker answers for the project put back only later. With the choice
+// unchanged since, the earlier reading stands in (accountRowLags). With
+// `auto` chosen since, no reading of the user's own project exists, so it is
+// recorded as naming none and never compared: the row then misses a mark it
+// may deserve rather than take one it does not. Knowing would take the
+// picker's answer for a project nobody is on.
+func (m Model) captureOwnRows(replaced map[string]string, projectPutBack, accountRowLags bool) map[string]string {
 	rows := map[string]string{}
 	for _, id := range m.form.SectionIDs() {
 		rows[id] = m.rowReading(id)
 	}
-	if accountRowLags {
+	switch {
+	case accountRowLags:
 		if own, ok := replaced[accountRowID]; ok {
 			rows[accountRowID] = own
 		}
+	case projectPutBack && m.account != nil && m.account.IsAuto():
+		rows[accountRowID] = form.AccountAutoLabel
 	}
 	return rows
 }
