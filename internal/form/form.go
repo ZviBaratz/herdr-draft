@@ -21,6 +21,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/ZviBaratz/herdr-draft/internal/form/widgets"
 	"github.com/ZviBaratz/herdr-draft/internal/theme"
@@ -387,19 +388,99 @@ type Model struct {
 	name        string
 	context     string
 	suggestHint bool
+	// suggestUndoes is whether ⌃G undoes a suggestion now, which the
+	// prompt's hints then offer in place of `⌃G suggest` (suggest spec §9.5).
+	suggestUndoes bool
 	// footerStatus, when set, takes the left of the footer in place of the
-	// focused row's hints: a suggestion's wait, its failure, or a refusal
-	// (suggest spec §9.2, §9.7). The buttons stay.
-	footerStatus string
+	// focused row's hints: a suggestion's wait, what a landing did, its
+	// failure, or a refusal (suggest spec §9.2, §9.5, §9.7). The buttons
+	// stay.
+	footerStatus FooterStatus
+	// marks are the IDs of the rows that carry the suggestion mark (suggest
+	// spec §9.4).
+	marks map[string]bool
+}
+
+// FooterStatus is a line for the left of the footer, in place of the
+// focused row's key hints.
+//
+// Rungs are the line's forms, widest first, as the hints' own rungs are:
+// the footer draws the first that fits. When none fits, the narrowest is cut
+// at its end with an ellipsis, except for Tail, the end of that rung that is
+// kept whole: the line after a suggestion keeps its `⌃G undo`, and the name
+// of a project it moved to (suggest spec §9.5).
+type FooterStatus struct {
+	Rungs []string
+	Tail  string
+}
+
+// StatusLine is a footer status with one form, cut at its end when the
+// window is too narrow for it.
+func StatusLine(text string) FooterStatus {
+	if text == "" {
+		return FooterStatus{}
+	}
+	return FooterStatus{Rungs: []string{text}}
 }
 
 // SetFooterStatus puts status on the left of the footer, in place of the
-// focused row's key hints, until it is set to "" again. It is one line; a
-// window too narrow for it cuts it at its end.
-func (m *Model) SetFooterStatus(status string) { m.footerStatus = status }
+// focused row's key hints, until a status without rungs replaces it.
+func (m *Model) SetFooterStatus(status FooterStatus) { m.footerStatus = status }
 
-// FooterStatus is the line SetFooterStatus put on the footer, "" for none.
-func (m Model) FooterStatus() string { return m.footerStatus }
+// FooterStatus is the widest form of the line SetFooterStatus put on the
+// footer, "" for none.
+func (m Model) FooterStatus() string {
+	if len(m.footerStatus.Rungs) == 0 {
+		return ""
+	}
+	return m.footerStatus.Rungs[0]
+}
+
+// SetSuggestUndoes says whether ⌃G undoes a suggestion now, so that the
+// prompt's hints offer `⌃G undo` in place of `⌃G suggest` (suggest spec
+// §9.5). It changes nothing without Setup.SuggestHint.
+func (m *Model) SetSuggestUndoes(undoes bool) { m.suggestUndoes = undoes }
+
+// SetMarks puts the suggestion mark on the rows ids names, and takes it off
+// every other row (suggest spec §9.4). Which rows read differently from the
+// user's own form is the app's to decide; this only draws it.
+func (m *Model) SetMarks(ids []string) {
+	m.marks = nil
+	for _, id := range ids {
+		if m.marks == nil {
+			m.marks = map[string]bool{}
+		}
+		m.marks[id] = true
+	}
+}
+
+// Marks are the IDs of the rows that carry the suggestion mark, in row
+// order.
+func (m Model) Marks() []string {
+	var ids []string
+	for _, s := range m.ring.sections {
+		if m.marks[s.ID()] {
+			ids = append(ids, s.ID())
+		}
+	}
+	return ids
+}
+
+// RowText is the row of the section id as it reads, with no style and no
+// trailing blanks, and "" for an ID no section carries. It is laid out at
+// rowTextWidth, wide enough that no row is cut, so that two readings differ
+// only when the row's content does.
+func (m Model) RowText(id string) string {
+	i := m.ring.indexOf(id)
+	if i < 0 {
+		return ""
+	}
+	row := m.ring.sections[i].Row(rowTextWidth)
+	return strings.TrimRight(ansi.Strip(row), " ")
+}
+
+// rowTextWidth is the width RowText lays a row out at.
+const rowTextWidth = 512
 
 // New returns a form Model over cfg.Sections plus this package's own
 // always-enabled Create section (spec §6 field 9), with the focus ring
@@ -975,7 +1056,8 @@ func (m Model) composeRows(w, h int) string {
 		// on the row focuses that field and then forwards the raw click
 		// to it, so whatever chip/picker zones the field nested in its
 		// own Row survive and resolve (bubblezone markers nest).
-		add(widgets.Zones.Mark(zoneFieldPrefix+s.ID(), renderStackRow(s, labelW, valueW, focused, m.palette)), bg)
+		row := renderStackRow(s, labelW, valueW, focused, m.marks[s.ID()], m.palette)
+		add(widgets.Zones.Mark(zoneFieldPrefix+s.ID(), row), bg)
 	}
 
 	if f.Rule2 {
@@ -1003,10 +1085,10 @@ func (m Model) composeRows(w, h int) string {
 		if m.suggestHint && zone.Kind == ZonePrompt {
 			rungs = crossRungs(promptSuggestRungs, tailRungs(m.clearArmed))
 		}
-		if m.footerStatus != "" {
-			rungs = []string{m.footerStatus}
+		if m.suggestHint && m.suggestUndoes && zone.Kind == ZonePrompt {
+			rungs = crossRungs(promptUndoRungs, tailRungs(m.clearArmed))
 		}
-		add(renderFooter(boxWidth, zone, rungs, m.palette), m.palette.PanelBG)
+		add(renderFooter(boxWidth, zone, rungs, m.footerStatus, m.palette), m.palette.PanelBG)
 	}
 	for i := 0; i < f.PadBottom; i++ {
 		add("", m.palette.PanelBG)
@@ -1059,7 +1141,10 @@ func (m Model) renderHeaderLine(width int) string {
 // value", and the whole point of the dim label column is that it is
 // scenery the eye skips; bolding the row's scenery would compete with the
 // signal rather than add to it.
-func renderStackRow(s Section, labelW, valueW int, focused bool, p theme.Palette) string {
+//
+// marked is the suggestion mark (suggest spec §9.4), which shares the bar's
+// cell and loses it to the bar.
+func renderStackRow(s Section, labelW, valueW int, focused, marked bool, p theme.Palette) string {
 	label := ""
 	if labelW > 0 {
 		label = dimText(p).Width(labelW).MaxWidth(labelW).Inline(true).Render(s.Label())
@@ -1068,7 +1153,7 @@ func renderStackRow(s Section, labelW, valueW int, focused bool, p theme.Palette
 	if focused {
 		value = boldSpan(value)
 	}
-	return rowGutter(focused, p) + label + value
+	return rowGutter(focused, marked, p) + label + value
 }
 
 // panelRowsAt is how many rows s can use in a panel width cells wide:
@@ -1100,6 +1185,12 @@ func (m Model) renderPanelRegion(width, region int) []string {
 				want = region
 			}
 			lines = append(lines, strings.Split(fitBlock(s.Panel(width, want), want, width), "\n")...)
+		}
+		if m.marks[s.ID()] && len(lines) < region {
+			// The mark's place on a focused row, which the focus bar takes
+			// (suggest spec §9.4). Only where the region has a row to spare:
+			// a panel is never cut for it.
+			lines = append(lines, suggestedPanelLine(width, m.palette))
 		}
 	}
 	for len(lines) < region {
@@ -1152,7 +1243,10 @@ func (m Model) renderPanelRegion(width, region int) []string {
 // The style goes on AFTER fitFooter has picked a rung: fitFooter measures
 // the bare rungs, and spreadLine's fitLine is ANSI-aware, so neither the
 // rung chosen nor where a too-narrow one is clipped moves.
-func renderFooter(width int, zone FocusZone, rungs []string, p theme.Palette) string {
+//
+// A status with rungs (SetFooterStatus) takes the key ladder's place, fitted
+// into the same room the ladder would have had.
+func renderFooter(width int, zone FocusZone, rungs []string, status FooterStatus, p theme.Palette) string {
 	create := widgets.Zones.Mark(zoneCreateButton, createButton(p, zone))
 	createWidth := lipgloss.Width(create)
 	if createWidth >= width {
@@ -1164,8 +1258,43 @@ func renderFooter(width int, zone FocusZone, rungs []string, p theme.Palette) st
 	if both := createWidth + footerButtonGap + lipgloss.Width(cancel); both <= width {
 		buttons, buttonsWidth = create+strings.Repeat(" ", footerButtonGap)+cancel, both
 	}
-	hint := dimText(p).Render(fitFooter(rungs, width-buttonsWidth-footerButtonGap))
+	room := width - buttonsWidth - footerButtonGap
+	left := fitFooter(rungs, room)
+	if len(status.Rungs) > 0 {
+		left = fitStatus(status, room)
+	}
+	hint := dimText(p).Render(left)
 	return spreadLine(hint, buttons, width)
+}
+
+// fitStatus is the widest of status's rungs that fits in width cells. When
+// none does, the narrowest is cut at its end with an ellipsis, short of its
+// Tail, which is kept whole (suggest spec §9.5). Where even the Tail does not
+// fit, the line is cut from its left instead, as a path is, so that what it
+// ends with stays.
+func fitStatus(status FooterStatus, width int) string {
+	line := fitFooter(status.Rungs, width)
+	if lipgloss.Width(line) <= width {
+		return line
+	}
+	head, tail := line, ""
+	if status.Tail != "" && strings.HasSuffix(line, status.Tail) {
+		head, tail = strings.TrimSuffix(line, status.Tail), status.Tail
+	}
+	if tail == "" {
+		return keepHead(line, width)
+	}
+	room := width - lipgloss.Width(tail)
+	switch {
+	case room > 1:
+		return keepHead(head, room) + tail
+	case room >= 0:
+		// The Tail fits whole, and a head cut to one cell would be a bare
+		// ellipsis, which beside a Tail that opens with one reads as a
+		// stutter.
+		return tail
+	}
+	return keepTail(line, width)
 }
 
 // footerButtonGap is the minimum blank space kept between the footer's

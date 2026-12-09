@@ -617,6 +617,10 @@ func (w *WorktreeField) SetGitTarget(isRepo bool) {
 // Branch returns the branch text input's current value.
 func (w *WorktreeField) Branch() string { return w.branch.Value() }
 
+// BranchTouched reports whether the user has edited the branch since it was
+// last seeded, which no later seed then replaces (SetBranch).
+func (w *WorktreeField) BranchTouched() bool { return w.branchTouched }
+
 // SetBranch sets the branch text input's value, honoring the
 // touched-vs-preselected rule: when seeded is true, this is a
 // SUGGESTION (e.g. derived from a chosen Linear issue's slug) that is

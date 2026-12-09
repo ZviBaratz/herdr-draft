@@ -15,6 +15,17 @@ for why a heading here may read `unreleased`.
 
 ### Added
 
+- **`⌃G` fills in the form from your prompt.** With a `[suggest]` table in
+  `config.toml`, the popup opens on the prompt. Type what you want done and
+  press `⌃G`: a quick model reads the prompt and your projects, and fills in
+  the project, the title, the worktree toggle, the model, the effort and
+  whether to plan first. Every key works while it thinks. `✦` then marks
+  each row that changed, the footer says where the session went and why, and
+  `⌃G` again puts your own form back. A `projects.md` beside `config.toml`
+  tells it what your projects are, and `[suggest] command` puts a program of
+  your own in place of the built-in one. Without the table nothing changes.
+  `account_dir` is read but not used yet: with it set, every suggestion is
+  refused until the account picker is asked (#414, #416, #417, #418).
 - **The spawn skill is a quarter of its size, and `herdr-draft skill
   <topic>` prints the rest.** The installed `SKILL.md` was 54.9 KB, about
   14K tokens that every agent using it then carried. It is now under 15 KB

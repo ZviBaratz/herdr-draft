@@ -82,6 +82,11 @@ The deliberate risk is rule 1: collapsing setting-and-value into one
 consequence line. If it fails, it fails by being too terse, and the panel is
 the escape valve.
 
+> **Amended, suggest spec §9.2, §9.5 and §9.7 (#418, 2026-12-09).** Rule 4
+> has an exception: while a suggestion is asked for, just after one lands,
+> and when one fails, the left of the footer says so in place of the focused
+> field's hints. The buttons stay.
+
 ## 4. The screen
 
 > **SUPERSEDED by v3 spec §4.** The mockups below are v2's. The row grammar
@@ -481,6 +486,11 @@ Mostly unchanged, so muscle memory survives.
 > **Extended, reap spec (2026-09-17).** `⌃X` in the prompt toggles
 > `keep · reap` (that document's §5.2).
 
+> **Amended, suggest spec §9.1 and §9.2 (#418, 2026-12-09).** With a
+> `[suggest]` table, focus opens on `prompt`, so `↵` from a named title is
+> the opening state only without one. `⌃G` joins the grammar, in every zone:
+> it asks for a suggestion, undoes one, or stops one being asked for.
+
 ## 9. Degradation
 
 > **SUPERSEDED by v3 spec §7.** The five steps below survive as the first six
@@ -530,6 +540,12 @@ its provenance.
 **Per-project memory re-applies when the project row changes**, unless the
 user has already touched that field — the same touched-versus-preselected
 rule the Linear seeding uses.
+
+> **Amended, suggest spec §10 (#418, 2026-12-09).** A suggestion overrides
+> the resolved defaults, as an issue selection does, under the same
+> touched-versus-preselected rule. It is not a tier: it lasts for one popup,
+> and undo puts the resolved values back. A worktree value that is still the
+> suggestion's is remembered in neither `projects.json` nor `last-used.json`.
 
 Extracting this resolver is the first piece of work, before any new tier
 exists, and its acceptance criterion is that the four `assembled-*` golden
@@ -617,6 +633,12 @@ same debounced-and-versioned pattern the dir and base checks use. A malformed
 file is ignored and reported in the panel; it never blocks the form.
 Provenance appears in the focused row's panel (`from .herdr-draft.toml`), not
 in the row.
+
+> **Amended, suggest spec §9.4 (#418, 2026-12-09).** One exception: after a
+> suggestion lands, `✦` marks in the gutter each row that reads differently
+> from your own form. It appears only after you asked for it, and says which
+> rows to read before you create; a focused row says `suggested` in its panel
+> instead.
 
 ## 12. Submit and failure
 

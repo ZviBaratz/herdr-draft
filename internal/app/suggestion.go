@@ -64,9 +64,10 @@ type suggestion struct {
 
 // askedAnswer is an answer and what it was asked about.
 type askedAnswer struct {
-	answer suggest.Answer
-	named  string
-	asked  suggest.Asked
+	answer   suggest.Answer
+	named    string
+	asked    suggest.Asked
+	mapFound bool
 }
 
 // suggestionOutcome is what landSuggestion did. Every outcome but the first
@@ -118,6 +119,14 @@ type landing struct {
 	// with the value each replaced. OptionsField.Touched ends each one's.
 	optionsKind     string
 	replacedOptions map[string]string
+
+	// ownRows are the rows of the user's own form as they read when it
+	// landed, accountChoice the account row's choice once landed, and
+	// decided by them (suggestmarks.go). ownPickerAsk is what the user's own
+	// form asks the account picker with (pickerAsk).
+	ownRows       map[string]string
+	accountChoice string
+	ownPickerAsk  string
 
 	// What the user did since that no value or touched flag shows: an issue
 	// can give a branch without a title, and a placement touched before the
@@ -282,7 +291,15 @@ func (m Model) landSuggestion(s suggestion) (Model, tea.Cmd, suggestionOutcome) 
 
 	focusWasEnabled := m.form.FocusedEnabled()
 	replacesLanding := m.landing.active
+	replaced := m.landing
 	projectReplaced, checks := m.putBackOwnForm()
+	// The account row follows the picker, which answers for the project put
+	// back only later: until then it reads as the replaced landing left it,
+	// unless the user has since set the account, or changed what the picker
+	// is asked with.
+	ownPickerAsk := m.pickerAsk()
+	accountRowLags := projectReplaced && m.accountChoice() == replaced.accountChoice &&
+		ownPickerAsk == replaced.ownPickerAsk
 	if moves && s.check.req.key == m.dir.Value() {
 		// Back on the user's own project, which their own form answers for.
 		// Only when its check never answered is this one needed. It is then
@@ -293,7 +310,16 @@ func (m Model) landSuggestion(s suggestion) (Model, tea.Cmd, suggestionOutcome) 
 			projectReplaced = true
 		}
 	}
-	next := landing{active: true, own: m.captureOwnForm(), movedProject: moves}
+	// A landing that went back to the user's own project counts as one that
+	// moved it, so that undoing it puts back the facts captured below, as
+	// undoing any other landing does: a branch list that failed since would
+	// otherwise stay failed (review 3 of #417, finding 1).
+	next := landing{active: true, own: m.captureOwnForm(), movedProject: moves || projectReplaced}
+	// The rows that follow from others (the placement from the worktree, an
+	// inert row from the project) are settled first, as followRows would
+	// settle them for the form undo leaves.
+	m.syncDerivedInertness()
+	next.ownRows = m.captureOwnRows(replaced.ownRows, projectReplaced, accountRowLags)
 	if moves {
 		checks = m.moveProject(*s.check)
 		projectReplaced = true
@@ -307,6 +333,8 @@ func (m Model) landSuggestion(s suggestion) (Model, tea.Cmd, suggestionOutcome) 
 	if !projectReplaced && !applied && !replacesLanding {
 		return m, nil, suggestionChangesNothing
 	}
+	next.accountChoice = m.accountChoice()
+	next.ownPickerAsk = ownPickerAsk
 	m.landing = next
 	follow := m.followRows(projectReplaced, focusWasEnabled)
 	return m, tea.Batch(checks, valueCmd, follow), suggestionLanded

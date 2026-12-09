@@ -1435,7 +1435,7 @@ func TestRenderFooter_ExactFitKeepsCancel(t *testing.T) {
 			{exact, true},
 			{exact - 1, false},
 		} {
-			line := ansi.Strip(widgets.Zones.Scan(renderFooter(c.width, zone, nil, palette)))
+			line := ansi.Strip(widgets.Zones.Scan(renderFooter(c.width, zone, nil, FooterStatus{}, palette)))
 			if got := strings.Contains(line, "esc cancel"); got != c.wantCancel {
 				t.Errorf("renderFooter(%d, %v) carries cancel = %v, want %v: %q", c.width, zone.Kind, got, c.wantCancel, line)
 			}
@@ -1470,7 +1470,7 @@ func TestFooter_HintIsDrawnInDimText(t *testing.T) {
 		dim := rgbKey(palette.DimText)
 		for _, zone := range everyFocusableZone() {
 			for _, width := range []int{150, 101, 57} {
-				line := widgets.Zones.Scan(paintLine(renderFooter(width, zone, footerRungs(zone, false), palette), width, palette.PanelBG))
+				line := widgets.Zones.Scan(paintLine(renderFooter(width, zone, footerRungs(zone, false), FooterStatus{}, palette), width, palette.PanelBG))
 				// The ladder ends where the gap before the buttons begins:
 				// no rung carries two spaces in a row.
 				hint, _, found := strings.Cut(ansi.Strip(line), strings.Repeat(" ", footerButtonGap))
@@ -1827,7 +1827,7 @@ func TestFooterButton_NamesAKeyThatActuallyCreates(t *testing.T) {
 	keys := map[string]tea.KeyPressMsg{"↵": keyEnter, "⌃S": keyCtrlS}
 
 	for _, zone := range everyFocusableZone() {
-		line := ansi.Strip(widgets.Zones.Scan(renderFooter(120, zone, footerRungs(zone, false), palette)))
+		line := ansi.Strip(widgets.Zones.Scan(renderFooter(120, zone, footerRungs(zone, false), FooterStatus{}, palette)))
 		face := buttonFaceOf(t, line)
 
 		// An EMPTY title is the one row where no key creates, so the
@@ -1894,7 +1894,7 @@ func TestFooter_NeverAdvertisesEnterTwice(t *testing.T) {
 	palette := theme.Default()
 	count := func(t *testing.T, zone FocusZone, rungs []string, width int, what string) {
 		t.Helper()
-		line := ansi.Strip(widgets.Zones.Scan(renderFooter(width, zone, rungs, palette)))
+		line := ansi.Strip(widgets.Zones.Scan(renderFooter(width, zone, rungs, FooterStatus{}, palette)))
 		glyph := createKey(zone)
 		if glyph == "" {
 			// An empty title's button names no key, so there is no

@@ -23,13 +23,16 @@ checkout.
 - **The rows** each take exactly one line and never move. A row says what the
   session will be, not which setting is on. The focused row is filled with
   the theme's selection colour and marked with `▌` in the left margin.
+  After a [suggestion](#suggestions), the same margin marks with `✦` every
+  row the suggestion changed.
 - **The panel**, under the rows, belongs to the focused row: a list to pick
   from, a text box, a line of chips, or an explanation of why the row cannot
   be changed. Lists are tables with aligned columns, a count such as
   `3/24 issues`, and a scrollbar once they outgrow the panel; the characters
   your filter matched are drawn in the accent colour.
 - **The footer** teaches the focused row's keys on the left and carries the
-  create and cancel buttons on the right.
+  create and cancel buttons on the right. While a suggestion is asked for,
+  just after one lands, or when one fails, the left says so instead.
 
 Text that comes from elsewhere, such as an issue title, a space's name, a
 directory or an error message, is drawn with its control characters
@@ -316,7 +319,11 @@ what each state on it means.
 | `⌃J` (or `⇧↵`, `⌥↵`) | new line in the prompt |
 | `⌃X` | in the prompt: switch between `keep` and `reap` |
 | `⌃R` `⌃R` | clear back to the resolved defaults, including the repository's `.herdr-draft.toml` |
+| `⌃G` | with a [`[suggest]`](configuration.md#suggest) table: suggest the rest from the prompt, undo that, or stop one being asked for. See [Suggestions](#suggestions) |
 | `esc` / `⌃C` | cancel |
+
+The popup opens on the title, or on the prompt when `config.toml` has a
+`[suggest]` table.
 
 The first row is `issue` when Linear is set up, and `title` otherwise, so
 `⇧⇥` from the title reaches `issue` only when that row exists and is
@@ -330,6 +337,77 @@ name the session.
 
 The mouse works too: click a row to focus it, click a line in the panel to
 select it, and scroll the panel with the wheel.
+
+## Suggestions
+
+With a [`[suggest]`](configuration.md#suggest) table in `config.toml`, the
+popup opens on the prompt. Type what you want done and press `⌃G`: a quick
+model reads the prompt and a list of your projects, and fills in the project,
+the title, the worktree toggle, the model, the effort, and whether to plan
+first. With `on_tab = true`, `⇥` out of a prompt you have changed asks too,
+and still moves on. [Suggestions](suggester.md) describes the file it learns
+your projects from and what is sent.
+
+```
+ ✦ title      export button second click
+ ▌ prompt     the export button does nothing on the second click
+ ✦ project    ~/src/billing-web
+ ✦ worktree   on · export-button-second-click ← main
+ ✦ options    opus · effort high · plan mode
+```
+
+**While it thinks**, every key works and the footer counts the seconds:
+`suggesting… 1s · ⌃G stop`. `⌃G` stops it. A value you change meanwhile is
+yours, and the suggestion leaves it alone. Choosing an issue that replaces the
+prompt drops the suggestion, since it was about another text.
+
+**When it lands**, the rows change once, together. `✦` marks each row that
+now reads differently from your own form, including rows that follow from a
+new project, such as the placement or the agent. A focused row says
+`suggested` in its panel instead. A row loses its mark once nothing the
+suggestion changed is left in it, so changing the effort keeps the mark on an
+options row whose model is still the suggested one. The footer says what
+happened:
+
+```
+ ✦ moved to ~/src/billing-web · "export is its invoice page" · ⌃G undo
+ ✦ stays in ~/src/acme-api · "the API sends the export" · ⌃G undo
+ ✦ back to ~/src/acme-api · ⌃G undo
+ ✦ no project stands out, so it stays ~/src/acme-api · ⌃G undo
+ ✦ no project map yet, so it stays ~/src/acme-api · ⌃G undo
+ nothing to change
+```
+
+The words before the first `·` are herdr-draft's; the quoted reason is the
+model's. In a narrow popup the reason goes first, then the path is shortened
+from its left. The line stays until you move to another row or change one.
+After that the prompt's own hints offer `⌃G undo`.
+
+**`⌃G` again** puts your own form back, in one step: every row as it was,
+except what you changed since the suggestion landed. To ask again about the
+same prompt, undo first, then press `⌃G`. Once you edit the prompt, `⌃G` asks
+about the new text instead, and a line that landed after such an edit offers
+`⌃G suggest again`. A second suggestion always starts from your own form, so
+undo never returns to an earlier suggestion.
+
+**When it fails**, no row changes and the footer says why until the next key,
+for example `no suggestion: no answer in 10 seconds` or `no suggestion: it
+named a project that is not on your list`. A failure never stops you
+creating.
+
+**Creating** uses what is on screen and nothing else:
+
+- Creating while it thinks drops the suggestion, unless the title is still
+  empty: then the create is refused, since the suggestion brings the title,
+  and the suggestion goes on.
+- While a create is waiting for a check, nothing lands, and `⌃G` says
+  `waiting to create`.
+- Within half a second of a suggestion landing, the first create is refused
+  with `just suggested: press again`: the key was meant for the screen before
+  it.
+
+`esc` and `⌃R` `⌃R` end a suggestion being asked for, and a cleared form has
+no suggestion on it.
 
 ## Creating the session
 

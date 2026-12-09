@@ -1865,7 +1865,21 @@ func (m Model) Init() tea.Cmd {
 // Update (routeToForm), which also runs reactToChanges afterward to
 // notice any value change that needs its own debounced reaction or
 // dynamic-inertness sync.
+//
+// Whatever the message did, the suggestion's marks and the prompt's ⌃G hint
+// are then made to match the form (showSuggestion): a value can move in any
+// of the paths below, and the rows must say so in the same frame.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	next, cmd := m.update(msg)
+	if updated, ok := next.(Model); ok {
+		updated.showSuggestion()
+		return updated, cmd
+	}
+	return next, cmd
+}
+
+// update is Update before showSuggestion.
+func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if wsm, ok := msg.(tea.WindowSizeMsg); ok {
 		m.width, m.height = wsm.Width, wsm.Height
 	}
@@ -1886,11 +1900,21 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.endAsk()
 		return m, tea.Quit
 	case form.SubmitMsg:
+		focusBefore := m.form.FocusedID()
 		next, cmd, refused := m.guardCreate()
 		if refused {
 			return next, cmd
 		}
-		return next.startSubmitRequest()
+		next, cmd = next.startSubmitRequest()
+		focusMoved := next.form.FocusedID() != focusBefore
+		if (next.createHeld() || focusMoved) && next.ask.line == lineLanded {
+			// While a create is held ⌃G does not undo (suggest spec §9.6),
+			// so the line offering it goes; and a refusal that takes the
+			// focus to the row at fault moves the focus, which ends the line
+			// (§9.5). A refusal that leaves the focus leaves the line.
+			next.clearLine()
+		}
+		return next, cmd
 	case form.ClearRequestedMsg:
 		return m.handleClearRequested()
 	case form.SuggestKeyMsg:
@@ -1969,14 +1993,14 @@ func (m Model) routeToForm(msg tea.Msg) (Model, tea.Cmd) {
 	if m.submitResolving && !reachesAFrozenForm(msg) {
 		return m, nil
 	}
-	focusBefore, promptBefore := m.form.FocusedID(), m.prompt.Value()
+	before := m.noteLineBefore(msg)
 	key, isKey := msg.(tea.KeyPressMsg)
 	next, cmd := m.form.Update(msg)
 	m.form = next.(form.Model)
 	cmds := append(m.reactToChanges(), cmd)
-	m.noteLineAfter(isKey, focusBefore, promptBefore)
+	m.noteLineAfter(isKey, before)
 	if isKey {
-		if focusBefore == "prompt" && key.String() == "tab" {
+		if before.focus == "prompt" && key.String() == "tab" {
 			var ask tea.Cmd
 			m, ask = m.promptTabbed()
 			cmds = append(cmds, ask)

@@ -18,8 +18,7 @@ need.
 6. [Claude accounts](account-picker.md): the `account` row, clauth, and the
    account picker protocol.
 7. [Suggestions](suggester.md): filling in the form from the prompt, the
-   file that describes your projects, and the suggester protocol. Not in the
-   form yet.
+   file that describes your projects, and the suggester protocol.
 8. [Troubleshooting](troubleshooting.md): problems and fixes, known
    limitations, and the state herdr-draft keeps.
 

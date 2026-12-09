@@ -528,14 +528,19 @@ func (d *DirField) SetHomeDir(home string) {
 	d.refreshItems(false)
 }
 
-// collapseHome renders p with a leading homeDir replaced by "~" -- a pure
+// collapseHome renders p with a leading homeDir replaced by "~"
+// (CollapseHome).
+func (d *DirField) collapseHome(p string) string { return CollapseHome(p, d.homeDir) }
+
+// CollapseHome renders p with a leading home replaced by "~" -- a pure
 // string operation, deliberately not filepath.Rel (see basename's own doc
-// comment: this package performs no path/OS calls of any kind).
+// comment: this package performs no path/OS calls of any kind). "" and "/"
+// for home collapse nothing.
 //
 // The prefix must end at a segment boundary: "/home/zvi" must not turn
 // "/home/zvirus/x" into "~us/x".
-func (d *DirField) collapseHome(p string) string {
-	home := strings.TrimSuffix(d.homeDir, "/")
+func CollapseHome(p, homeDir string) string {
+	home := strings.TrimSuffix(homeDir, "/")
 	if home == "" || p == "" {
 		return p
 	}

@@ -20,8 +20,8 @@ import (
 // values go once they land is suggestion.go's; this file decides when an
 // answer may land at all, and what the footer says meanwhile.
 //
-// The words on the footer here are plain on purpose. The marks, and the line
-// after a landing in the spec's own wording, are #418's second half.
+// The line after a landing is suggestline.go's, and the marks are
+// suggestmarks.go's.
 
 // suggestTickInterval is how often the waiting footer counts a second.
 const suggestTickInterval = time.Second
@@ -38,8 +38,6 @@ const (
 	justSuggestedLine     = "just suggested: press again"
 	noTitleWhileAskedLine = "title required: the suggestion brings one"
 	changesNothingLine    = "nothing to change"
-	landedUndoLine        = "suggested · ⌃G undo"
-	landedAskAgainLine    = "suggested · ⌃G suggest again"
 	failedLinePrefix      = "no suggestion: "
 )
 
@@ -93,7 +91,8 @@ const (
 	lineWaiting
 	// lineUntilNextKey is a failure or a refusal, gone at the next key.
 	lineUntilNextKey
-	// lineLanded is what a landing did, gone when the focus moves.
+	// lineLanded is what a landing did, gone when the focus moves or the
+	// user changes a row (suggest spec §9.5).
 	lineLanded
 )
 
@@ -174,6 +173,9 @@ type askAnsweredMsg struct {
 	answer suggest.Answer
 	named  string
 	asked  suggest.Asked
+	// mapFound is whether there was a project map, which the line after a
+	// landing that names no project says (suggest spec §9.5).
+	mapFound bool
 	// askedProject and askedKey are the question's project, as the row
 	// spelled it and by its projects.json key: the project an answer that
 	// names none, or names it, is about. Read from the question rather than
@@ -222,10 +224,16 @@ func (m Model) createHeld() bool {
 	return m.submitHeld || m.submitResolving || m.submitting
 }
 
-// setLine puts text on the footer's left for as long as kind says.
+// setLine puts text on the footer's left for as long as kind says, cut at
+// its end when the window is too narrow for it.
 func (m *Model) setLine(kind footerLine, text string) {
+	m.setStatus(kind, form.StatusLine(text))
+}
+
+// setStatus puts status on the footer's left for as long as kind says.
+func (m *Model) setStatus(kind footerLine, status form.FooterStatus) {
 	m.ask.line = kind
-	m.form.SetFooterStatus(text)
+	m.form.SetFooterStatus(status)
 }
 
 // clearLine gives the footer back to the focused row's hints.
@@ -447,6 +455,7 @@ func runAsk(ctx context.Context, request askRequest, source suggestSource, workt
 		return msg
 	}
 	msg.answer = answer
+	msg.mapFound = projectMap.IsFound
 	msg.named = source.CanonicalProject(answer)
 	msg.asked = suggest.Asked{Project: ownPlace, AgentKind: request.own.agentKind}
 	msg.moveTo, msg.projectErr = suggest.CheckProject(suggest.ProjectFacts{
@@ -536,7 +545,7 @@ func (m Model) handleAskAnswered(msg askAnsweredMsg) (Model, tea.Cmd) {
 		project:    msg.askedProject,
 		projectKey: msg.askedKey,
 		place:      msg.asked.Project,
-		asked:      &askedAnswer{answer: msg.answer, named: msg.named, asked: msg.asked},
+		asked:      &askedAnswer{answer: msg.answer, named: msg.named, asked: msg.asked, mapFound: msg.mapFound},
 	}
 	if msg.check != nil {
 		s.project, s.projectKey, s.check = msg.moveTo, msg.check.memoryKey, msg.check
@@ -573,13 +582,15 @@ func (m Model) landAsked(s suggestion) (Model, tea.Cmd) {
 		m.endAsk()
 		return m, nil
 	}
+	// Read before the landing: the rows are shared with the model it returns.
+	rowBefore := m.dir.Value()
 	next, cmd, outcome := m.landSuggestion(s)
 	switch outcome {
 	case suggestionLanded:
 		next.ask.landedPrompt = next.ask.prompt
 		next.ask.landedAt = next.deps.Clock.now()
 		next.endAsk()
-		next.setLine(lineLanded, next.landedLine())
+		next.setStatus(lineLanded, next.landedLine(s, rowBefore))
 		return next, cmd
 	case suggestionChangesNothing:
 		next.endAsk()
@@ -598,15 +609,6 @@ func (m Model) landAsked(s suggestion) (Model, tea.Cmd) {
 		}
 		return m.failAsk(reason)
 	}
-}
-
-// landedLine is the footer after a landing. Its wording, the project it moved
-// to and the model's reason are #418's second half (suggest spec §9.5).
-func (m Model) landedLine() string {
-	if m.prompt.Value() != m.ask.landedPrompt {
-		return landedAskAgainLine
-	}
-	return landedUndoLine
 }
 
 // checkOwnProject checks the user's own project for a pending answer that
@@ -676,28 +678,77 @@ func (m Model) guardCreate() (Model, tea.Cmd, bool) {
 
 // --- what else ends an ask (suggest spec §9.2, §9.8) ------------------------
 
+// lineBefore is what noteLineAfter compares the form with: the focus, the
+// prompt and, while the landed line is up and the message is the user's,
+// how every row reads.
+type lineBefore struct {
+	focus  string
+	prompt string
+	rows   string
+}
+
+// noteLineBefore takes lineBefore before msg reaches the form.
+func (m Model) noteLineBefore(msg tea.Msg) lineBefore {
+	before := lineBefore{focus: m.form.FocusedID(), prompt: m.prompt.Value()}
+	if m.ask.line == lineLanded && isUserInput(msg) {
+		before.rows = m.rowsReading()
+	}
+	return before
+}
+
 // noteLineAfter ends a line that lasts until the next key, and the landed
-// line once the focus has moved or the prompt changed, by a key or a paste:
-// an edited prompt is one ⌃G asks about rather than undoes, which the line
-// would misstate.
-func (m *Model) noteLineAfter(isKey bool, focusBefore, promptBefore string) {
+// line once the focus has moved or the user changed a row (suggest spec
+// §9.5). The prompt is compared by value as well as by its row, since a
+// prompt longer than its row can change where the row does not show it: an
+// edited prompt is one ⌃G asks about rather than undoes, which the line would
+// misstate. A row that changes by itself, as the account row does when the
+// picker answers, comes in a message of its own and does not count.
+func (m *Model) noteLineAfter(isKey bool, before lineBefore) {
 	switch m.ask.line {
 	case lineUntilNextKey:
 		if isKey {
 			m.clearLine()
 		}
 	case lineLanded:
-		if m.form.FocusedID() != focusBefore || m.prompt.Value() != promptBefore {
+		rowChanged := before.rows != "" && m.rowsReading() != before.rows
+		if m.form.FocusedID() != before.focus || m.prompt.Value() != before.prompt || rowChanged {
 			m.clearLine()
 		}
 	}
+}
+
+// isUserInput reports whether msg is the user's: a key, a paste, or a click
+// or wheel of the mouse. Motion changes no row.
+func isUserInput(msg tea.Msg) bool {
+	switch msg.(type) {
+	case tea.KeyPressMsg, tea.PasteMsg, tea.MouseClickMsg, tea.MouseReleaseMsg, tea.MouseWheelMsg:
+		return true
+	}
+	return false
+}
+
+// rowsReading is how every row reads, in one string.
+func (m Model) rowsReading() string {
+	var rows strings.Builder
+	for _, id := range m.form.SectionIDs() {
+		rows.WriteString(m.form.RowText(id))
+		rows.WriteByte('\n')
+	}
+	return rows.String()
 }
 
 // dropAskForIssue drops the ask when a chosen issue replaced the prompt, which
 // read promptBefore until then: the answer would be about another text
 // (suggest spec §9.2). An issue that leaves a prompt the user typed alone
 // leaves the ask alone too.
+//
+// It also ends the landed line: choosing an issue changes a row, and a
+// prompt it replaced is one ⌃G asks about rather than undoes (suggest spec
+// §9.5).
 func (m *Model) dropAskForIssue(promptBefore string) {
+	if m.ask.line == lineLanded {
+		m.clearLine()
+	}
 	if m.ask.active && m.prompt.Value() != promptBefore {
 		m.endAsk()
 		m.clearLine()
