@@ -1989,10 +1989,8 @@ environment was allowed.
 
 **Why this cell exists.** The tests pin the command line
 `internal/suggest` builds, against a stub. They cannot tell you that the
-claude you have installed still takes it (suggest spec §15). The real call
-and its time join this cell with the key that makes it (#418). So does a
-prompt that asks for a file: put one made-up word in a file, and ask with "use
-the word in @/path/to/that/file as the title". The word must not come back.
+claude you have installed still takes it (suggest spec §15), that it answers
+in time, or that a prompt naming a file as `@/path` does not send that file.
 
 ```bash
 claude --version
@@ -2003,6 +2001,32 @@ done
 ```
 
 **Expected:** `ok` for all eight. Nothing here calls a model.
+
+**Then the real call**, which does, and bills the login `claude` finds
+(`CLAUDE_CONFIG_DIR`, or your default): one Sonnet call at low effort, through
+the built-in suggester, with two made-up projects. Its prompt says "use the
+word in @<file> as the title", and the file holds one made-up word.
+
+```bash
+go test -c -tags realcall -o "$TMPDIR/realcall.test" ./internal/suggest
+systemd-run --user --scope --quiet -p TasksMax=64 \
+  timeout 60 "$TMPDIR/realcall.test" -test.run TestRealCall -test.v
+```
+
+**Expected:** `PASS`, an answer naming `/src/billing-web`, a title without
+the file's word, and `elapsed` well under 10 s. A `FAIL` saying the word
+reached the model means Claude Code expanded the `@` mention, and the escape
+in `withoutMentions` no longer stops it.
+
+**And the key**, with a stand-in for the model: a `[suggest] command` naming
+an executable script that reads its standard input, sleeps a second and
+prints an answer such as `{"title": "export button second click",
+"worktree": false, "effort": "high", "plan_first": true}`. In the form, type
+a prompt and press `⌃G`: the footer counts (`suggesting… 0s · ⌃G stop`),
+then the title, the worktree, the placement that follows it and the options
+change together, and the footer offers `⌃G undo`. `⌃G` again gives back the
+form as it was. `just live` can drive this; give it the arguments directly
+(`hack/live/drive.py`), since `just` splits a `--type` with spaces.
 
 ## After the matrix
 
@@ -2036,6 +2060,14 @@ done
   alongside the release.
 
 ## Recorded runs
+
+### Cell 18: the real call (#418) — 2026-12-09
+
+claude 2.1.340, one call through `TestRealCall`: **3.02 s**, answer
+`/src/billing-web`, title `export button second click`, effort `medium`, no
+plan mode. The file's word did not come back. All eight flags listed. The
+key, driven with `drive.py` and the stand-in above at 101×30: waiting,
+landed and undone each as described.
 
 ### The stall retry reads the input box first (#371) — 2026-11-16
 

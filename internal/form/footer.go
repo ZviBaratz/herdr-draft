@@ -199,6 +199,15 @@ func zoneRungs(zone FocusZone) []string {
 	}
 }
 
+// promptSuggestRungs are the prompt's rungs with a `[suggest]` table, which
+// offers `⌃G suggest` there (suggest spec §9.2). The narrowest still keeps
+// ⌃J, for zoneRungs' reason: ↵ creates from the prompt.
+var promptSuggestRungs = []string{
+	"⌃G suggest · ⌃J newline · ⌃X keep or reap",
+	"⌃G suggest · ⌃J newline",
+	"⌃J newline",
+}
+
 // tailRungs is v2's constant tail, widest first -- the form-global
 // grammar every zone shares, and only the part of it no rung and no
 // button already carries. armed selects between "⌃R clear" and "⌃R

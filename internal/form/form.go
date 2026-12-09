@@ -358,6 +358,10 @@ type Setup struct {
 	// asserting an intent the ring's skip-disabled walk has no way to
 	// express.
 	InitialFocusID string
+	// SuggestHint puts `⌃G suggest` on the prompt's footer (suggest spec
+	// §9.2). Set with a `[suggest]` table only, so that without one no frame
+	// moves.
+	SuggestHint bool
 }
 
 // Model is the form root: a tea.Model over Setup's Sections plus this
@@ -375,14 +379,27 @@ type Setup struct {
 // guard exists so an uninitialized Model fails safely, not so leaving one
 // uninitialized is a supported way to use this package.
 type Model struct {
-	palette    theme.Palette
-	ring       *focusRing
-	width      int
-	height     int
-	clearArmed bool
-	name       string
-	context    string
+	palette     theme.Palette
+	ring        *focusRing
+	width       int
+	height      int
+	clearArmed  bool
+	name        string
+	context     string
+	suggestHint bool
+	// footerStatus, when set, takes the left of the footer in place of the
+	// focused row's hints: a suggestion's wait, its failure, or a refusal
+	// (suggest spec §9.2, §9.7). The buttons stay.
+	footerStatus string
 }
+
+// SetFooterStatus puts status on the left of the footer, in place of the
+// focused row's key hints, until it is set to "" again. It is one line; a
+// window too narrow for it cuts it at its end.
+func (m *Model) SetFooterStatus(status string) { m.footerStatus = status }
+
+// FooterStatus is the line SetFooterStatus put on the footer, "" for none.
+func (m Model) FooterStatus() string { return m.footerStatus }
 
 // New returns a form Model over cfg.Sections plus this package's own
 // always-enabled Create section (spec §6 field 9), with the focus ring
@@ -406,9 +423,10 @@ func New(cfg Setup) Model {
 		}
 	}
 	return Model{
-		palette: cfg.Palette,
-		ring:    ring,
-		name:    cfg.Name,
+		palette:     cfg.Palette,
+		ring:        ring,
+		name:        cfg.Name,
+		suggestHint: cfg.SuggestHint,
 	}
 }
 
@@ -471,6 +489,11 @@ type SubmitMsg struct{}
 // CancelMsg is emitted when ActionCancel fires (Esc/⌃C).
 type CancelMsg struct{}
 
+// SuggestKeyMsg is emitted when ⌃G is pressed (ActionSuggest), from any
+// row. Whether it asks, stops or undoes is the app's to decide (suggest
+// spec §9.5); without a `[suggest]` table the app ignores it.
+type SuggestKeyMsg struct{}
+
 // ClearRequestedMsg is emitted when the ⌃R ⌃R double-tap fires
 // (ActionClear). Per keys.go's own doc comment, rebuilding the form to
 // its default state is the app layer's job, not this package's -- it has
@@ -480,6 +503,8 @@ type ClearRequestedMsg struct{}
 func submitCmd() tea.Msg { return SubmitMsg{} }
 func cancelCmd() tea.Msg { return CancelMsg{} }
 func clearCmd() tea.Msg  { return ClearRequestedMsg{} }
+
+func suggestKeyCmd() tea.Msg { return SuggestKeyMsg{} }
 
 // Init focuses the ring's current (first-enabled) section and returns
 // whatever tea.Cmd that produces. A zero-value Model (nil ring; see
@@ -786,6 +811,8 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 		return m, nil
 	case ActionClear:
 		return m, clearCmd
+	case ActionSuggest:
+		return m, suggestKeyCmd
 	default: // ActionNone
 		return m, m.forwardToFocused(msg)
 	}
@@ -973,6 +1000,12 @@ func (m Model) composeRows(w, h int) string {
 		focused := m.ring.current()
 		zone := zoneFor(focused)
 		rungs := footerRungsFor(focused, zone, m.clearArmed)
+		if m.suggestHint && zone.Kind == ZonePrompt {
+			rungs = crossRungs(promptSuggestRungs, tailRungs(m.clearArmed))
+		}
+		if m.footerStatus != "" {
+			rungs = []string{m.footerStatus}
+		}
 		add(renderFooter(boxWidth, zone, rungs, m.palette), m.palette.PanelBG)
 	}
 	for i := 0; i < f.PadBottom; i++ {

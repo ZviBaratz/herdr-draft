@@ -6,15 +6,17 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/ZviBaratz/herdr-draft/internal/agentopts"
 	"github.com/ZviBaratz/herdr-draft/internal/config"
 	"github.com/ZviBaratz/herdr-draft/internal/defaults"
 	"github.com/ZviBaratz/herdr-draft/internal/form"
 	"github.com/ZviBaratz/herdr-draft/internal/plan"
+	"github.com/ZviBaratz/herdr-draft/internal/suggest"
 )
 
 // Landing a suggestion in the form and undoing it, in one update each
-// (suggest spec §9.3, §9.5). This file moves values. Where they come from,
-// the key that asks and what the screen says about them are #418's.
+// (suggest spec §9.3, §9.5). This file moves values. Where they come from and
+// the key that asks are suggestask.go's.
 //
 // Three words are used in the spec's sense throughout:
 //
@@ -50,6 +52,21 @@ type suggestion struct {
 	// agent kind.
 	optionsKind string
 	options     map[string]string
+
+	// asked, when set, is the model's answer as it arrived, and the values
+	// above are decided from it in the landing, once the project row has
+	// moved: which options and mode may be suggested depends on what that
+	// project launches with (suggest spec §7.2, §7.3). place is project's
+	// Place, which the check compares the worktree choice by.
+	asked *askedAnswer
+	place suggest.Place
+}
+
+// askedAnswer is an answer and what it was asked about.
+type askedAnswer struct {
+	answer suggest.Answer
+	named  string
+	asked  suggest.Asked
 }
 
 // suggestionOutcome is what landSuggestion did. Every outcome but the first
@@ -163,8 +180,6 @@ type ownValues struct {
 // ownValues reads the user's own form: what is on screen, or what undoing
 // the suggestion there would leave. Reading the rows instead would take one
 // answer for the user's choice in the next question.
-//
-//lint:ignore U1000 #418 builds the question from this; until then only the tests read it.
 func (m Model) ownValues() ownValues {
 	own := ownValues{project: m.dir.Value(), agentKind: m.agent.Value()}
 	if m.undoMovesProject() {
@@ -259,8 +274,6 @@ func (m Model) projectMadeYours() bool {
 //
 // It does not look at whether a create is held or resolving. Nothing may
 // land then (§9.6), and the caller is the one who knows.
-//
-//lint:ignore U1000 #418 lands an answer through this; until then only the tests do.
 func (m Model) landSuggestion(s suggestion) (Model, tea.Cmd, suggestionOutcome) {
 	moves := s.check != nil && !m.projectByHand()
 	if outcome, blocked := m.landingBlocked(s, moves); blocked {
@@ -287,6 +300,9 @@ func (m Model) landSuggestion(s suggestion) (Model, tea.Cmd, suggestionOutcome) 
 	}
 	next.projectKey = m.projectKey
 	next.worktreeSuggested = m.worktreeIsSuggested() // Left on by an earlier undo.
+	if s.asked != nil {
+		s = m.withCheckedValues(s)
+	}
 	valueCmd, applied := m.applySuggestedValues(s, &next)
 	if !projectReplaced && !applied && !replacesLanding {
 		return m, nil, suggestionChangesNothing
@@ -294,6 +310,39 @@ func (m Model) landSuggestion(s suggestion) (Model, tea.Cmd, suggestionOutcome) 
 	m.landing = next
 	follow := m.followRows(projectReplaced, focusWasEnabled)
 	return m, tea.Batch(checks, valueCmd, follow), suggestionLanded
+}
+
+// withCheckedValues is s with the values its answer may give the form as it
+// now stands, the project row moved (suggest.CheckValues).
+//
+// Which project the worktree choice was made for is the one rule both sides
+// state: CheckValues by Place, worktreeTakesSuggestion by the keys the form
+// holds. The form's keys decide, since only they also know a project the
+// user moved to during the wait, so the landing's Place is the answer's own
+// exactly when worktreeTakesSuggestion would take it.
+func (m Model) withCheckedValues(s suggestion) suggestion {
+	kind := m.agent.Value()
+	place := suggest.Place{Path: m.projectKey}
+	if (s.projectKey != "" && s.projectKey == m.projectKey) || s.project == m.dir.Value() {
+		place = s.place
+	}
+	values := suggest.CheckValues(s.asked.answer, s.asked.named, s.asked.asked, suggest.Landing{
+		Project:         place,
+		IsGitRepository: m.worktree.Enabled(),
+		AgentKind:       kind,
+		Options:         agentopts.Values(m.options.ValuesOf(kind)),
+		ExtraArgs:       m.cfg.Agents.ExtraArgs[kind],
+		ByHand: suggest.ByHand{
+			Title:          m.titleByHand(),
+			Worktree:       m.worktreeTouched,
+			Model:          m.options.Touched(kind, agentopts.ModelOption),
+			Effort:         m.options.Touched(kind, agentopts.EffortOption),
+			PermissionMode: m.options.Touched(kind, permissionModeOption),
+		},
+	})
+	s.title, s.worktree = values.Title, values.Worktree
+	s.optionsKind, s.options = s.asked.asked.AgentKind, values.Options
+	return s
 }
 
 // landingBlocked reports why s cannot land now, before anything is moved.
@@ -408,8 +457,6 @@ func (m *Model) applySuggestedOptions(s suggestion, l *landing) tea.Cmd {
 // undoSuggestion takes the suggestion off the form in one update. What the
 // user changed since it landed stays, in any row, and the checks start again
 // for the form that is left.
-//
-//lint:ignore U1000 #418 binds ⌃G to this; until then only the tests call it.
 func (m Model) undoSuggestion() (Model, tea.Cmd) {
 	if !m.landing.active {
 		return m, nil
