@@ -1281,6 +1281,9 @@ func fitStatus(status FooterStatus, width int) string {
 	if status.Tail != "" && strings.HasSuffix(line, status.Tail) {
 		head, tail = strings.TrimSuffix(line, status.Tail), status.Tail
 	}
+	if tail == "" {
+		return keepHead(line, width)
+	}
 	room := width - lipgloss.Width(tail)
 	switch {
 	case room > 1:
@@ -1291,10 +1294,7 @@ func fitStatus(status FooterStatus, width int) string {
 		// stutter.
 		return tail
 	}
-	if tail != "" {
-		return keepTail(line, width)
-	}
-	return keepHead(line, width)
+	return keepTail(line, width)
 }
 
 // footerButtonGap is the minimum blank space kept between the footer's

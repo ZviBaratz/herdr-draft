@@ -35,3 +35,10 @@ func TestRereview_OneCellOverTheTailDrawsTwoEllipses(t *testing.T) {
 		t.Errorf("one cell wider than the tail: %q", got)
 	}
 }
+
+// Review 3: a status with no Tail is cut at its end, down to a bare ellipsis.
+func TestReview3_AStatusWithoutATailIsCutAtItsEnd(t *testing.T) {
+	if got := fitStatus(StatusLine("no suggestion: the answer was not JSON"), 1); got != "…" {
+		t.Errorf("fitStatus at width 1 = %q, want a bare ellipsis", got)
+	}
+}

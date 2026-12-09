@@ -143,17 +143,24 @@ func (m Model) accountChoice() string {
 	return m.account.Pin() + accountChoiceSeparator + auto
 }
 
+// pickerAsk is what the account picker is asked with besides the project:
+// the agent kind and the session's model and effort.
+func (m Model) pickerAsk() string {
+	model, effort := m.pickerSession()
+	return strings.Join([]string{m.agent.Value(), model, effort}, accountChoiceSeparator)
+}
+
 // captureOwnRows reads every row of the user's own form, before a landing
 // moves anything.
 //
 // On top of an earlier suggestion whose undo moved the project back, the
 // account row still names the account of that suggestion's project: the
-// picker answers for the project put back only later. With the choice
-// unchanged since, the earlier reading stands in (accountRowLags). With
-// `auto` chosen since, no reading of the user's own project exists, so it is
-// recorded as naming none and never compared: the row then misses a mark it
-// may deserve rather than take one it does not. Knowing would take the
-// picker's answer for a project nobody is on.
+// picker answers for the project put back only later. With the choice and
+// what the picker is asked with unchanged since, the earlier reading stands
+// in (accountRowLags). Otherwise, under `auto`, no reading of the user's own
+// project exists, so it is recorded as naming none and never compared: the
+// row then misses a mark it may deserve rather than take one it does not.
+// Knowing would take the picker's answer for a project nobody is on.
 func (m Model) captureOwnRows(replaced map[string]string, projectPutBack, accountRowLags bool) map[string]string {
 	rows := map[string]string{}
 	for _, id := range m.form.SectionIDs() {

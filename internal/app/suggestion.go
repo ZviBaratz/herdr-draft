@@ -122,9 +122,11 @@ type landing struct {
 
 	// ownRows are the rows of the user's own form as they read when it
 	// landed, accountChoice the account row's choice once landed, and
-	// decided by them (suggestmarks.go).
+	// decided by them (suggestmarks.go). ownPickerAsk is what the user's own
+	// form asks the account picker with (pickerAsk).
 	ownRows       map[string]string
 	accountChoice string
+	ownPickerAsk  string
 
 	// What the user did since that no value or touched flag shows: an issue
 	// can give a branch without a title, and a placement touched before the
@@ -293,8 +295,11 @@ func (m Model) landSuggestion(s suggestion) (Model, tea.Cmd, suggestionOutcome) 
 	projectReplaced, checks := m.putBackOwnForm()
 	// The account row follows the picker, which answers for the project put
 	// back only later: until then it reads as the replaced landing left it,
-	// unless the user has set the account since.
-	accountRowLags := projectReplaced && m.accountChoice() == replaced.accountChoice
+	// unless the user has since set the account, or changed what the picker
+	// is asked with.
+	ownPickerAsk := m.pickerAsk()
+	accountRowLags := projectReplaced && m.accountChoice() == replaced.accountChoice &&
+		ownPickerAsk == replaced.ownPickerAsk
 	if moves && s.check.req.key == m.dir.Value() {
 		// Back on the user's own project, which their own form answers for.
 		// Only when its check never answered is this one needed. It is then
@@ -329,6 +334,7 @@ func (m Model) landSuggestion(s suggestion) (Model, tea.Cmd, suggestionOutcome) 
 		return m, nil, suggestionChangesNothing
 	}
 	next.accountChoice = m.accountChoice()
+	next.ownPickerAsk = ownPickerAsk
 	m.landing = next
 	follow := m.followRows(projectReplaced, focusWasEnabled)
 	return m, tea.Batch(checks, valueCmd, follow), suggestionLanded

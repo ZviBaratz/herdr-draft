@@ -1900,15 +1900,18 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.endAsk()
 		return m, tea.Quit
 	case form.SubmitMsg:
+		focusBefore := m.form.FocusedID()
 		next, cmd, refused := m.guardCreate()
 		if refused {
 			return next, cmd
 		}
 		next, cmd = next.startSubmitRequest()
-		if next.createHeld() && next.ask.line == lineLanded {
+		focusMoved := next.form.FocusedID() != focusBefore
+		if (next.createHeld() || focusMoved) && next.ask.line == lineLanded {
 			// While a create is held ⌃G does not undo (suggest spec §9.6),
-			// so the line offering it goes. A create refused outright
-			// leaves it, as it leaves the focus and the rows.
+			// so the line offering it goes; and a refusal that takes the
+			// focus to the row at fault moves the focus, which ends the line
+			// (§9.5). A refusal that leaves the focus leaves the line.
 			next.clearLine()
 		}
 		return next, cmd
