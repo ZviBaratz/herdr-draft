@@ -25,7 +25,12 @@ type appliedSuggestion struct {
 	promptStart string
 	project     *appliedProject
 	title       *string
-	worktree    *bool
+	// worktree is the applied toggle, and worktreeProject the project it was
+	// applied in. A toggle is a choice about one project: once the form is on
+	// another, the toggle there is that project's default, which nobody
+	// corrected (suggest spec §10.2).
+	worktree        *bool
+	worktreeProject string
 	// options are the applied options of optionsKind, by the name
 	// internal/agentopts declares them under.
 	optionsKind string
@@ -35,11 +40,27 @@ type appliedSuggestion struct {
 // appliedProject is the project an answer put on the row, or, when it named
 // none, the project the row stayed on: a create elsewhere then records ""
 // as the suggestion (decision 15), the most useful correction there is.
+// Both are projectIdentity values.
 type appliedProject struct {
 	suggested string
-	// landedOn is the row's project after the landing, as a create names it
-	// (plan.Input.ProjectDir).
-	landedOn string
+	landedOn  string
+}
+
+// projectIdentity is how the record names a project: its projects.json key
+// when the form knows it, or else its path. A linked checkout and its
+// repository share a key, and count as one project, as they do for the
+// suggestion itself (suggest spec §7.1). Recording the checkout's path would
+// teach the map a lane that is in no map.
+func projectIdentity(path, key string) string {
+	if key != "" {
+		return key
+	}
+	return pathx.ExpandTilde(path)
+}
+
+// createdProject is the project a create was made in, by projectIdentity.
+func (m Model) createdProject() string {
+	return projectIdentity(m.submitInput.ProjectDir, m.projectKey)
 }
 
 // appliedBy is what s has just put on the form, read from the landing it left
@@ -47,7 +68,7 @@ type appliedProject struct {
 // project for a form whose project was not chosen by hand.
 func (m Model) appliedBy(s suggestion) appliedSuggestion {
 	applied := appliedSuggestion{promptStart: config.PromptStart(m.ask.prompt)}
-	onRow := pathx.ExpandTilde(m.dir.Value())
+	onRow := projectIdentity(m.dir.Value(), m.projectKey)
 	switch {
 	case m.landing.active && m.dir.Value() != m.landing.own.project:
 		applied.project = &appliedProject{suggested: onRow, landedOn: onRow}
@@ -63,7 +84,7 @@ func (m Model) appliedBy(s suggestion) appliedSuggestion {
 	}
 	if m.landing.worktreeApplied {
 		on := m.worktree.On()
-		applied.worktree = &on
+		applied.worktree, applied.worktreeProject = &on, onRow
 	}
 	if len(m.landing.replacedOptions) > 0 {
 		current := m.options.ValuesOf(m.landing.optionsKind)
@@ -76,19 +97,20 @@ func (m Model) appliedBy(s suggestion) appliedSuggestion {
 	return applied
 }
 
-// correction is the entry a create made with created adds to the record, and
-// whether it adds one: only when some applied value differs from the
-// created one. Options are compared only while the agent kind is the one
-// they were suggested for; another kind's options were never on screen.
-func (a appliedSuggestion) correction(created plan.Input, at time.Time) (config.Correction, bool) {
+// correction is the entry a create made with created, in createdProject (a
+// projectIdentity), adds to the record, and whether it adds one: only when
+// some applied value differs from the created one. The worktree is compared
+// only in the project it was applied in, and the options only while the agent
+// kind is the one they were suggested for: elsewhere neither was on screen.
+func (a appliedSuggestion) correction(created plan.Input, createdProject string, at time.Time) (config.Correction, bool) {
 	var suggested, made config.CorrectionValues
-	if a.project != nil && created.ProjectDir != a.project.landedOn {
-		suggested.Project, made.Project = config.StringValue(a.project.suggested), config.StringValue(created.ProjectDir)
+	if a.project != nil && createdProject != a.project.landedOn {
+		suggested.Project, made.Project = config.StringValue(a.project.suggested), config.StringValue(createdProject)
 	}
 	if a.title != nil && created.Title != *a.title {
 		suggested.Title, made.Title = config.StringValue(*a.title), config.StringValue(created.Title)
 	}
-	if a.worktree != nil && created.UseWorktree != *a.worktree {
+	if a.worktree != nil && createdProject == a.worktreeProject && created.UseWorktree != *a.worktree {
 		madeWorktree := created.UseWorktree
 		suggested.Worktree, made.Worktree = a.worktree, &madeWorktree
 	}

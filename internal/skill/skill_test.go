@@ -398,7 +398,8 @@ func TestCheckTellsTheTwoSkillsApart(t *testing.T) {
 func TestFrontMatterName(t *testing.T) {
 	for text, want := range map[string]string{
 		"---\nname: spawn\ndescription: x\n---\nbody": "spawn",
-		"---\r\nname: map-projects\r\n---\r\n":        "",
+		"---\r\nname: map-projects\r\n---\r\n":        "map-projects",
+		"---\nname: \"map-projects\"\n---\n":          "map-projects",
 		"---\nname:  map-projects \n---\n":            "map-projects",
 		"---\ndescription: x\n---\nname: spawn\n":     "",
 		"name: spawn\n": "",
@@ -407,5 +408,39 @@ func TestFrontMatterName(t *testing.T) {
 		if got := frontMatterName(text); got != want {
 			t.Errorf("frontMatterName(%q) = %q, want %q", text, got, want)
 		}
+	}
+}
+
+// TestCheckNeverOffersTheSpawnSkillForTheMapSkill: a map-projects copy whose
+// name cannot be read is still compared with the map-projects skill, by its
+// stamp or by the directory it is installed in. Compared with the spawn skill
+// instead, its regenerate command would write the spawn skill into
+// skills/map-projects/, where Claude Code skips it without a word (review 1
+// of #420, S3).
+func TestCheckNeverOffersTheSpawnSkillForTheMapSkill(t *testing.T) {
+	current := mapProjectsSkill.render("/opt/bin/herdr-draft", "1.2.3")
+	const installedPath = "/home/u/.claude/skills/map-projects/SKILL.md"
+	for name, installed := range map[string]string{
+		"CRLF line endings": strings.ReplaceAll(current, "\n", "\r\n"),
+		"no front matter":   current[strings.Index(current, "# Writing"):],
+		"an empty file":     "",
+	} {
+		t.Run(name, func(t *testing.T) {
+			var stdout, stderr strings.Builder
+			exe := func() (string, error) { return "/opt/bin/herdr-draft", nil }
+			read := func(string) ([]byte, error) { return []byte(installed), nil }
+			code := Run([]string{"--check", installedPath}, &stdout, &stderr, exe, read, "1.2.3")
+			want := "'/opt/bin/herdr-draft' skill map-projects > '" + installedPath + "'"
+			if code != 1 || !strings.Contains(stdout.String(), want) {
+				t.Errorf("--check = %d, %q: want stale, regenerated with %s", code, stdout.String(), want)
+			}
+		})
+	}
+
+	// Its stamp alone says which skill it is, wherever it is installed.
+	withoutName := strings.Replace(current, "name: map-projects", "name: something-else", 1)
+	code, stdout, _ := checkRun(t, withoutName, nil)
+	if code != 1 || !strings.Contains(stdout, "skill map-projects >") {
+		t.Errorf("--check on a renamed map skill = %d, %q", code, stdout)
 	}
 }

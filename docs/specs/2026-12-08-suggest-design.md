@@ -778,6 +778,15 @@ After a successful create, herdr-draft compares what the last landing
 
 Suggestions accepted as they were are not recorded.
 
+> **Amended, #420 (2026-12-09).** "The last landing" is the last answer: one
+> that changed nothing replaces an undone landing's values, since it is the
+> newer word on the prompt, and it is what lets a blank project with nothing
+> else to change still count. A project is compared by its `projects.json`
+> key, so a linked checkout of the suggested repository is not a correction,
+> and is recorded as its repository when it is one. The worktree is compared
+> only in the project it was applied in: once the user moves the project, the
+> toggle is that project's default (§10.2).
+
 ## 12. The skill that writes the map
 
 `herdr-draft skill map-projects` prints it, to be saved as

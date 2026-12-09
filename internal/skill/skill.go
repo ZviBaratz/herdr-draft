@@ -19,6 +19,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -77,20 +78,45 @@ var (
 	mapProjectsSkill = document{name: "map-projects", verb: "map-projects", source: mapProjectsSkillDoc}
 )
 
-// installedDocuments are the skills --check knows, the spawn skill first:
-// a file whose front matter names neither is compared with it, as every file
-// was before there were two.
+// installedDocuments are the skills --check knows.
 var installedDocuments = []document{spawnSkill, mapProjectsSkill}
 
-// documentNamed is the skill whose front matter names name, or the spawn
-// skill.
-func documentNamed(name string) document {
-	for _, doc := range installedDocuments {
-		if doc.name == name {
-			return doc
+// documentFor is the skill the file at path holds a copy of, which --check
+// compares it with. It is the first that says which: the name in its front
+// matter, the digest in its stamp, the directory it is installed in
+// (`skills/<name>/SKILL.md`), and only then the spawn skill, which every file
+// was before there were two.
+//
+// The order matters because a wrong answer is worse than a stale verdict: the
+// verdict prints a command to regenerate the file, and the spawn skill written
+// into skills/map-projects/ is a skill Claude Code skips without a word
+// (review 1 of #420, S3). A file mangled past its name, such as one an editor
+// saved with CRLF line endings, still has its directory.
+func documentFor(installed, path string) document {
+	if doc, isKnown := documentNamed(frontMatterName(installed)); isKnown {
+		return doc
+	}
+	if stamp := stampPattern.FindStringSubmatch(installed); stamp != nil {
+		for _, doc := range installedDocuments {
+			if doc.digest() == stamp[2] {
+				return doc
+			}
 		}
 	}
+	if doc, isKnown := documentNamed(filepath.Base(filepath.Dir(path))); isKnown {
+		return doc
+	}
 	return spawnSkill
+}
+
+// documentNamed is the skill called name, if there is one.
+func documentNamed(name string) (document, bool) {
+	for _, doc := range installedDocuments {
+		if doc.name == name {
+			return doc, true
+		}
+	}
+	return document{}, false
 }
 
 // digest is Digest for this document.
@@ -111,8 +137,10 @@ func (d document) printCommand(binPath string) string {
 }
 
 // frontMatterName reads `name:` from the front matter text opens with, or ""
-// when it has none.
+// when it has none. It reads as YAML does, as far as a name needs: either line
+// ending, and the value bare or quoted.
 func frontMatterName(text string) string {
+	text = strings.ReplaceAll(text, "\r\n", "\n")
 	body, isFenced := strings.CutPrefix(text, frontMatterFence+"\n")
 	if !isFenced {
 		return ""
@@ -123,7 +151,7 @@ func frontMatterName(text string) string {
 			return ""
 		}
 		if value, isName := strings.CutPrefix(line, "name:"); isName {
-			return strings.TrimSpace(value)
+			return strings.Trim(strings.TrimSpace(value), `"'`)
 		}
 	}
 	return ""
@@ -317,7 +345,7 @@ func check(stdout, stderr io.Writer, readFile func(string) ([]byte, error), path
 		fmt.Fprintf(stderr, "herdr-draft skill --check: %v\n", err)
 		return 2
 	}
-	doc := documentNamed(frontMatterName(string(installed)))
+	doc := documentFor(string(installed), path)
 	if string(installed) == doc.render(bin, version) {
 		fmt.Fprintf(stdout, "%s: current -- it is what %s prints (herdr-draft %s, skill %s)\n",
 			path, doc.printCommand(bin), version, doc.digest())

@@ -261,7 +261,7 @@ func TestCorrections_OnlyTheValuesThatDifferAreKept(t *testing.T) {
 		promptStart: "fix it",
 		project:     &appliedProject{suggested: webRepo, landedOn: webRepo},
 		title:       config.StringValue("Fix it"),
-		worktree:    ptrBool(true),
+		worktree:    ptrBool(true), worktreeProject: webRepo,
 		optionsKind: "claude",
 		options:     map[string]string{"model": "opus", "effort": "high"},
 	}
@@ -269,7 +269,7 @@ func TestCorrections_OnlyTheValuesThatDifferAreKept(t *testing.T) {
 		ProjectDir: webRepo, Title: "Fix it", UseWorktree: true, AgentKind: "claude",
 		AgentOptions: map[string]string{"model": "opus", "effort": "low"},
 	}
-	got, isCorrected := applied.correction(created, time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC))
+	got, isCorrected := applied.correction(created, webRepo, time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC))
 	if !isCorrected {
 		t.Fatal("a changed effort was not a correction")
 	}
@@ -278,7 +278,59 @@ func TestCorrections_OnlyTheValuesThatDifferAreKept(t *testing.T) {
 	}
 
 	created.AgentOptions["effort"] = "high"
-	if _, isCorrected := applied.correction(created, time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)); isCorrected {
+	if _, isCorrected := applied.correction(created, webRepo, time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)); isCorrected {
 		t.Error("a create with every applied value was a correction")
 	}
+}
+
+// TestCorrections_AToggleLeftBehindIsNotCorrected: the worktree choice was
+// about the project it was applied in. Once the user moves the project by
+// hand, the toggle is the new project's default, and nobody corrected it
+// (suggest spec §10.2; review 1 of #420, S1). The project still is.
+func TestCorrections_AToggleLeftBehindIsNotCorrected(t *testing.T) {
+	m := landedAnswer(t, suggest.Answer{Title: "Export button", Worktree: ptrBool(true)})
+	if !m.worktree.On() || !m.landing.worktreeApplied {
+		t.Fatalf("setup: worktree %v, applied %v", m.worktree.On(), m.landing.worktreeApplied)
+	}
+	m = answerAll(t, m, chooseProject(t, &m, plainDir)...)
+	if m.worktreeTouched || m.buildPlanInput().UseWorktree {
+		t.Fatal("setup: the toggle was touched, or a plain directory takes a worktree")
+	}
+	oneCorrection(t, createdCorrections(t, m),
+		config.CorrectionValues{Project: config.StringValue("")},
+		config.CorrectionValues{Project: config.StringValue(plainDir)})
+}
+
+// TestCorrections_ATogglePutBackInItsProjectIsCorrected: the same toggle,
+// turned back by hand in the project it was suggested for, is.
+func TestCorrections_ATogglePutBackInItsProjectIsCorrected(t *testing.T) {
+	m := landedAnswer(t, suggest.Answer{Title: "Export button", Worktree: ptrBool(true)})
+	m = pressKeys(t, m, "worktree", keyRight)
+	if m.worktree.On() {
+		t.Fatal("setup: the toggle is still on")
+	}
+	oneCorrection(t, createdCorrections(t, m),
+		config.CorrectionValues{Worktree: ptrBool(true)},
+		config.CorrectionValues{Worktree: ptrBool(false)})
+}
+
+// TestCorrections_ALinkedCheckoutIsTheSameProject: a checkout of the
+// suggested repository is that repository, as it is for the suggestion
+// itself (suggest spec §7.1; review 1 of #420, S2). A move to a checkout of
+// another repository is recorded under that repository, not the lane.
+func TestCorrections_ALinkedCheckoutIsTheSameProject(t *testing.T) {
+	m := landedAnswer(t, planWeb)
+	m = answerAll(t, m, chooseProject(t, &m, webLane)...)
+	if m.projectKey != webRepo {
+		t.Fatalf("setup: the lane's key is %q", m.projectKey)
+	}
+	if got := createdCorrections(t, m); len(got) != 0 {
+		t.Errorf("recorded %s -> %s", describeValues(got[0].Suggested), describeValues(got[0].Created))
+	}
+
+	m = landedAnswer(t, suggest.Answer{Title: "Export button"})
+	m = answerAll(t, m, chooseProject(t, &m, webLane)...)
+	oneCorrection(t, createdCorrections(t, m),
+		config.CorrectionValues{Project: config.StringValue("")},
+		config.CorrectionValues{Project: config.StringValue(webRepo)})
 }

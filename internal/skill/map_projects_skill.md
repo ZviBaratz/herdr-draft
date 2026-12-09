@@ -63,9 +63,10 @@ Small fixes: sonnet, medium effort. Anything about money: plan first.
   under the home directory), `: `, and the text. A path that contains `: `
   cannot be mapped.
 - **`## Preferences`**: free text, passed to the model as written.
-- **`## Roots`** is yours: the directories you look in. Any heading other than
-  Projects and Preferences is never sent, so the user's own notes may sit
-  under one. Keep them as they are.
+- **`## Roots`** is yours: the directories you look in. A section under any
+  other `#` or `##` heading is never sent, so the user's own notes may sit
+  under one. Keep them as they are. A `###` heading does not end a section:
+  under `## Preferences` it is sent with the rest.
 - The file must stay under 64 KiB. Thirty-odd projects take about 9 KB.
 
 ## 3. The projects to map
@@ -73,21 +74,26 @@ Small fixes: sonnet, medium effort. Anything about money: plan first.
 - **Roots.** The first time, when there is no `## Roots`, ask the user which
   directories hold their projects, and keep the answer there. Never search
   the whole home directory.
-- **Candidates** are each directory directly inside a root, plus the keys of
-  `projects.json` (the projects the user has created sessions in) when that
-  file exists. Leave out what is not a directory.
+- **Candidates** are each directory directly inside a root, plus the paths
+  that are the keys of `projects.json`'s `entries` (the projects the user has
+  created sessions in) when that file exists. Leave out what is not a
+  directory.
 - **A mapped path that no longer exists** is proposed for removal.
-- **On a later run**, read only the projects that are new, and those the user
-  or the record of corrections points at. Leave the other lines alone.
+- **A later run** is one where the map has a `## Roots`. Read only the
+  projects that are new, and those the user or the record of corrections
+  points at. Leave the other lines alone.
 
 ## 4. Reading a project
 
 Read these four, and nothing deeper:
 
-1. its `CLAUDE.md`, if there is one
-2. its README, the first hundred lines or so
-3. its top-level listing, `ls -A`
-4. its git remote, `git -C <dir> remote get-url origin`, if it is a repository
+1. its top-level listing, `ls -A`, which says which of the others exist
+2. its `CLAUDE.md`, if the listing has one
+3. its README (`README.md`, `README` or the like, from the listing), the
+   first hundred lines or so
+4. its git remote, `git -C <dir> remote get-url origin`, only when the
+   listing has a `.git`: otherwise git reports the remote of a repository
+   the directory sits inside
 
 Never run anything in the project: no build, no script, no test. When a
 directory has none of the four but a listing, describe it from its name and
@@ -104,14 +110,16 @@ listing and say `contents not inspected` rather than guess.
   when it tells two projects apart.
 - **also called**: the names people use for it that the path does not show:
   the product's name, an abbreviation, the remote's name when it differs, a
-  command it installs.
+  command it installs. Take a remote's repository name alone, never its URL:
+  a URL can carry a token.
 - **work here**: the kinds of task that belong, in the words a prompt would
   use. That is what a prompt is matched against.
 - **Where similar work goes instead**, when two projects could take the same
   prompt: `Invoices go to billing-web.` `Not herdr, a separate tool.` Name the
   other project by its directory's name.
 - **A clone or fork of someone else's project**: say so, and what work the
-  user does there.
+  user does there when the user or the record says; otherwise what the
+  project is for.
 - Drop any part that has nothing to say rather than fill it.
 
 ## 6. Learning from corrections
@@ -128,7 +136,9 @@ entries:
 
 `suggested` and `created` hold only the values that differed, under `project`,
 `title`, `worktree`, `model`, `effort` and `permission_mode`. A suggested
-`"project": ""` means the model named none and the user then chose one. No
+`"project": ""` means the model named none and the user then chose one. An
+empty value under `created` means the user left that option unset, to its
+default. No
 file means no corrections yet. Never edit or delete it; the user may.
 
 - **A project correction** means the prompt's work belongs to the created
@@ -140,7 +150,8 @@ file means no corrections yet. Never edit or delete it; the user may.
   a person's name, an email address, a customer or a secret.
 - **Options and the worktree**: when at least two entries agree, such as a
   suggested `high` effort that became `medium` for small fixes, propose a
-  sentence for `## Preferences`. Fewer than two: mention it, propose nothing.
+  sentence for `## Preferences`, on a line of its own so the user's lines
+  stay as they are. Fewer than two: mention it, propose nothing.
 - **A title correction** says little about the map. Leave it.
 - Say how many entries support each proposed change. One entry may be a
   one-off.
@@ -163,6 +174,8 @@ install -m 600 "$draft" "$config_dir/projects.md.new" &&
 mv "$config_dir/projects.md.new" "$config_dir/projects.md"
 ```
 
+- When `projects.md` is a symlink, save to its target instead, so the link
+  stays.
 - The next `⌃G` reads it. Nothing needs restarting.
 
 ---

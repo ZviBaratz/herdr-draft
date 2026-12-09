@@ -91,6 +91,10 @@ func LoadCorrections(stateDir string) []Correction {
 // so a file that someone widened is narrowed again. A record that could not
 // be read starts again from c: the old entries are lost, and nothing else.
 //
+// It reads, appends and writes with no lock, so two popups creating at the
+// same moment can lose one entry. The record is loss-tolerant by design, and a
+// lock would make a create wait on another popup for nothing more.
+//
 // An empty stateDir writes nothing, as SaveState does.
 func AppendCorrection(stateDir string, c Correction) error {
 	if stateDir == "" {
