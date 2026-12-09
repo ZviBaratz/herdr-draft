@@ -84,7 +84,8 @@ func (m Model) landedLine(s suggestion, rowBefore string) form.FooterStatus {
 // a narrow popup the reason goes first. Then the path is cut from its left,
 // keeping the directory's own name, and `so it stays …` goes whole. The key
 // is the status's Tail, which the footer keeps whole even past the last
-// rung.
+// rung; for a project the session moved to or back to, so is its name, and
+// the words before it go first.
 func landedLineRungs(kind landedKind, path, reason, key string) form.FooterStatus {
 	tail := landedPartSeparator + key
 	line := func(head string, withReason bool) string {
@@ -113,6 +114,12 @@ func landedLineRungs(kind landedKind, path, reason, key string) form.FooterStatu
 	rungs := []string{line(heads[0], true)}
 	for _, head := range heads {
 		rungs = append(rungs, line(head, false))
+	}
+	if kind == landedMoved || kind == landedBack {
+		cut := pathsCutFromTheLeft(path)
+		name := cut[len(cut)-1]
+		rungs = append(rungs, landedMark+name+tail)
+		tail = name + tail
 	}
 	return form.FooterStatus{Rungs: rungs, Tail: tail}
 }

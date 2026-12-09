@@ -196,22 +196,30 @@ func TestLine_ShortensInANarrowPopup(t *testing.T) {
 		"✦ moved to ~/src/billing-web · ⌃G undo",
 		"✦ moved to …/src/billing-web · ⌃G undo",
 		"✦ moved to …/billing-web · ⌃G undo",
+		"✦ …/billing-web · ⌃G undo",
 	}
-	if !slices.Equal(status.Rungs, want) || status.Tail != " · ⌃G undo" {
+	if !slices.Equal(status.Rungs, want) || status.Tail != "…/billing-web · ⌃G undo" {
 		t.Errorf("rungs %q, tail %q\nwant %q", status.Rungs, status.Tail, want)
 	}
 	stays := landedLineRungs(landedNoneStandsOut, "~/src/acme-api", "", landedUndoKey)
-	if last := stays.Rungs[len(stays.Rungs)-1]; last != "✦ no project stands out · ⌃G undo" {
-		t.Errorf("the narrowest no-project line is %q: `so it stays …` goes whole", last)
+	if last := stays.Rungs[len(stays.Rungs)-1]; last != "✦ no project stands out · ⌃G undo" || stays.Tail != " · ⌃G undo" {
+		t.Errorf("the narrowest no-project line is %q, tail %q: `so it stays …` goes whole", last, stays.Tail)
 	}
 }
 
 func TestLine_TheNarrowestStillKeepsUndo(t *testing.T) {
 	m := landedForm(t, &fakeSuggest{answers: []suggest.Answer{webWithReason}})
 	m.form.SetFooterStatus(landedLineRungs(landedMoved, "~/a-very-long-directory-name-indeed", "", landedUndoKey))
+	// The name and ⌃G undo do not fit together: the line is cut from its
+	// left, as a path is, and both ends of what matters stay.
 	line := drawnFooter(m, 57, 18)
-	if !strings.Contains(line, "… · ⌃G undo") {
-		t.Errorf("at 57 cells the line is %q: want it cut before ⌃G undo", line)
+	if !strings.Contains(line, "name-indeed · ⌃G undo") {
+		t.Errorf("at 57 cells the line is %q: want it cut from its left", line)
+	}
+	m.form.SetFooterStatus(landedLineRungs(landedStays, "~/src/acme-api", "a reason long enough to need cutting at this width", landedUndoKey))
+	// A project it stays in has no name to keep: cut at its end, ⌃G undo kept.
+	if line := drawnFooter(m, 57, 18); !strings.Contains(line, "✦ stays in …/acme") || !strings.Contains(line, "… · ⌃G undo") {
+		t.Errorf("at 57 cells a stays line is %q", line)
 	}
 }
 

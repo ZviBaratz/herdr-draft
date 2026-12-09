@@ -407,8 +407,8 @@ type Model struct {
 // Rungs are the line's forms, widest first, as the hints' own rungs are:
 // the footer draws the first that fits. When none fits, the narrowest is cut
 // at its end with an ellipsis, except for Tail, the end of that rung that is
-// kept whole: the line after a suggestion keeps its `⌃G undo` (suggest spec
-// §9.5).
+// kept whole: the line after a suggestion keeps its `⌃G undo`, and the name
+// of a project it moved to (suggest spec §9.5).
 type FooterStatus struct {
 	Rungs []string
 	Tail  string
@@ -1269,7 +1269,9 @@ func renderFooter(width int, zone FocusZone, rungs []string, status FooterStatus
 
 // fitStatus is the widest of status's rungs that fits in width cells. When
 // none does, the narrowest is cut at its end with an ellipsis, short of its
-// Tail, which is kept whole (suggest spec §9.5).
+// Tail, which is kept whole (suggest spec §9.5). Where even the Tail does not
+// fit, the line is cut from its left instead, as a path is, so that what it
+// ends with stays.
 func fitStatus(status FooterStatus, width int) string {
 	line := fitFooter(status.Rungs, width)
 	if lipgloss.Width(line) <= width {
@@ -1281,6 +1283,9 @@ func fitStatus(status FooterStatus, width int) string {
 	}
 	if room := width - lipgloss.Width(tail); room > 0 {
 		return keepHead(head, room) + tail
+	}
+	if tail != "" {
+		return keepTail(line, width)
 	}
 	return keepHead(line, width)
 }

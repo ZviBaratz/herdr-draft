@@ -673,6 +673,11 @@ func (m Model) guardCreate() (Model, tea.Cmd, bool) {
 		m.setLine(lineUntilNextKey, justSuggestedLine)
 		return m, nil, true
 	}
+	if m.ask.line == lineLanded {
+		// A create is under way, and while it is held ⌃G does not undo
+		// (§9.6): a line offering `⌃G undo` would misstate it.
+		m.clearLine()
+	}
 	return m, nil, false
 }
 

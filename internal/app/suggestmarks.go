@@ -3,6 +3,7 @@ package app
 import (
 	"strings"
 
+	"github.com/ZviBaratz/herdr-draft/internal/agentopts"
 	"github.com/ZviBaratz/herdr-draft/internal/form"
 )
 
@@ -28,7 +29,8 @@ func (m *Model) showSuggestion() {
 		return
 	}
 	m.form.SetMarks(m.suggestionMarks())
-	undoes := m.landing.active && !m.ask.active && m.prompt.Value() == m.ask.landedPrompt
+	// While a create is held ⌃G only says `waiting to create` (§9.6).
+	undoes := m.landing.active && !m.ask.active && !m.createHeld() && m.prompt.Value() == m.ask.landedPrompt
 	m.form.SetSuggestUndoes(undoes)
 }
 
@@ -51,19 +53,35 @@ func (m Model) suggestionMarks() []string {
 // usage figure that moved is not a change, and a picker that has not
 // answered yet names none (suggest spec §9.4).
 func (m Model) rowReadsDifferently(id string) bool {
-	now, own := m.form.RowText(id), m.landing.ownRows[id]
+	now, own := m.rowReading(id), m.landing.ownRows[id]
 	if id == accountRowID {
 		return accountReadsDifferently(now, own)
 	}
 	return now != own
 }
 
+// rowReading is what the row id says, for comparing with the user's own
+// form. The title and project rows draw their input in place of their value
+// while focused, so they are read by value: focus must not move a mark.
+func (m Model) rowReading(id string) string {
+	switch id {
+	case "title":
+		return m.title.Value()
+	case "dir":
+		return m.dir.Value()
+	}
+	return m.form.RowText(id)
+}
+
 // accountReadsDifferently reports whether the account row now names another
-// account than own did. A bare `auto` names none: the picker has not
-// answered for the new project yet.
+// account than own did. A bare `auto` names none: a picker that had not
+// answered, then or now, leaves nothing to compare.
 func accountReadsDifferently(now, own string) bool {
-	named := accountNamed(now)
-	return named != form.AccountAutoLabel && named != accountNamed(own)
+	named, ownNamed := accountNamed(now), accountNamed(own)
+	if named == form.AccountAutoLabel || ownNamed == form.AccountAutoLabel {
+		return false
+	}
+	return named != ownNamed
 }
 
 // accountRowID is the account row's section ID.
@@ -83,6 +101,11 @@ func accountNamed(row string) string {
 // space), and the account the options, which the picker is asked with.
 func (m Model) landingOwnsRow(id string) bool {
 	followsProject := m.undoMovesProject()
+	// The options follow the project only while the agent and every option
+	// are as they were at the landing, and are the suggestion's only while
+	// the agent is the kind they were suggested for.
+	optionsFollowProject := followsProject && !m.agentTouched && m.optionsTouched() == m.landing.optionsTouched
+	optionsSuggested := m.agent.Value() == m.landing.optionsKind && len(m.suggestedOptions()) > 0
 	switch id {
 	case "title":
 		return m.landing.titleSuggested
@@ -92,7 +115,7 @@ func (m Model) landingOwnsRow(id string) bool {
 		branchFromTitle := m.landing.titleSuggested && !m.worktree.BranchTouched()
 		return followsProject || m.worktreeIsSuggested() || branchFromTitle
 	case "options":
-		return len(m.suggestedOptions()) > 0 || (followsProject && !m.agentTouched)
+		return optionsSuggested || optionsFollowProject
 	case "agent":
 		return followsProject && !m.agentTouched
 	case "placement":
@@ -100,7 +123,7 @@ func (m Model) landingOwnsRow(id string) bool {
 	case "machine":
 		return followsProject && !m.mach.touched
 	case accountRowID:
-		follows := followsProject || len(m.suggestedOptions()) > 0
+		follows := followsProject || optionsSuggested
 		return follows && m.accountChoice() == m.landing.accountChoice
 	}
 	return false
@@ -120,6 +143,19 @@ func (m Model) accountChoice() string {
 	return m.account.Pin() + accountChoiceSeparator + auto
 }
 
+// optionsTouched names the options of the agent on the row that were
+// changed by hand, in one string.
+func (m Model) optionsTouched() string {
+	kind := m.agent.Value()
+	var touched []string
+	for _, name := range []string{agentopts.ModelOption, agentopts.EffortOption, permissionModeOption} {
+		if m.options.Touched(kind, name) {
+			touched = append(touched, name)
+		}
+	}
+	return kind + accountChoiceSeparator + strings.Join(touched, ",")
+}
+
 // captureOwnRows reads every row of the user's own form, before a landing
 // moves anything. On top of an earlier suggestion whose undo moved the
 // project back, the account row still names the account of that
@@ -127,7 +163,7 @@ func (m Model) accountChoice() string {
 func (m Model) captureOwnRows(replaced map[string]string, accountRowLags bool) map[string]string {
 	rows := map[string]string{}
 	for _, id := range m.form.SectionIDs() {
-		rows[id] = m.form.RowText(id)
+		rows[id] = m.rowReading(id)
 	}
 	if accountRowLags {
 		if own, ok := replaced[accountRowID]; ok {

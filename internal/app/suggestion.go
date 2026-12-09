@@ -121,10 +121,12 @@ type landing struct {
 	replacedOptions map[string]string
 
 	// ownRows are the rows of the user's own form as they read when it
-	// landed, and accountChoice the account row's choice once landed, which
-	// the marks are decided by (suggestmarks.go).
-	ownRows       map[string]string
-	accountChoice string
+	// landed, accountChoice the account row's choice once landed, and
+	// optionsTouched the options changed by hand by then: the marks are
+	// decided by them (suggestmarks.go).
+	ownRows        map[string]string
+	accountChoice  string
+	optionsTouched string
 
 	// What the user did since that no value or touched flag shows: an issue
 	// can give a branch without a title, and a placement touched before the
@@ -289,11 +291,12 @@ func (m Model) landSuggestion(s suggestion) (Model, tea.Cmd, suggestionOutcome) 
 
 	focusWasEnabled := m.form.FocusedEnabled()
 	replacesLanding := m.landing.active
-	replacedOwnRows := m.landing.ownRows
+	replaced := m.landing
 	projectReplaced, checks := m.putBackOwnForm()
 	// The account row follows the picker, which answers for the project put
-	// back only later: until then it reads as the replaced landing left it.
-	accountRowLags := projectReplaced
+	// back only later: until then it reads as the replaced landing left it,
+	// unless the user has set the account since.
+	accountRowLags := projectReplaced && m.accountChoice() == replaced.accountChoice
 	if moves && s.check.req.key == m.dir.Value() {
 		// Back on the user's own project, which their own form answers for.
 		// Only when its check never answered is this one needed. It is then
@@ -309,7 +312,11 @@ func (m Model) landSuggestion(s suggestion) (Model, tea.Cmd, suggestionOutcome) 
 	// undoing any other landing does: a branch list that failed since would
 	// otherwise stay failed (review 3 of #417, finding 1).
 	next := landing{active: true, own: m.captureOwnForm(), movedProject: moves || projectReplaced}
-	next.ownRows = m.captureOwnRows(replacedOwnRows, accountRowLags)
+	// The rows that follow from others (the placement from the worktree, an
+	// inert row from the project) are settled first, as followRows would
+	// settle them for the form undo leaves.
+	m.syncDerivedInertness()
+	next.ownRows = m.captureOwnRows(replaced.ownRows, accountRowLags)
 	if moves {
 		checks = m.moveProject(*s.check)
 		projectReplaced = true
@@ -324,6 +331,7 @@ func (m Model) landSuggestion(s suggestion) (Model, tea.Cmd, suggestionOutcome) 
 		return m, nil, suggestionChangesNothing
 	}
 	next.accountChoice = m.accountChoice()
+	next.optionsTouched = m.optionsTouched()
 	m.landing = next
 	follow := m.followRows(projectReplaced, focusWasEnabled)
 	return m, tea.Batch(checks, valueCmd, follow), suggestionLanded
