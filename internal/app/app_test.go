@@ -447,6 +447,8 @@ type testSetup struct {
 	// HostColorsDone is Setup's own field, for the ⌃R⌃R path that carries
 	// #347's answer forward instead of asking again.
 	HostColorsDone bool
+	// Suggest stands in for internal/suggest's disk and model (Deps.Suggest).
+	Suggest suggestSource
 }
 
 // testHomeDir is the home every test model collapses paths against. It is
@@ -517,6 +519,7 @@ func newTestModel(t *testing.T, s testSetup) Model {
 			RepoConfig: s.RepoConfig,
 			Picker:     s.Picker,
 			Prober:     s.Prober,
+			Suggest:    s.Suggest,
 		},
 		Ctx:                s.Ctx,
 		Config:             cfg,

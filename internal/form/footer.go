@@ -210,6 +210,15 @@ func zoneRungs(zone FocusZone) []string {
 // title's own rung, v2 spec §4's mockup), and what is left is the row
 // move and the clear gesture -- the two keys nothing else on screen
 // mentions.
+// promptSuggestRungs are the prompt's rungs with a `[suggest]` table, which
+// offers `⌃G suggest` there (suggest spec §9.2). The narrowest still keeps
+// ⌃J, for zoneRungs' reason: ↵ creates from the prompt.
+var promptSuggestRungs = []string{
+	"⌃G suggest · ⌃J newline · ⌃X keep or reap",
+	"⌃G suggest · ⌃J newline",
+	"⌃J newline",
+}
+
 func tailRungs(armed bool) []string {
 	clearHint := "⌃R clear"
 	if armed {

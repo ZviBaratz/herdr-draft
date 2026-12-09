@@ -161,6 +161,12 @@ func newUndecoratedTextarea() textarea.Model {
 // measured contrast floor against the ground it sits on
 // (internal/theme/contrast_test.go), and an answer for the cursor it hides.
 //
+// ⌃G has a second reason to stay off: the form's key grammar binds it to
+// asking for a suggestion (suggest spec §9.2, keys.go's MapKey), and it is
+// free in every row only because this switches select-all off. Turning
+// selection back on would take ⌃G from the prompt, the row it is pressed in
+// most.
+//
 // The word motions v2.2.0 bound in the same release stay on: ⌃←/⌃→ move by
 // a word and ⌃⌫/⌃⌦ delete one, the same four chords the title row's
 // textinput binds.

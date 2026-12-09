@@ -226,6 +226,11 @@ type Deps struct {
 	// that no test in it performs real I/O against something it did not
 	// create.
 	RepoConfig func(repoRoot string) config.RepoConfig
+	// Suggest is internal/suggest's disk and process side: the map, the
+	// project list, the suggester (suggest spec §5, §6). nil means the
+	// package itself; a test hands in a fake, so that no model is called and
+	// no directory has to exist.
+	Suggest suggestSource
 }
 
 // Env is the plugin-invocation environment Bootstrap needs, read from the
@@ -255,8 +260,11 @@ type Setup struct {
 	// once at startup. Its zero value means "no memory yet", which is what
 	// a first run, an unreadable file and an unknown schema version all
 	// look like -- see config.LoadProjects.
-	Projects     config.Projects
-	StateDir     string
+	Projects config.Projects
+	StateDir string
+	// ConfigDir is $HERDR_PLUGIN_CONFIG_DIR, where a suggestion reads the
+	// user's project map (suggest spec §5.1). "" reads none.
+	ConfigDir    string
 	Workspaces   []herdrc.WorkspaceInfo
 	ClauthStatus clauth.Status
 	LinearCache  []linear.Issue
@@ -550,6 +558,7 @@ func Bootstrap(env Env, runner herdrc.Runner, clauthSrc clauthSource, gitSrc git
 		Projects:           projects,
 		Palette:            palette,
 		StateDir:           env.StateDir,
+		ConfigDir:          env.ConfigDir,
 		Workspaces:         workspaces,
 		ClauthStatus:       clauthStatus,
 		LinearCache:        linearCache,
@@ -890,6 +899,10 @@ type reqVersions struct {
 	// a ⌃R⌃R rebuild issues its own while the discarded form's is out.
 	machine     int
 	machineList int
+	// suggest is a suggestion's (suggest spec §9.2): each ask carries the
+	// next one, and stopping, dropping or replacing an ask moves it on, so
+	// an answer already on its way can no longer land.
+	suggest int
 }
 
 // superseded is what a ⌃R⌃R rebuild starts from: every counter one past
@@ -920,6 +933,7 @@ func (v reqVersions) superseded() reqVersions {
 		baseBehind:  v.baseBehind + 1,
 		machine:     v.machine + 1,
 		machineList: v.machineList + 1,
+		suggest:     v.suggest + 1,
 	}
 }
 
@@ -935,6 +949,9 @@ type Model struct {
 	state    config.State
 	ctx      herdrc.Context
 	stateDir string
+	// configDir is Setup.ConfigDir, kept for a suggestion's project map and
+	// for handleClearRequested's rebuild.
+	configDir string
 	// homeDir is retained purely so handleClearRequested's rebuild through
 	// New can hand it back (see Setup.HomeDir); nothing else reads it.
 	homeDir string
@@ -1020,6 +1037,10 @@ type Model struct {
 	// leaves it, since there is nothing to tune -- means the constant. See
 	// checkBudget, the one place either is read.
 	checkDeadline time.Duration
+	// askDeadline overrides suggest.Limit for one ask (askLimit), as
+	// checkDeadline does blockingCheckDeadline: zero, in production, is the
+	// limit itself.
+	askDeadline time.Duration
 
 	// submitHeld is a submit waiting for something. Four of the six are
 	// ahead of validation because validation reads their verdicts: #202's
@@ -1294,6 +1315,9 @@ type Model struct {
 	// spec §9, suggestion.go). Its zero value is a form with none, which is
 	// what a ⌃R⌃R rebuild starts from.
 	landing landing
+	// ask is the suggestion being asked for, and what the footer says
+	// about suggesting (suggest spec §9.2, §9.5 to §9.7, suggestask.go).
+	ask askState
 
 	// appliedWorktreeOn/appliedPlacement/appliedAgentKind are what the APP
 	// itself last put in those three fields (snapshotAppliedDefaults). The
@@ -1476,6 +1500,7 @@ func New(s Setup) Model {
 		projects:     s.Projects,
 		ctx:          s.Ctx,
 		stateDir:     s.StateDir,
+		configDir:    s.ConfigDir,
 		homeDir:      s.HomeDir,
 		deps:         s.Deps,
 		workspaces:   s.Workspaces,
@@ -1731,7 +1756,8 @@ func New(s Setup) Model {
 		// v2 spec §8: "focus opens on title, not on the first enabled
 		// section" -- the whole point of the redesign is that the common
 		// session is open, type a title, Enter.
-		InitialFocusID: "title",
+		InitialFocusID: initialFocus(s.Config),
+		SuggestHint:    s.Config.Suggest.Configured,
 	})
 	m.refreshFormContext()
 	m.syncDerivedInertness()
@@ -1855,15 +1881,33 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case form.IssueChosenMsg:
 		return m.handleIssueChosen(msg)
 	case form.CancelMsg:
+		// The ask's call is killed now; runProgram's Shutdown waits for it,
+		// as it does for the picker (suggest spec §9.8).
+		m.endAsk()
 		return m, tea.Quit
 	case form.SubmitMsg:
-		return m.startSubmitRequest()
+		next, cmd, refused := m.guardCreate()
+		if refused {
+			return next, cmd
+		}
+		return next.startSubmitRequest()
 	case form.ClearRequestedMsg:
 		return m.handleClearRequested()
+	case form.SuggestKeyMsg:
+		return m.handleSuggestKey()
+	case askAnsweredMsg:
+		return m.handleAskAnswered(msg)
+	case askTickMsg:
+		return m.handleAskTick(msg)
+	case askOwnCheckedMsg:
+		return m.handleAskOwnChecked(msg)
 	case dirDebounceMsg:
 		return m.handleDirDebounce(msg)
 	case dirResultMsg:
-		return m.handleDirResult(msg)
+		next, cmd := m.handleDirResult(msg)
+		// An answer that waited for this check lands now (suggest spec §9.3).
+		next, landed := next.landPending()
+		return next, tea.Batch(cmd, landed)
 	case browseDebounceMsg:
 		return m.handleBrowseDebounce(msg)
 	case browseResultMsg:
@@ -1925,9 +1969,19 @@ func (m Model) routeToForm(msg tea.Msg) (Model, tea.Cmd) {
 	if m.submitResolving && !reachesAFrozenForm(msg) {
 		return m, nil
 	}
+	focusBefore := m.form.FocusedID()
+	key, isKey := msg.(tea.KeyPressMsg)
 	next, cmd := m.form.Update(msg)
 	m.form = next.(form.Model)
 	cmds := append(m.reactToChanges(), cmd)
+	if isKey {
+		m.noteKeyForLine(focusBefore)
+		if focusBefore == "prompt" && key.String() == "tab" {
+			var ask tea.Cmd
+			m, ask = m.promptTabbed()
+			cmds = append(cmds, ask)
+		}
+	}
 	return m, tea.Batch(cmds...)
 }
 
@@ -1961,6 +2015,7 @@ func (m Model) handleIssueChosen(msg form.IssueChosenMsg) (Model, tea.Cmd) {
 		m.title.SetTitle(iss.Title, true)
 		m.worktree.SetBranch(m.branchSuggestion(), true)
 		m.prompt.SetValue(RenderPromptTemplate(m.cfg.Linear.PromptTemplate, iss), true)
+		m.dropAskForIssue()
 	}
 	cmds := m.reactToChanges()
 	return m, tea.Batch(cmds...)
@@ -2901,6 +2956,10 @@ func (m Model) startSubmit(ops []plan.Op, in plan.Input) (Model, tea.Cmd) {
 // places a real WindowSizeMsg would reach, just synthesized instead of
 // waited for.
 func (m Model) handleClearRequested() (Model, tea.Cmd) {
+	// The call is killed rather than only ignored, since somebody is still
+	// paying for it; the rebuilt form's counter, one past this one, retires
+	// an answer already on its way (suggest spec §9.8).
+	m.endAsk()
 	fresh := New(Setup{
 		Deps:         m.deps,
 		Ctx:          m.ctx,
@@ -2909,6 +2968,7 @@ func (m Model) handleClearRequested() (Model, tea.Cmd) {
 		Projects:     m.projects,
 		Palette:      m.palette,
 		StateDir:     m.stateDir,
+		ConfigDir:    m.configDir,
 		Workspaces:   m.workspaces,
 		ClauthStatus: m.clauthStatus,
 		LinearCache:  m.linearIssues,

@@ -133,6 +133,11 @@ const (
 	// (same division of labor as Atrium: "The app performs the rebuild --
 	// it owns the config/profiles the pickers need").
 	ActionClear
+	// ActionSuggest is ⌃G, from any row: ask for a suggestion, stop one, or
+	// undo one (suggest spec §9.2, §9.5). Which of the three is the app's
+	// call, as the clear's rebuild is; the form only says the key was
+	// pressed.
+	ActionSuggest
 	// ActionToggle asks the current zone's own widget to flip its one
 	// toggle (only ever returned for ZonePrompt: the pane-reaper keep ·
 	// reap chips, reap spec §5.2). It is a grammar action rather than a key
@@ -322,6 +327,13 @@ func MapKey(msg tea.KeyPressMsg, zone FocusZone, armed bool) (KeyAction, bool) {
 		// prompt and a filled Title (it advances everywhere else), so
 		// Ctrl+S is the submit-from-anywhere shortcut.
 		return ActionSubmit, armed
+	case "ctrl+g":
+		// Suggest, from any row (suggest spec §9.2). Grammar and not the
+		// focused field's, so that no row's widget can take it as input.
+		// It is free in the prompt only because widgets/textarea.go
+		// switches off bubbles' select-all, which binds ⌃G: turn that back
+		// on and this key stops reaching the prompt's users.
+		return ActionSuggest, armed
 	case "ctrl+j":
 		// Newline-only, and only in the prompt: bubbles textarea's
 		// default InsertNewline binding is NOT this chord (only

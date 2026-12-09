@@ -61,10 +61,6 @@ func land(t *testing.T, m Model, s suggestion) (Model, tea.Cmd) {
 	return next, cmd
 }
 
-// permissionModeOption is the mode's name in agentopts' declaration, which
-// exports no constant for it.
-const permissionModeOption = "permission_mode"
-
 // apiForm is a form settled on apiRepo, its own project, whose memory differs
 // from webRepo's in every row that follows from a project.
 func apiForm(t *testing.T) Model {
@@ -121,6 +117,9 @@ func answerAll(t *testing.T, m Model, cmds ...tea.Cmd) Model {
 		if batch, ok := msg.(tea.BatchMsg); ok {
 			queue = append(queue, batch...)
 			continue
+		}
+		if _, isTick := msg.(askTickMsg); isTick {
+			continue // A wait's counter ticks for as long as it waits.
 		}
 		next, out := m.Update(msg)
 		m = next.(Model)
