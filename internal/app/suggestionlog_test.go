@@ -66,7 +66,9 @@ func valueOf(p *string) string {
 }
 
 func TestLog_ALandedAskRecordsItsTimeAnswerAndWhatItApplied(t *testing.T) {
-	m := suggestingForm(t, &fakeSuggest{answers: []suggest.Answer{planWeb}})
+	withReason := planWeb
+	withReason.Reason = "the export button is in the web app"
+	m := suggestingForm(t, &fakeSuggest{answers: []suggest.Answer{withReason}})
 	now := testClockNow
 	m.deps.Clock.Now = func() time.Time { return now }
 	m, askCmd := askNow(t, m)
@@ -81,7 +83,7 @@ func TestLog_ALandedAskRecordsItsTimeAnswerAndWhatItApplied(t *testing.T) {
 	if !entry.At.Equal(testClockNow) || entry.PromptStart != "the export button" || entry.Popup == "" {
 		t.Errorf("at %v, prompt %q, popup %q: want the ask's own", entry.At, entry.PromptStart, entry.Popup)
 	}
-	if entry.Answered == nil || entry.Answered.Project != webRepo || entry.Answered.Title != "Export button" || !entry.Answered.PlanFirst {
+	if entry.Answered == nil || *entry.Answered != (config.LoggedAnswer{Project: webRepo, Title: "Export button", PlanFirst: true, Reason: withReason.Reason}) {
 		t.Errorf("answered = %+v, want the answer as written", entry.Answered)
 	}
 	if valueOf(entry.Applied.Project) != webRepo || valueOf(entry.Applied.Title) != "Export button" || valueOf(entry.Applied.PermissionMode) != "plan" {
@@ -347,5 +349,154 @@ func TestLog_AWriteHandedOutKeepsItsOwnEntries(t *testing.T) {
 	}
 	if log.revision == log.handedOut {
 		t.Error("an unwritten change counts as written")
+	}
+}
+
+// --- review 1 of #421 -------------------------------------------------------
+
+// An ask that `on_tab` replaces is recorded as replaced, with its time.
+func TestLog_AnAskOnTabReplacedIsRecorded(t *testing.T) {
+	fake := holdingSuggest(planWeb, planWeb)
+	setup := testSetup{Suggest: fake}
+	setup.Config.Suggest.Configured = true
+	setup.Config.Suggest.OnTab = true
+	m := apiFormWith(t, setup)
+	m.form.FocusByID("prompt")
+	m = typeInto(t, m, "first prompt")
+	next, cmd := m.Update(key(tea.KeyTab, 0))
+	m = next.(Model)
+	answered := answerInBackground(t, cmd)
+	m.form.FocusByID("prompt")
+	m = typeInto(t, m, " edited")
+	next, cmd = m.Update(key(tea.KeyTab, 0))
+	m = next.(Model)
+	fake.awaitCallEnded(t)
+	awaitAnswer(t, answered)
+	runLogWrite(t, cmd)
+
+	asks := loggedAsks(m)
+	if len(asks) != 2 || asks[0].Outcome != config.AskReplaced || asks[0].ElapsedMS == nil || asks[1].Outcome != config.AskAsking {
+		t.Errorf("entries = %+v, want the first replaced with its time, and the second asking", asks)
+	}
+	close(fake.hold)
+}
+
+// An issue that replaced the prompt drops the ask about the old one.
+func TestLog_AnIssueThatReplacesThePromptDropsTheAsk(t *testing.T) {
+	setup := testSetup{Suggest: &fakeSuggest{answers: []suggest.Answer{planWeb}}}
+	setup.Config.Suggest.Configured = true
+	m := apiFormWith(t, setup)
+	issues := frameIssues()
+	m = update(t, m, form.IssueChosenMsg{Issue: &issues[0]})
+	m, _ = askNow(t, m)
+	m = update(t, m, form.IssueChosenMsg{Issue: &issues[1]})
+
+	if entry := onlyEntry(t, loggedAsks(m)); entry.Outcome != config.AskDropped || entry.ElapsedMS == nil {
+		t.Errorf("outcome %q, elapsed %v: want dropped, with its time", entry.Outcome, entry.ElapsedMS)
+	}
+}
+
+// An answer that waited for the row's own check is timed to its landing, not
+// to its arrival. The project was chosen during the wait, so no answer could
+// move it.
+func TestLog_AnAnswerThatWaitedIsTimedToItsLanding(t *testing.T) {
+	stay := suggest.Answer{Title: "Export button", PlanFirst: true}
+	m := suggestingForm(t, &fakeSuggest{answers: []suggest.Answer{stay}})
+	now := testClockNow
+	m.deps.Clock.Now = func() time.Time { return now }
+	m, askCmd := askNow(t, m)
+	checks := chooseProject(t, &m, webRepo)
+	now = now.Add(time.Second)
+	next, landing := m.Update(answerOf(t, askCmd))
+	m = next.(Model)
+	if m.ask.pendingWait != waitsForRowCheck {
+		t.Fatal("setup: the answer did not wait for the row's check")
+	}
+	now = now.Add(1500 * time.Millisecond)
+	m = answerAll(t, m, append(checks, landing)...)
+
+	entry := onlyEntry(t, loggedAsks(m))
+	if entry.Outcome != config.AskLanded || entry.ElapsedMS == nil || *entry.ElapsedMS != 2500 {
+		t.Errorf("outcome %q, elapsed %v: want landed after 2500 ms", entry.Outcome, entry.ElapsedMS)
+	}
+	created(t, m)
+	if entry := onlyEntry(t, loggedAsks(m)); entry.ProjectVerdict != config.ProjectByHand {
+		t.Errorf("verdict = %q, want by_hand", entry.ProjectVerdict)
+	}
+}
+
+// An answer that waited, and whose wait ran out, is a failure that keeps the
+// answer, written after the tick that ended it.
+func TestLog_AnAnswerWhoseWaitRanOutKeepsTheAnswer(t *testing.T) {
+	m := suggestingForm(t, &fakeSuggest{answers: []suggest.Answer{{Title: "Export button"}}})
+	now := testClockNow
+	m.deps.Clock.Now = func() time.Time { return now }
+	m, askCmd := askNow(t, m)
+	chooseProject(t, &m, webRepo)
+	m = update(t, m, answerOf(t, askCmd))
+	now = now.Add(suggest.Limit)
+	next, cmd := m.Update(askTickMsg{version: m.ask.version})
+	m = next.(Model)
+	runLogWrite(t, cmd)
+
+	entry := onlyEntry(t, loggedAsks(m))
+	if entry.Outcome != config.AskFailed || entry.Answered == nil || entry.ElapsedMS == nil || *entry.ElapsedMS != suggest.Limit.Milliseconds() {
+		t.Errorf("outcome %q, answered %+v, elapsed %v: want failed at the limit, with the answer", entry.Outcome, entry.Answered, entry.ElapsedMS)
+	}
+}
+
+// An answer that changed nothing is recorded as unchanged and applies
+// nothing. It is still the newer word on the prompt, and a later answer
+// supersedes it.
+func TestLog_AnUnchangedAnswerIsRecordedAndSuperseded(t *testing.T) {
+	m := suggestingForm(t, &fakeSuggest{answers: []suggest.Answer{{Project: apiRepo, Title: "x"}, planWeb}})
+	m.form.FocusByID("title")
+	m = typeInto(t, m, "mine")
+	m.form.FocusByID("prompt")
+	m, askCmd := askNow(t, m)
+	m = update(t, m, answerOf(t, askCmd))
+	entry := onlyEntry(t, loggedAsks(m))
+	if entry.Outcome != config.AskUnchanged || entry.Applied.Project != nil || entry.Applied.Title != nil {
+		t.Fatalf("outcome %q, applied %+v: want unchanged, applying nothing", entry.Outcome, entry.Applied)
+	}
+
+	m = typeInto(t, m, " again")
+	m, askCmd = askNow(t, m)
+	m = update(t, m, answerOf(t, askCmd))
+	if asks := loggedAsks(m); len(asks) != 2 || !asks[0].IsSuperseded || asks[1].Outcome != config.AskLanded {
+		t.Errorf("entries = %+v, want the unchanged one superseded by the landing", asks)
+	}
+}
+
+// A project chosen by hand is not the answer's to name, so an answer that
+// named none for it is by_hand rather than blank.
+func TestLog_ABlankAnswerForAProjectChosenByHandIsByHand(t *testing.T) {
+	m := suggestingForm(t, &fakeSuggest{answers: []suggest.Answer{{Title: "x"}}})
+	checks := chooseProject(t, &m, webRepo)
+	m = answerAll(t, m, checks...)
+	m.form.FocusByID("prompt")
+	m, askCmd := askNow(t, m)
+	m = update(t, m, answerOf(t, askCmd))
+	created(t, m)
+
+	if entry := onlyEntry(t, loggedAsks(m)); entry.ProjectVerdict != config.ProjectByHand {
+		t.Errorf("verdict = %q, want by_hand", entry.ProjectVerdict)
+	}
+}
+
+// The create's write is the popup's last word: a write the Model hands out
+// later, landing first, does not keep it from finishing the entry.
+func TestLog_TheCreatesWriteIsFinal(t *testing.T) {
+	m := suggestingForm(t, &fakeSuggest{answers: []suggest.Answer{planWeb}})
+	m, askCmd := askNow(t, m)
+	m = update(t, m, answerOf(t, askCmd))
+	finish := m.suggestionLog.createdWrite(m.stateDir, m.buildPlanInput(), m.rowProject())
+	m.suggestionLog.open(testClockNow, "a later ask")
+	later := m.suggestionLog.write(m.stateDir)
+	later()
+	finish()
+
+	if asks := loggedAsks(m); len(asks) != 1 || asks[0].ProjectVerdict != config.ProjectSuggested {
+		t.Errorf("entries = %+v, want the create's write kept", asks)
 	}
 }

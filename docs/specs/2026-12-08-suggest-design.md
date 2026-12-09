@@ -812,10 +812,11 @@ Suggestions accepted as they were are not recorded.
 > - **Its own file.** The log is `suggestion-log.json` in the state
 >   directory. `suggestions.json` stays the map skill's input, holding only
 >   corrections, so what the skill learns from does not change.
-> - **One entry an ask**, written when the ask starts and again when it ends:
->   when it was asked, the first 200 characters of its prompt, its outcome,
->   and the milliseconds from the ask (`⌃G` or `on_tab`) to its end, on the
->   app's clock. The outcome is `landed` or `unchanged` when the answer
+> - **One entry an ask**, written when the ask starts and again when it ends.
+>   A `⌃G` that asks nothing, on an empty prompt or while a create is held,
+>   is no ask and leaves none. The entry holds when it was asked, the first
+>   200 characters of its prompt, its outcome, and the milliseconds from the
+>   ask (`⌃G` or `on_tab`) to its end, on the app's clock. The outcome is `landed` or `unchanged` when the answer
 >   reached the rows, and the time is then the time from key to rows, the
 >   account pick and the project's check included. Otherwise it is `failed`,
 >   with the reason the footer gave, `stopped` by `⌃G`, `replaced` by a
@@ -996,10 +997,11 @@ owner decides what happens next, and nothing is released until then.
 > **Amended, #421 (2026-12-09).** The trial counts the owner's ordinary
 > launches from the log in §11's #421 note, not prompts typed for it: the
 > project a session is created in is the right one, as §3.1 scored its
-> thirteen, and a blank answer is counted apart. The totals are the asks
-> with a create, how many were created in the project the answer named, how
-> many named none, and the middle time from key to rows of the answers that
-> landed.
+> thirteen. A blank answer stays in the count as a miss, as it did there,
+> and a project chosen by hand is left out of it, since no answer may move
+> one (§10.1). The totals are the asks with a create, how many were created
+> in the project the answer named, how many named none, how many were chosen
+> by hand, and the middle time from key to rows of the answers that landed.
 
 ## 18. Amended text, itemised
 

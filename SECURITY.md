@@ -261,13 +261,13 @@ the first 200 characters of the prompt. It keeps the last 100 entries.
 `suggestion-log.json` beside it notes every ask: the first 200 characters of
 its prompt, the answer, how long it took, and what a create from it made. It
 keeps the last 200. Only you can read either, herdr-draft never sends them
-anywhere, and deleting them is safe. The `map-projects` skill
-reads it, and your projects' `CLAUDE.md`, README, listing and git remote,
-inside an agent session you start yourself, which sends what it reads to
-that session's model as any session does. It saves the map only with your
-approval, and is told to leave secrets, email addresses and people's names
-out of it, since the map goes with every suggestion
-([docs/suggester.md](docs/suggester.md), design §11 and §12).
+anywhere, and deleting them is safe. The `map-projects` skill reads
+`suggestions.json`, never the log, and your projects' `CLAUDE.md`, README,
+listing and git remote, inside an agent session you start yourself, which
+sends what it reads to that session's model as any session does. It saves
+the map only with your approval, and is told to leave secrets, email
+addresses and people's names out of it, since the map goes with every
+suggestion ([docs/suggester.md](docs/suggester.md), design §11 and §12).
 
 ### What it does not do
 

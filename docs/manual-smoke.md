@@ -2037,8 +2037,9 @@ counts ordinary launches, not prompts typed for it: each ask leaves an entry
 in `suggestion-log.json` in the state directory, and a create finishes the
 entry of the answer it was made from (§11's #421 note). This command prints
 the trial's totals from it, and no prompt, title or project. It needs `jq`.
-Put a date such as `2026-12-10` in `since` to count from that day; `""`
-counts every entry.
+Put a UTC date or time such as `2026-12-10` or `2026-12-10T06:00` in
+`since` to count from then, since the log's times are UTC; `""` counts
+every entry.
 
 ```bash
 jq -r --arg since "" '
@@ -2057,13 +2058,16 @@ jq -r --arg since "" '
     "  the answer named no project: \($created | count("blank"))",
     "  created in another project: \($created | count("elsewhere"))",
     "  the project was chosen by hand: \($created | count("by_hand"))",
+    "count for the trial: \($created | count("suggested")) of \(($created | length) - ($created | count("by_hand"))), leaving out the projects chosen by hand",
     "key to rows, middle of the \($times | length) answers that landed: \($times | median)"
 ' "${XDG_STATE_HOME:-$HOME/.local/state}/herdr/plugins/zvibaratz.draft/suggestion-log.json"
 ```
 
-**Expected:** seven lines of counts. The trial passes when "created in the
-suggested project" is at least two thirds of "asks with a create", over 20
-or more, and the middle time is under 3000 ms. An ask counts once, under the
+**Expected:** eight lines of counts. The trial passes when its count is at
+least two thirds, out of 20 or more, and the middle time is under 3000 ms.
+The count leaves out a project chosen by hand, which no answer may move
+(suggest spec §10.1), and keeps a blank answer as a miss, as §3.1 counted
+its blanks. An ask counts once, under the
 outcome it ended with: `landed`, `unchanged`, `failed`, `stopped`,
 `replaced`, `dropped`, or `asking` for one the popup closed on. Only answers
 that reached the rows have a time from key to rows. `internal/config`'s

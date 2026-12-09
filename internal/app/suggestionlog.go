@@ -1,6 +1,7 @@
 package app
 
 import (
+	"math"
 	"slices"
 	"time"
 
@@ -173,12 +174,18 @@ func (l *suggestionLog) write(stateDir string) tea.Cmd {
 	}
 }
 
+// finalRevision is the revision a create's write carries: the popup's last
+// word on its entries. It runs on a copy of the log, so the Model's own
+// revision does not move, and a revision one past it could meet a later
+// write of the Model's carrying the same number, of which Save keeps only the
+// first to land.
+const finalRevision = math.MaxInt
+
 // createdWrite is the write that finishes the entry of the answer a create
 // was compared with: what created made in createdProject (a rowProject), and
 // where that was against what the answer named. nil with no such answer.
-// Called on a value, the Model keeps its entries as they were; the popup
-// closes once this has run, and the revision it writes is newer than any
-// the Model can still hand out.
+// Called on a value, the Model keeps its entries as they were, and
+// finalRevision keeps any write it hands out later from undoing this one.
 func (l suggestionLog) createdWrite(stateDir string, created plan.Input, createdProject string) func() {
 	if !l.hasApplied || stateDir == "" {
 		return nil
@@ -188,8 +195,8 @@ func (l suggestionLog) createdWrite(stateDir string, created plan.Input, created
 	l.change(l.appliedIndex, func(entry *config.LoggedAsk) {
 		entry.Created, entry.ProjectVerdict = made, verdict
 	})
-	writer, revision, asks := l.writer, l.revision, l.asks
-	return func() { _ = writer.Save(stateDir, revision, asks) }
+	writer, asks := l.writer, l.asks
+	return func() { _ = writer.Save(stateDir, finalRevision, asks) }
 }
 
 // loggedApplied is applied under the answer's names.

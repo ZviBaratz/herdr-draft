@@ -41,10 +41,12 @@ func TestSaveSuggestionLogReplacesOnlyItsOwnPopupsEntries(t *testing.T) {
 	for _, entry := range entries {
 		outcomes = append(outcomes, string(entry.Outcome))
 	}
-	if got, want := strings.Join(outcomes, " "), "failed landed asking"; got != want {
-		t.Fatalf("outcomes = %q, want %q: the other popup's entry kept, this one's replaced", got, want)
+	// The first popup's entries came back at the end, and are put back in
+	// the order they were asked.
+	if got, want := strings.Join(outcomes, " "), "landed failed asking"; got != want {
+		t.Fatalf("outcomes = %q, want %q: the other popup's entry kept, this one's replaced, in the order asked", got, want)
 	}
-	if entries[0].Popup == entries[1].Popup || entries[1].Popup != entries[2].Popup || entries[1].Popup == "" {
+	if entries[0].Popup == entries[1].Popup || entries[0].Popup != entries[2].Popup || entries[0].Popup == "" {
 		t.Errorf("popups %q %q %q: want each entry stamped with its own popup", entries[0].Popup, entries[1].Popup, entries[2].Popup)
 	}
 	info, err := os.Stat(filepath.Join(dir, suggestionLogFileName))
@@ -139,9 +141,10 @@ func documentedTotalsCommand(t *testing.T) string {
 	return block
 }
 
-// The log the totals command is tested on: two popups that created, one
-// whose answer named no project, one that failed and one closed while
-// asking, and one created in another project weeks before.
+// The log the totals command is tested on: a popup that created after a
+// second ask, one whose answer named no project, one that failed and was
+// closed while asking, one created in another project, one whose project was
+// chosen by hand, and one created weeks before.
 func totalsFixture() map[*SuggestionLogWriter][]LoggedAsk {
 	secret := func(entry LoggedAsk, project string) LoggedAsk {
 		entry.PromptStart = "a secret prompt"
@@ -168,6 +171,7 @@ func totalsFixture() map[*SuggestionLogWriter][]LoggedAsk {
 		NewSuggestionLogWriter(): {timed(loggedAt(4, AskFailed), 500), loggedAt(5, AskAsking)},
 		NewSuggestionLogWriter(): {created(timed(secret(loggedAt(6, AskUnchanged), "/secret/fourth"), 4000), "/secret/fifth", ProjectElsewhere)},
 		NewSuggestionLogWriter(): {created(weeksBefore, "/secret/old", ProjectSuggested)},
+		NewSuggestionLogWriter(): {created(timed(secret(loggedAt(7, AskLanded), "/secret/sixth"), 1500), "/secret/sixth", ProjectByHand)},
 	}
 }
 
@@ -191,21 +195,23 @@ func TestTheDocumentedTotalsCommand(t *testing.T) {
 	tests := []struct {
 		name, command, want string
 	}{
-		{"every entry", command, `asks: 7 (asking 1, failed 1, landed 4, unchanged 1)
-asks with a create: 4
+		{"every entry", command, `asks: 8 (asking 1, failed 1, landed 5, unchanged 1)
+asks with a create: 5
   created in the suggested project: 2
   the answer named no project: 1
   created in another project: 1
-  the project was chosen by hand: 0
-key to rows, middle of the 5 answers that landed: 3000 ms
+  the project was chosen by hand: 1
+count for the trial: 2 of 4, leaving out the projects chosen by hand
+key to rows, middle of the 6 answers that landed: 2500 ms
 `},
-		{"since a day", strings.Replace(command, `--arg since ""`, `--arg since "2026-12-01"`, 1), `asks: 6 (asking 1, failed 1, landed 3, unchanged 1)
-asks with a create: 3
+		{"since a day", strings.Replace(command, `--arg since ""`, `--arg since "2026-12-01"`, 1), `asks: 7 (asking 1, failed 1, landed 4, unchanged 1)
+asks with a create: 4
   created in the suggested project: 1
   the answer named no project: 1
   created in another project: 1
-  the project was chosen by hand: 0
-key to rows, middle of the 4 answers that landed: 2500 ms
+  the project was chosen by hand: 1
+count for the trial: 1 of 3, leaving out the projects chosen by hand
+key to rows, middle of the 5 answers that landed: 2000 ms
 `},
 	}
 	for _, tt := range tests {

@@ -171,8 +171,9 @@ func NewSuggestionLogWriter() *SuggestionLogWriter {
 }
 
 // Save replaces this popup's entries in the log with asks, unless a revision
-// at least as new has been given already. The file keeps the newest 200
-// entries and is written whole, atomically, with mode 0600
+// at least as new has been given already. The entries are put in the order
+// they were asked, since a popup's own come back at the end, so the file
+// keeps the 200 asked last. It is written whole, atomically, with mode 0600
 // (writeFileAtomic). A log that could not be read starts again from asks.
 //
 // Two popups saving at the same moment can lose one's change, as two creates
@@ -196,6 +197,7 @@ func (w *SuggestionLogWriter) Save(stateDir string, revision int, asks []LoggedA
 		ask.Popup = w.popup
 		entries = append(entries, ask)
 	}
+	slices.SortStableFunc(entries, func(a, b LoggedAsk) int { return a.At.Compare(b.At) })
 	if excess := len(entries) - maxLoggedAsks; excess > 0 {
 		entries = entries[excess:]
 	}
