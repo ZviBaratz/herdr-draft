@@ -263,6 +263,51 @@ func TestClaude_Failures(t *testing.T) {
 	})
 }
 
+// TestCallFailure_NoneWithoutAReport: a call that never started, or that its
+// context ended, is no CallFailure, so it never makes the popup pick another
+// account (suggest spec §8.3). A timed-out or stopped call would otherwise
+// cost a recorded pick each time.
+func TestCallFailure_NoneWithoutAReport(t *testing.T) {
+	exitedThree := exec.Command("sh", "-c", "exit 3").Run()
+	for _, tc := range []struct {
+		name           string
+		runErr, ctxErr error
+	}{
+		{"never started", os.ErrPermission, nil},
+		{"killed by the limit", exitedThree, context.DeadlineExceeded},
+		{"killed by a stop", exitedThree, context.Canceled},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := readRunError("x", tc.runErr, tc.ctxErr)
+			var failure *CallFailure
+			if err == nil || errors.As(err, &failure) {
+				t.Errorf("readRunError = %v, a CallFailure: %v", err, errors.As(err, &failure))
+			}
+		})
+	}
+	t.Run("a real claude out of time", func(t *testing.T) {
+		stubClaude(t, `exec sleep 5`)
+		ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+		defer cancel()
+		_, err := mustNew(t, config.Config{}, realDir(t), "").Suggest(ctx, privateQuestion())
+		var failure *CallFailure
+		if err == nil || errors.As(err, &failure) {
+			t.Errorf("err = %v, a CallFailure: %v", err, errors.As(err, &failure))
+		}
+	})
+}
+
+// TestCommand_AnExitIsACallFailure: a command's non-zero exit is a
+// CallFailure, as the type's doc says.
+func TestCommand_AnExitIsACallFailure(t *testing.T) {
+	path, _ := stubProgram(t, "my-suggester", `exit 2`)
+	_, err := mustNew(t, commandConfig(path), realDir(t), "").Suggest(context.Background(), privateQuestion())
+	var failure *CallFailure
+	if !errors.As(err, &failure) {
+		t.Errorf("err = %v, not a CallFailure", err)
+	}
+}
+
 // TestRules: the text is whole, carries the spawn skill's guidance, and says
 // the three things suggest spec §8.2 asks of it.
 func TestRules(t *testing.T) {

@@ -32,8 +32,9 @@ import (
 // The pick is kept for the popup, a ⌃R⌃R clear included, and made again only
 // after `claude` reported a call on it failed (suggest.CallFailure): that is
 // how an account that ran out in between is replaced. A `claude` that is not
-// on PATH, or an answer that is not JSON, says nothing against the account. A pick is not stopped by ⌃G, only by quitting, so its answer
-// is never wasted: it lands, unversioned, for the next ask.
+// on PATH, or an answer that is not JSON, says nothing against the account.
+// A pick is not stopped by ⌃G, only by quitting, so its answer is never
+// wasted: it lands, unversioned, for the next ask.
 
 // suggestAccount is the pool's account for this popup.
 type suggestAccount struct {

@@ -66,7 +66,7 @@ func TestReview419_QuitKillsThePick(t *testing.T) {
 	m.deps.Lifetime = lt
 	m, cmd := askNow(t, m)
 	done := make(chan struct{})
-	go func() { _ = messageOf[suggestPickedMsg](t, cmd); close(done) }()
+	go func() { defer close(done); runCmds(cmd) }()
 	time.Sleep(50 * time.Millisecond)
 	next, _ := m.Update(form.CancelMsg{})
 	_ = next
@@ -110,9 +110,9 @@ func TestReview419_AClearDuringAPickPicksOnce(t *testing.T) {
 // picked again, and with claude missing every ⌃G cost a recorded pick.
 func TestReview419_AFailureNotTheAccountsKeepsIt(t *testing.T) {
 	for name, callErr := range map[string]error{
-		"not JSON":       suggest.ErrNotJSON,
-		"not on PATH":    errors.New("claude is not on PATH"),
-		"wrapped stderr": fmt.Errorf("could not run claude: %w", errors.New("permission denied")),
+		"not JSON":      suggest.ErrNotJSON,
+		"not on PATH":   errors.New("claude is not on PATH"),
+		"never started": fmt.Errorf("could not run claude: %w", errors.New("permission denied")),
 	} {
 		t.Run(name, func(t *testing.T) {
 			pool := &poolPicker{}
@@ -127,5 +127,21 @@ func TestReview419_AFailureNotTheAccountsKeepsIt(t *testing.T) {
 				t.Errorf("%d real picks: the failure dropped the account", n)
 			}
 		})
+	}
+}
+
+// runCmds runs cmd and what it batches, dropping their messages. It takes no
+// *testing.T, so a goroutine may call it.
+func runCmds(cmd tea.Cmd) {
+	queue := []tea.Cmd{cmd}
+	for len(queue) > 0 {
+		next := queue[0]
+		queue = queue[1:]
+		if next == nil {
+			continue
+		}
+		if batch, ok := next().(tea.BatchMsg); ok {
+			queue = append(queue, batch...)
+		}
 	}
 }

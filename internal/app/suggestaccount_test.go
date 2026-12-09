@@ -557,10 +557,10 @@ func (failingSuggest) Suggest(ctx context.Context, _ suggest.Question) (suggest.
 	return suggest.Answer{}, &suggest.CallFailure{Reason: errors.New("Claude AI usage limit reached")}
 }
 
-// TestRunAsk_OnlyACallThatFailedCountsAgainstTheAccount: a call stopped by
-// its context says nothing about the account. Through the popup, the bound's
-// own answer usually wins that race, so the rule is pinned here. A failure
-// claude did not report itself counts no more (TestReview419_*).
+// TestRunAsk_OnlyACallThatFailedCountsAgainstTheAccount: runAsk counts a
+// suggest.CallFailure against the account, and nothing else. That a stopped
+// or timed-out call is never a CallFailure is internal/suggest's to pin
+// (TestCallFailure_NoneWithoutAReport).
 func TestRunAsk_OnlyACallThatFailedCountsAgainstTheAccount(t *testing.T) {
 	source := failingSuggest{&fakeSuggest{listed: []suggest.Project{{Path: apiRepo}}}}
 	request := askRequest{accountConfigDir: poolConfigDir, own: ownValues{project: apiRepo, agentKind: claudeKind}}
