@@ -556,6 +556,11 @@ silently.
 > gains a `[suggest]` table, and the config directory a `projects.md`, the
 > user's own description of their projects. herdr-draft only reads it.
 
+> **Extended, suggest spec §11 (#420, 2026-12-09).** The state directory
+> gains `suggestions.json`, the record of corrections: what a create changed
+> of the last suggestion, at most 100 entries, mode `0600`, loss-tolerant
+> like the rest.
+
 ## 13. Error handling
 
 - Every widget owns an inline verdict/status line (bounded width); toasts

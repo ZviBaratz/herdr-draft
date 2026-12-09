@@ -273,7 +273,7 @@ These are known and understood. Please read them before filing a bug.
 herdr-draft keeps a little state in its state directory,
 `${XDG_STATE_HOME:-$HOME/.local/state}/herdr/plugins/zvibaratz.draft`. All of
 it is safe to delete: you lose your remembered defaults, the cached issue
-list and any saved prompt, and nothing else.
+list, any saved prompt and the record of corrections, and nothing else.
 
 | File | What it holds |
 |---|---|
@@ -281,4 +281,5 @@ list and any saved prompt, and nothing else.
 | `last-used.json` | the agent kind, placement and worktree toggle from your last successful create anywhere |
 | `projects.json` | the same, plus the base, for each repository, keyed by its root so a linked worktree shares its repository's entry. Keeps the 50 most recently used |
 | `linear-cache.json` | the last Linear issue list, drawn at once while the key resolves and a fresh one loads, and kept pickable if either fails |
+| `suggestions.json` | where a create differed from what a suggestion put on the form, with the start of its prompt, for the `map-projects` skill ([Suggestions](suggester.md#learning-from-your-corrections)). Keeps the last 100, readable only by you |
 | `unsent-prompt.txt` | the last prompt that could not be delivered, kept for pasting by hand. Replaced by the next one |

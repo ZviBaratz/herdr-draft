@@ -115,6 +115,10 @@ type landing struct {
 	title             string
 	titleSuggested    bool
 	worktreeSuggested bool
+	// worktreeApplied is whether this landing moved the toggle itself.
+	// worktreeSuggested can be left over from an earlier undo, and the record
+	// of corrections holds only what this landing applied (corrections.go).
+	worktreeApplied bool
 	// replacedOptions are the suggested options of optionsKind, by name,
 	// with the value each replaced. OptionsField.Touched ends each one's.
 	optionsKind     string
@@ -331,11 +335,13 @@ func (m Model) landSuggestion(s suggestion) (Model, tea.Cmd, suggestionOutcome) 
 	}
 	valueCmd, applied := m.applySuggestedValues(s, &next)
 	if !projectReplaced && !applied && !replacesLanding {
+		m.applied = m.appliedBy(s)
 		return m, nil, suggestionChangesNothing
 	}
 	next.accountChoice = m.accountChoice()
 	next.ownPickerAsk = ownPickerAsk
 	m.landing = next
+	m.applied = m.appliedBy(s)
 	follow := m.followRows(projectReplaced, focusWasEnabled)
 	return m, tea.Batch(checks, valueCmd, follow), suggestionLanded
 }
@@ -436,7 +442,7 @@ func (m *Model) applySuggestedValues(s suggestion, l *landing) (tea.Cmd, bool) {
 	movesWorktree := s.worktree != nil && *s.worktree != m.worktree.On() && m.worktreeTakesSuggestion(s)
 	if movesWorktree {
 		m.worktree.SetOn(*s.worktree)
-		l.worktreeSuggested = true
+		l.worktreeSuggested, l.worktreeApplied = true, true
 	}
 
 	optionsCmd := m.applySuggestedOptions(s, l)

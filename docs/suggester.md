@@ -59,6 +59,41 @@ alone rarely says what people call the project. Projects you have created
 sessions in, the one the form points at, and the repositories of your open
 spaces are offered as well, without a description.
 
+### Writing it with an agent
+
+`herdr-draft skill map-projects` prints a Claude Code skill that writes the
+map for you. Install it once, finding the binary as
+[the spawn skill's install](spawn-skill.md#install) does:
+
+```bash
+root=$(herdr plugin list --json --plugin zvibaratz.draft | jq -r '.result.plugins[0].plugin_root // empty')
+mkdir -p ~/.claude/skills/map-projects
+"$root/bin/herdr-draft" skill map-projects > ~/.claude/skills/map-projects/SKILL.md
+```
+
+Then ask an agent session to map your projects, whenever you like. The first
+time it asks which directories hold them, and keeps the answer under
+`## Roots`. It reads each project's own `CLAUDE.md`, README, top-level listing
+and git remote, and nothing deeper, writes one line a project, shows you the
+difference, and saves only what you accept. It leaves out secrets, email
+addresses and people's names, because the map goes with every suggestion.
+Regenerate the file after upgrading; `herdr-draft skill --check <path>` tells
+you when it is stale.
+
+### Learning from your corrections
+
+When you create with a value other than the one a suggestion put on the form,
+herdr-draft notes both in `suggestions.json` in its state directory, with the
+first 200 characters of the prompt. A suggestion you accepted, and a value it
+never changed on screen, are not noted. A project you chose after the model
+named none is, since the map was missing the words that would have found it.
+Undoing a suggestion counts as changing each of its values back.
+
+The skill reads the file and proposes lines and preferences that would have
+avoided those corrections. The file keeps the last 100 entries, only you can
+read it, it never leaves your machine by herdr-draft's doing, and deleting it
+is safe.
+
 ## The built-in suggester
 
 One call to `claude`, found on your `PATH`, with no tools and none of your

@@ -62,6 +62,9 @@ usage:
   herdr-draft create [flags]  create a session without the popup
   herdr-draft skill           print the agent skill; see docs/spawn-skill.md
   herdr-draft skill <topic>   print one of the skill's references
+  herdr-draft skill map-projects
+                              print the skill that writes the map of your
+                              projects; see docs/suggester.md
   herdr-draft skill --check <path>
                               exit 0 if <path> is what "skill" would print
   herdr-draft version         print the version
