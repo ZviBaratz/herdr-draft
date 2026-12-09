@@ -1315,6 +1315,10 @@ type Model struct {
 	// spec §9, suggestion.go). Its zero value is a form with none, which is
 	// what a ⌃R⌃R rebuild starts from.
 	landing landing
+	// applied is what the last answer put on the form, which a create
+	// compares itself with for the record of corrections (suggest spec §11,
+	// corrections.go). An undo leaves it, and a ⌃R⌃R rebuild starts without.
+	applied appliedSuggestion
 	// ask is the suggestion being asked for, and what the footer says
 	// about suggesting (suggest spec §9.2, §9.5 to §9.7, suggestask.go).
 	ask askState
