@@ -27,7 +27,7 @@ type fakeSuggest struct {
 	answers []suggest.Answer
 	// projectMap is what LoadMap reads: none, unless a test gives one.
 	projectMap suggest.Map
-	err     error
+	err        error
 	// hold makes an ask wait until it is closed or the ask's context ends.
 	hold chan struct{}
 	// stallList makes ListProjects wait for good, as a stalled mount would.
