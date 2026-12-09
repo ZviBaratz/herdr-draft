@@ -2495,7 +2495,9 @@ type statePersistedMsg struct{}
 // under THIS project's key (v2 spec §10), so the next form-open defaults to
 // what the user actually launched with last time -- globally, and more
 // specifically here. Called only on a fully successful submit -- a failed
-// one says nothing about what the user wants next.
+// one says nothing about what the user wants next. When the create differs
+// from what the last suggestion applied, the difference is added to
+// suggestions.json too (suggest spec §11, corrections.go).
 //
 // last-used.json keeps being written exactly as before: it is now v2 spec
 // §10's global fallback tier rather than the only memory, which is what
@@ -2553,6 +2555,7 @@ func (m Model) persistStateCmd() tea.Cmd {
 		Base:      base,
 	}, time.Now())
 	notify := notifyRemoteCmd(m.deps.Runner, m.submitInput)
+	correction, isCorrected := m.applied.correction(m.submitInput, m.rowProject(), m.projectKey, m.deps.Clock.now())
 
 	return func() tea.Msg {
 		// Before the state write's own message ends the submit: the toast
@@ -2566,6 +2569,9 @@ func (m Model) persistStateCmd() tea.Cmd {
 		_ = config.SaveState(stateDir, st)
 		if projectKey != "" {
 			_ = config.SaveProjects(stateDir, projects)
+		}
+		if isCorrected {
+			_ = config.AppendCorrection(stateDir, correction)
 		}
 		return statePersistedMsg{}
 	}

@@ -240,6 +240,18 @@ session is never created from rows you have not seen
 Every way out of the popup ends the call: `esc` kills the process and waits
 for it, as does `⌃R ⌃R`, `⌃G` while it is thinking, and a create.
 
+**What is kept** is the record of corrections: when you create with a value
+other than the one a suggestion put on the form, `suggestions.json` in the
+plugin state directory notes both values and the first 200 characters of
+the prompt. It keeps the last 100 entries, only you can read it, herdr-draft
+never sends it anywhere, and deleting it is safe. The `map-projects` skill
+reads it, and your projects' `CLAUDE.md`, README, listing and git remote,
+inside an agent session you start yourself, which sends what it reads to
+that session's model as any session does. It saves the map only with your
+approval, and is told to leave secrets, email addresses and people's names
+out of it, since the map goes with every suggestion
+([docs/suggester.md](docs/suggester.md), design §11 and §12).
+
 ### What it does not do
 
 - No network access of its own except Linear's GraphQL API, and only when

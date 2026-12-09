@@ -28,7 +28,7 @@ every other document that code cites by section carries a prefix:
 | `draw-first spec §N` | `2026-09-21-draw-first-design.md` | amends v1's §6, §8, §9, §10 and §13, v2's §6.1 and §13 and v3's §12; implemented 2026-09-22 (#293, #292); its §12 itemises |
 | `host-colours spec §N` | `2026-09-23-host-colours-design.md` | amends v3's §5.3a (the `terminal` exemption becomes conditional) and §5.4 (the focused row's fill returns); implemented 2026-09-23 (#347); its §13 itemises |
 | `machine spec §N` | `2026-10-13-machine-design.md` | amends v2's §10, §11 and §13, the placement spec's §14 and v3's §7.2, and adds the `v0.9.1` citation exception below; its §15 itemises |
-| `suggest spec §N` | `2026-12-08-suggest-design.md` | reverses part of v2's §16, and amends v1's §12, v2's §3, §8, §10 and §11, v3's §5.4, the agent-options spec's §7.2 and the spawn-skill spec's §3; **implemented only in part** (its header says which sections: all but the account pick, the map skill and the corrections), so the rest describes a plan; its §18 itemises |
+| `suggest spec §N` | `2026-12-08-suggest-design.md` | reverses part of v2's §16, and amends v1's §12, v2's §3, §8, §10 and §11, v3's §5.4, the agent-options spec's §7.2 and the spawn-skill spec's §3; **implemented only in part** (its header says which sections: all but the account pick), so the rest describes a plan; its §18 itemises |
 
 Two more carry no section prefix because nothing cites them by section, so
 name them by filename: `2026-09-07-herdr-membership-assessment.md` is the
@@ -233,8 +233,8 @@ Layering, outermost to innermost:
   the `herdr` binary (`Runner` interface, fakeable in tests).
 - **`internal/config`** — loads `config.toml` (all keys optional, unknown
   keys ignored) and persists small loss-tolerant JSON state
-  (`recents.json`, `last-used.json`, `projects.json` in
-  `$HERDR_PLUGIN_STATE_DIR`). `repo.go` loads the repository's committed
+  (`recents.json`, `last-used.json`, `projects.json` and the record of
+  corrections, `suggestions.json`, in `$HERDR_PLUGIN_STATE_DIR`). `repo.go` loads the repository's committed
   `.herdr-draft.toml`, whose five-key allow-list is a **trust boundary**,
   not a convenience: the file arrives with `git clone`, so it may only
   choose among values the user could already have picked in the form, and
@@ -274,7 +274,13 @@ Layering, outermost to innermost:
   keeps under 15 KB, and its reasons in a reference), the renderer that
   stamps the binary path, version and content digest into it, and `--check`
   (#311). `model_guidance.md` is the core's passage on model and effort, in a
-  file of its own because `internal/suggest` sends the same text. No interface
+  file of its own because `internal/suggest` sends the same text.
+  `map_projects_skill.md` is a second installable skill, `skill
+  map-projects` (suggest spec §12): it writes the map of projects, and
+  improves it from the record of corrections that
+  `internal/app/corrections.go` writes to `suggestions.json`, and `--check`
+  tells the two skills apart by the directory a file is installed in, then
+  its front matter's `name:`, then its stamp. No interface
   and no I/O beyond what `Run` is handed (the writers, `os.Executable`,
   and the `os.ReadFile` that `--check` reads through), and it imports
   nothing else from this module, because prose about the CLI must not

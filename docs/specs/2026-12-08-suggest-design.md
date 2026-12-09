@@ -3,8 +3,9 @@
 - **Date:** 2026-12-08
 - **Status:** design approved by the owner 2026-12-08 (#414). §17's step 1
   is implemented (#416): §4 to §7, and §8 but for the account pick. Steps 2
-  and 3 are (#417, #418): §9, §10.1 to §10.3 and §13's `SECURITY.md`. A
-  citation of any other section names a plan, not the shipped code.
+  and 3 are (#417, #418): §9, §10.1 to §10.3 and §13's `SECURITY.md`. Step
+  5 is (#420): §11 and §12. A citation of any other section names a plan,
+  not the shipped code.
 - **Why:** the owner wants the popup to be the one place to start any work,
   whichever project it belongs to. You type what you want done, press one
   key, and a quick model that knows your projects and habits fills in the
@@ -777,11 +778,28 @@ After a successful create, herdr-draft compares what the last landing
 
 Suggestions accepted as they were are not recorded.
 
+> **Amended, #420 (2026-12-09).** "The last landing" is the last answer: one
+> that changed nothing replaces an undone landing's values, since it is the
+> newer word on the prompt, and it is what lets a blank project with nothing
+> else to change still count. A project is compared and recorded as the
+> suggester names it: its path, or for a linked worktree the repository it is
+> a checkout of, so a checkout of the suggested repository is not a
+> correction, and two mapped subdirectories of one repository stay two. The
+> worktree is compared only under the `projects.json` key it was applied
+> under, as the suggested toggle follows that key (§10.2): a change of key
+> ends it for the record too, and coming back, where the default applies
+> again, does not revive it.
+
 ## 12. The skill that writes the map
 
 `herdr-draft skill map-projects` prints it, to be saved as
 `~/.claude/skills/map-projects/SKILL.md`. `skill --check` tells the two
 skills apart by the name in the file's front matter.
+
+> **Amended, #420 (2026-12-09).** By the directory the file is installed in
+> first, then the name, then the digest in its stamp: Claude Code skips a
+> skill whose name and directory differ, so the directory says what the file
+> should be.
 
 You run it in an ordinary agent session, when you like. Such a session does
 not know the plugin's directories, so the printed document says how to find
@@ -937,7 +955,7 @@ than behaviour, and change with this document.
 | v2 spec | §16 | "a command-bar/omnibox parser" is reversed in part (§2.3). |
 | v3 spec | §5.4 | The focus bar's cell may hold `✦` on a row that is not focused (§9.4). |
 | agent-options spec | §7.2 | The options panel may say `suggested` where it says `from config.toml`. |
-| spawn-skill spec | §3 | `herdr-draft skill` prints a second skill, and `--check` tells the two apart by name (§12). |
+| spawn-skill spec | §3 | `herdr-draft skill` prints a second skill, and `--check` tells the two apart by name (§12), and since #420 by the directory first. |
 | CONTRIBUTING.md | "What not to propose" | "a command bar" comes off the list. |
 | docs/account-picker.md | the protocol | `--dir`, `--model` and `--effort` may describe a suggestion rather than the session, the real call is no longer made only once per create, and a suggestion's calls have less than 30 seconds (§8.3). |
 | SECURITY.md | commands you configure, the picker, and network access | `[suggest] command` is a fourth key that names something to run. A popup may make real picks for suggestions. Prompts and the map go to a model when the user asks, through `claude` or that `command`. |

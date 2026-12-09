@@ -199,6 +199,13 @@ herdr-draft skill
 Prints the embedded `SKILL.md` to stdout and exits 0. Nothing else: no
 flags, no `--install`, no `--check`.
 
+> **Amended, suggest spec §12 (#420, 2026-12-09).** The verb prints a
+> second skill: `herdr-draft skill map-projects`, which writes the map of
+> projects the suggester reads. `--check` tells the two apart by the
+> directory a file is installed in, then by the `name:` in its front matter,
+> then by the digest in its stamp, and only then takes it for the spawn
+> skill; each verdict prints the command for its own skill.
+
 It routes in `dispatch` (`cmd/herdr-draft/main.go:146-167`) beside
 `version`, not beside `create`: a `case "skill"` that writes to `stdout`
 and returns 0. No injected function is needed, because there is no I/O to

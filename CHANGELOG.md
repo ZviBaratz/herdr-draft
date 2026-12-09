@@ -26,6 +26,12 @@ for why a heading here may read `unreleased`.
   your own in place of the built-in one. Without the table nothing changes.
   `account_dir` is read but not used yet: with it set, every suggestion is
   refused until the account picker is asked (#414, #416, #417, #418).
+- **`herdr-draft skill map-projects` writes `projects.md` for you.** It prints
+  a skill to run in an agent session: it reads each project's `CLAUDE.md`,
+  README, listing and git remote, writes one line a project, and saves only
+  what you accept. When you create with something other than what a
+  suggestion put on the form, `suggestions.json` in the state directory notes
+  the difference, and the skill proposes a better map from it (#420).
 - **The spawn skill is a quarter of its size, and `herdr-draft skill
   <topic>` prints the rest.** The installed `SKILL.md` was 54.9 KB, about
   14K tokens that every agent using it then carried. It is now under 15 KB
