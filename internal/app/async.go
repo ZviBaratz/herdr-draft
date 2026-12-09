@@ -1613,6 +1613,11 @@ type pickerPreviewMsg struct {
 	// then the flag it was read from may already have been cleared by
 	// another answer.
 	probed bool
+	// forSuggestion says the call was a suggestion's own probe of the
+	// picker, about `[suggest] account_dir` rather than the project, made
+	// because no preview was going to carry it (suggest spec §8.3). Only
+	// its verdict is used: it is no preview of the account row.
+	forSuggestion bool
 }
 
 // schedulePickerPreview debounces a preview call for path, and puts the row
@@ -1716,7 +1721,7 @@ func (m Model) handlePickerPreview(msg pickerPreviewMsg) (Model, tea.Cmd) {
 			return m.resumeAccountHold()
 		}
 	}
-	if msg.req.version != m.reqs.picker || m.account == nil {
+	if msg.forSuggestion || msg.req.version != m.reqs.picker || m.account == nil {
 		return m, nil
 	}
 	if m.submitResolving {

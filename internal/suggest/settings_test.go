@@ -28,8 +28,8 @@ func TestNew_Refusals(t *testing.T) {
 		{"a command from ~, which no shell expands", config.SuggestConfig{Command: []string{"~/bin/x"}}, config.ClauthConfig{}, "", errRelativeCommand, true},
 		{"a blank account_dir", config.SuggestConfig{AccountDir: "  "}, withPicker, configDir, errRelativeAccountDir, true},
 		{"clauth turned off", config.SuggestConfig{AccountDir: accountDir}, config.ClauthConfig{Picker: "my-picker", Enabled: ptr(false)}, configDir, errClauthOff, true},
-		{"the picker gave no directory", config.SuggestConfig{AccountDir: accountDir}, withPicker, "", errNoAccountFromPicker, false},
-		{"the picker gave a relative directory", config.SuggestConfig{AccountDir: accountDir}, withPicker, "pool", errNoAccountFromPicker, false},
+		{"the picker gave no directory", config.SuggestConfig{AccountDir: accountDir}, withPicker, "", ErrNoAccountFromPicker, false},
+		{"the picker gave a relative directory", config.SuggestConfig{AccountDir: accountDir}, withPicker, "pool", ErrNoAccountFromPicker, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := config.Config{Suggest: tc.suggest, Clauth: tc.clauth}

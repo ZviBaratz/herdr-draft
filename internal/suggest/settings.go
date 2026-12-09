@@ -19,8 +19,11 @@ var (
 	errClauthOff             = errors.New("[suggest] account_dir needs clauth, and [clauth] enabled is false")
 	errBlankCommand          = errors.New("[suggest] command names no program")
 	errRelativeCommand       = errors.New("[suggest] command is a relative path: write it from /, or name a program on PATH")
-	errNoAccountFromPicker   = errors.New("the account picker named no account directory")
 )
+
+// ErrNoAccountFromPicker is a pick that named no account directory, which a
+// call paid for by account_dir cannot run without.
+var ErrNoAccountFromPicker = errors.New("the account picker named no account directory")
 
 // CheckSettings is the reason cfg can answer no suggestion, or nil. It comes
 // before the account picker is asked, so a refused combination spends no pick.
@@ -76,7 +79,7 @@ func New(cfg config.Config, stateDir, accountConfigDir string) (Suggester, error
 		return claudeSuggester{stateDir: stateDir}, nil
 	}
 	if !filepath.IsAbs(accountConfigDir) {
-		return nil, errNoAccountFromPicker
+		return nil, ErrNoAccountFromPicker
 	}
 	return claudeSuggester{stateDir: stateDir, configDir: accountConfigDir, environ: os.Environ()}, nil
 }

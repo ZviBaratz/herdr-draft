@@ -363,6 +363,10 @@ type Setup struct {
 	// passes another value's answer off as the fresh form's own, releasing
 	// a submit held for it (#195, #201). See reqVersions.
 	reqs reqVersions
+
+	// suggestAccount is the account suggestions are paid with, which a
+	// ⌃R⌃R rebuild keeps (suggest spec §8.3, suggestaccount.go).
+	suggestAccount suggestAccount
 }
 
 // Bootstrap performs spec §9's pre-open refusal plus every other piece of
@@ -1318,6 +1322,9 @@ type Model struct {
 	// ask is the suggestion being asked for, and what the footer says
 	// about suggesting (suggest spec §9.2, §9.5 to §9.7, suggestask.go).
 	ask askState
+	// suggestAccount is the account from `[suggest] account_dir`, kept for
+	// the life of the popup (suggest spec §8.3, suggestaccount.go).
+	suggestAccount suggestAccount
 
 	// appliedWorktreeOn/appliedPlacement/appliedAgentKind are what the APP
 	// itself last put in those three fields (snapshotAppliedDefaults). The
@@ -1516,7 +1523,8 @@ func New(s Setup) Model {
 
 		fetchedRepos: map[string]bool{},
 
-		reqs: s.reqs,
+		reqs:           s.reqs,
+		suggestAccount: s.suggestAccount,
 		// Nothing is outstanding for this one source at construction, and
 		// only carrying its counter makes that need saying: New schedules
 		// no base settle -- applyProjectDefaults does, off the first dir
@@ -1925,6 +1933,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.handleAskTick(msg)
 	case askOwnCheckedMsg:
 		return m.handleAskOwnChecked(msg)
+	case suggestPickedMsg:
+		return m.handleSuggestPicked(msg)
 	case dirDebounceMsg:
 		return m.handleDirDebounce(msg)
 	case dirResultMsg:
@@ -1957,7 +1967,11 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case pickerDebounceMsg:
 		return m.handlePickerDebounce(msg)
 	case pickerPreviewMsg:
-		return m.handlePickerPreview(msg)
+		next, cmd := m.handlePickerPreview(msg)
+		// The verdict may be what an ask's account waits for (suggest spec
+		// §8.3).
+		next, cont := next.afterSuggestProbe(msg)
+		return next, tea.Batch(cmd, cont)
 	case pickerCommitMsg:
 		return m.handlePickerCommit(msg)
 	case linkedCommitMsg:
@@ -3027,6 +3041,10 @@ func (m Model) handleClearRequested() (Model, tea.Cmd) {
 		// being discarded still has in flight must not meet a version the
 		// rebuilt one holds or issues. See reqVersions.superseded.
 		reqs: m.reqs.superseded(),
+		// The pool's account outlives a clear, and so does a pick still
+		// out: its answer is unversioned, and lands on the rebuilt form
+		// (suggest spec §8.3).
+		suggestAccount: m.suggestAccount,
 	})
 	// v2 spec §10: "⌃R ⌃R clears back to the repository default" --
 	// explicitly NOT back to what you last did in this project. New has

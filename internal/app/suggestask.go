@@ -52,12 +52,13 @@ type suggestSource interface {
 	ListProjects(ctx context.Context, sources suggest.Sources, worktrees suggest.WorktreeResolver) ([]suggest.Project, error)
 	ResolvePlace(ctx context.Context, path string, worktrees suggest.WorktreeResolver) suggest.Place
 	CanonicalProject(answer suggest.Answer) string
-	New(cfg config.Config, stateDir string) (suggest.Suggester, error)
+	// New is the suggester cfg asks for. accountConfigDir is the account
+	// directory the picker gave `account_dir`, and "" without one
+	// (suggestaccount.go).
+	New(cfg config.Config, stateDir, accountConfigDir string) (suggest.Suggester, error)
 }
 
-// suggestPackage is suggestSource over internal/suggest. The account the
-// built-in suggester pays with is the popup's own until #419 gives it the
-// picker's (suggest spec §8.3), so with `account_dir` set, New refuses.
+// suggestPackage is suggestSource over internal/suggest.
 type suggestPackage struct{}
 
 func (suggestPackage) LoadMap(configDir string) (suggest.Map, error) {
@@ -76,8 +77,8 @@ func (suggestPackage) CanonicalProject(answer suggest.Answer) string {
 	return suggest.CanonicalProject(answer)
 }
 
-func (suggestPackage) New(cfg config.Config, stateDir string) (suggest.Suggester, error) {
-	return suggest.New(cfg, stateDir, "")
+func (suggestPackage) New(cfg config.Config, stateDir, accountConfigDir string) (suggest.Suggester, error) {
+	return suggest.New(cfg, stateDir, accountConfigDir)
 }
 
 // footerLine is what the footer's left says about suggesting, and how long
@@ -117,6 +118,11 @@ type askState struct {
 	pending *suggestion
 	// pendingWait is which check pending waits for.
 	pendingWait pendingWait
+	// awaitsAccount is an ask whose call has not started, because the
+	// account that pays for it has not been picked yet (suggestaccount.go).
+	// request is what the call will be asked with once it has.
+	awaitsAccount bool
+	request       askRequest
 
 	// lastAskedPrompt is the prompt of the last ask, for `on_tab`, which asks
 	// only about a prompt that has changed since (suggest spec §9.2).
@@ -162,6 +168,9 @@ type askRequest struct {
 	// ownProjectKey is the projects.json key of own.project, as the form
 	// knew it when the key was pressed.
 	ownProjectKey string
+	// accountConfigDir is the picked account's directory with `account_dir`
+	// set, and "" without it (suggestaccount.go).
+	accountConfigDir string
 }
 
 // askAnsweredMsg is an ask's answer: the model's, checked as far as it can be
@@ -191,6 +200,11 @@ type askAnsweredMsg struct {
 	// check is moveTo's own check, the same one a project chosen by hand
 	// gets (suggest spec §9.3). nil when the project stays.
 	check *dirResultMsg
+	// accountConfigDir is the account the call was paid with, "" for none,
+	// and isCallFailure says the call itself failed, rather than being
+	// stopped: the account is then picked again (suggestaccount.go).
+	accountConfigDir string
+	isCallFailure    bool
 }
 
 // askTickMsg is the waiting footer's second.
@@ -290,25 +304,48 @@ func (m Model) startAsk() (Model, tea.Cmd) {
 		return m, nil
 	}
 	m.endAsk()
+	// Before anything runs: a combination of settings that refuses every
+	// suggestion spends no pick (suggest spec §4).
+	if err := suggest.CheckSettings(m.cfg); err != nil {
+		return m.failAsk(err)
+	}
 	m.reqs.suggest++
 	request := m.askRequest(prompt)
-	// Begun here rather than in the Cmd, unlike the checks: the ask's stop
-	// has to exist the moment it is asked, so that a ⌃G, a create or a
-	// clear before bubbletea runs the Cmd still kills the call. A quit in
-	// that window waits out Shutdown's grace instead. The suggested
-	// project's check inside runAsk is bounded by its own budget and is not
-	// stopped by ⌃G; the model, which costs, is.
-	ctx, release := m.deps.Lifetime.Begin()
-	ctx, stop := context.WithCancel(ctx)
 	m.ask.active = true
 	m.ask.version = request.version
-	m.ask.stop = stop
 	m.ask.startedAt = m.deps.Clock.now()
 	m.ask.prompt = prompt
 	m.ask.pending, m.ask.pendingWait = nil, 0
 	m.ask.lastAskedPrompt = prompt
 	m.setLine(lineWaiting, waitingLine(0))
-	return m, tea.Batch(m.askCmd(ctx, release, request), m.askTick(request.version))
+	tick := m.askTick(request.version)
+	if m.cfg.Suggest.AccountDir == "" {
+		m, call := m.launchAsk(request)
+		return m, tea.Batch(call, tick)
+	}
+	m.ask.awaitsAccount, m.ask.request = true, request
+	m, account := m.continueAccountWait()
+	return m, tea.Batch(account, tick)
+}
+
+// launchAsk starts the call for request, with what is left of the limit.
+//
+// The context is begun here rather than in the Cmd, unlike the checks: the
+// ask's stop has to exist the moment the call is started, so that a ⌃G, a
+// create or a clear before bubbletea runs the Cmd still kills the call. A
+// quit in that window waits out Shutdown's grace instead. The suggested
+// project's check inside runAsk is bounded by its own budget and is not
+// stopped by ⌃G; the model, which costs, is.
+func (m Model) launchAsk(request askRequest) (Model, tea.Cmd) {
+	remaining := m.askLimit() - m.deps.Clock.now().Sub(m.ask.startedAt)
+	if remaining <= 0 {
+		return m.failAsk(suggest.ErrNoAnswer)
+	}
+	ctx, release := m.deps.Lifetime.Begin()
+	ctx, stop := context.WithCancel(ctx)
+	m.ask.stop = stop
+	m.ask.awaitsAccount, m.ask.request = false, askRequest{}
+	return m, m.askCmd(ctx, release, request, remaining)
 }
 
 // askRequest takes what the question is built from: the user's own form,
@@ -372,15 +409,15 @@ func (m Model) setByHand(own ownValues) suggest.SetByHand {
 const permissionModeOption = "permission_mode"
 
 // askCmd runs the ask under one bound for all of it: the map, the list, the
-// model and the suggested project's check (suggest spec §6.3). The bound is
+// model and the suggested project's check (suggest spec §6.3). limit is what
+// is left of it once the account has been picked. The bound is
 // on the answer, as awaitCheck's is, because reading the map and the list
 // stats directories the model or the user named, and a stalled mount ignores
 // a context.
-func (m Model) askCmd(ctx context.Context, release func(), request askRequest) tea.Cmd {
+func (m Model) askCmd(ctx context.Context, release func(), request askRequest, limit time.Duration) tea.Cmd {
 	source := m.suggestSource()
 	git := m.deps.Git
 	checkProject := func(path string) dirResultMsg { return m.projectCheck(unissuedRequest(path))() }
-	limit := m.askLimit()
 	return func() tea.Msg {
 		answered, ok := AwaitCheck(ctx, release, limit, func(ctx context.Context) askAnsweredMsg {
 			return runAsk(ctx, request, source, git, checkProject)
@@ -444,14 +481,17 @@ func runAsk(ctx context.Context, request askRequest, source suggestSource, workt
 		Set:       set,
 	}, projectMap, projects)
 
-	suggester, err := source.New(request.cfg, request.stateDir)
+	msg.accountConfigDir = request.accountConfigDir
+	suggester, err := source.New(request.cfg, request.stateDir, request.accountConfigDir)
 	if err != nil {
 		msg.err = err
 		return msg
 	}
 	answer, err := suggester.Suggest(ctx, question)
 	if err != nil {
-		msg.err = err
+		// A call ended by its context was stopped or ran out of time, which
+		// says nothing against the account.
+		msg.err, msg.isCallFailure = err, ctx.Err() == nil
 		return msg
 	}
 	msg.answer = answer
@@ -480,14 +520,14 @@ func (m Model) askTick(version int) tea.Cmd {
 	}
 }
 
-// handleAskTick updates the counter, and ends a pending answer that has
-// waited past the limit for its project's check.
+// handleAskTick updates the counter, and ends an ask that has waited past
+// the limit for its project's check or for its account.
 func (m Model) handleAskTick(msg askTickMsg) (Model, tea.Cmd) {
 	if !m.ask.active || msg.version != m.ask.version {
 		return m, nil
 	}
 	elapsed := m.deps.Clock.now().Sub(m.ask.startedAt)
-	if m.ask.pending != nil && elapsed >= m.askLimit() {
+	if (m.ask.pending != nil || m.ask.awaitsAccount) && elapsed >= m.askLimit() {
 		return m.failAsk(suggest.ErrNoAnswer)
 	}
 	m.setLine(lineWaiting, waitingLine(elapsed))
@@ -507,6 +547,7 @@ func (m *Model) endAsk() {
 	m.ask.active = false
 	m.ask.stop = nil
 	m.ask.pending, m.ask.pendingWait = nil, 0
+	m.ask.awaitsAccount, m.ask.request = false, askRequest{}
 	m.reqs.suggest++
 }
 
@@ -527,6 +568,9 @@ func oneLine(text string) string {
 
 // handleAskAnswered lands an answer that is still the one asked for.
 func (m Model) handleAskAnswered(msg askAnsweredMsg) (Model, tea.Cmd) {
+	// Ahead of the version: a failed call is evidence about its account
+	// whichever ask made it.
+	m.forgetFailedAccount(msg)
 	if !m.ask.active || msg.version != m.ask.version {
 		return m, nil
 	}
