@@ -816,9 +816,10 @@ Suggestions accepted as they were are not recorded.
 >   A `⌃G` that asks nothing, on an empty prompt or while a create is held,
 >   is no ask and leaves none. The entry holds when it was asked, the first
 >   200 characters of its prompt, its outcome, and the milliseconds from the
->   ask (`⌃G` or `on_tab`) to its end, on the app's clock. The outcome is `landed` or `unchanged` when the answer
->   reached the rows, and the time is then the time from key to rows, the
->   account pick and the project's check included. Otherwise it is `failed`,
+>   ask (`⌃G` or `on_tab`) to its end, on the app's clock. The outcome is
+>   `landed` or `unchanged` when the answer reached the rows, and the time is
+>   then the time from key to rows, the account pick and the project's check
+>   included. Otherwise it is `failed`,
 >   with the reason the footer gave, `stopped` by `⌃G`, `replaced` by a
 >   newer ask, or `dropped` by a create, an issue that replaced the prompt
 >   or `⌃R ⌃R`. An entry still reading `asking` is an ask the popup closed
@@ -835,7 +836,9 @@ Suggestions accepted as they were are not recorded.
 >   what was created, whether or not anything differed, and where it was
 >   created against what the answer named: `suggested`, `elsewhere`, `blank`
 >   when it named no project, or `by_hand` when the project was the user's
->   own choice when it landed, so the answer could not move it. The project
+>   own choice when it landed, so the answer could not move it. `by_hand`
+>   wins over `blank`: a project the answer was not allowed to name is not
+>   one it missed. The project
 >   is compared as above: its path, or the repository a linked worktree is a
 >   checkout of.
 > - **Bounds.** The file keeps the last 200 entries, has mode `0600`, is

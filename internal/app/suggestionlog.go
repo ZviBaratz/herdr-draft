@@ -186,6 +186,10 @@ const finalRevision = math.MaxInt
 // where that was against what the answer named. nil with no such answer.
 // Called on a value, the Model keeps its entries as they were, and
 // finalRevision keeps any write it hands out later from undoing this one.
+// It also refuses every such write whole, so it ends the popup's log. That
+// holds because a popup that has started a create never goes back to its
+// form (Model.submitting is never cleared): a change that let it go on
+// would need its later asks to come after this write instead.
 func (l suggestionLog) createdWrite(stateDir string, created plan.Input, createdProject string) func() {
 	if !l.hasApplied || stateDir == "" {
 		return nil
