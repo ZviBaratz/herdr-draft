@@ -244,13 +244,21 @@ func TestClaude_Failures(t *testing.T) {
 			if err == nil || err.Error() != tc.want || !reflect.DeepEqual(answer, Answer{}) {
 				t.Errorf("Suggest = %+v, %v; want the error %q", answer, err, tc.want)
 			}
+			// Every failure claude reports itself is a CallFailure, which
+			// can be the account's; an answer that does not decode is not
+			// (suggest spec §8.3).
+			var failure *CallFailure
+			if isCallFailure, want := errors.As(err, &failure), tc.want != ErrNotJSON.Error(); isCallFailure != want {
+				t.Errorf("a CallFailure: %v, want %v", isCallFailure, want)
+			}
 		})
 	}
 	t.Run("not on PATH", func(t *testing.T) {
 		t.Setenv("PATH", t.TempDir())
 		_, err := mustNew(t, config.Config{}, realDir(t), "").Suggest(context.Background(), privateQuestion())
-		if err == nil || err.Error() != "claude is not on PATH" {
-			t.Errorf("err = %v", err)
+		var failure *CallFailure
+		if err == nil || err.Error() != "claude is not on PATH" || errors.As(err, &failure) {
+			t.Errorf("err = %v, a CallFailure: %v", err, errors.As(err, &failure))
 		}
 	})
 }

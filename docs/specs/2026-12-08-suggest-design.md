@@ -496,7 +496,11 @@ timed.
 > and an `apiKeyHelper` or `env` there would; docs/suggester.md says so. A
 > pick is not stopped by `⌃G`, only by quitting, so a late one is kept for
 > the next ask rather than wasted. A combination of settings that refuses
-> every suggestion is refused before the probe, so it spends no pick.
+> every suggestion is refused before the probe, so it spends no pick. "The
+> call before it failed" means a failure `claude` reported itself, its JSON
+> error or a non-zero exit (`suggest.CallFailure`): a `claude` missing from
+> `PATH` or an answer that is not JSON keeps the account, or every `⌃G`
+> would cost a recorded pick.
 
 Without `account_dir`, `claude` runs with the popup's whole environment and
 whatever login that gives it.

@@ -4,6 +4,7 @@ package app
 // the account picker (suggest spec §8.3, #419).
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"os"
@@ -33,6 +34,8 @@ type poolPicker struct {
 	probeErr error
 	// pickErr is the answer to a real pick.
 	pickErr error
+	// configDir replaces poolConfigDir in a real pick's answer, when set.
+	configDir string
 
 	mu    sync.Mutex
 	calls []poolCall
@@ -57,7 +60,7 @@ func (p *poolPicker) Pick(_ context.Context, dir string, options picker.Options)
 	if p.pickErr != nil {
 		return picker.Result{}, p.pickErr
 	}
-	return picker.Result{Profile: "pool-1", Tier: "Max", ConfigDir: poolConfigDir}, nil
+	return picker.Result{Profile: "pool-1", Tier: "Max", ConfigDir: cmp.Or(p.configDir, poolConfigDir)}, nil
 }
 
 // callsTo is every call about dir, in order.
@@ -291,7 +294,7 @@ func TestSuggestAccount_OnePickAPopup(t *testing.T) {
 		t.Fatalf("%d real picks for three asks", n)
 	}
 
-	fake.err = errors.New("Claude AI usage limit reached")
+	fake.err = &suggest.CallFailure{Reason: errors.New("Claude AI usage limit reached")}
 	m = askAgain(t, m)
 	if line := m.form.FooterStatus(); line != "no suggestion: Claude AI usage limit reached" {
 		t.Fatalf("setup: the call did not fail: %q", line)
@@ -393,6 +396,48 @@ func TestSuggestAccount_AnAccountDirectoryThatIsGone(t *testing.T) {
 	}
 	if line := m.form.FooterStatus(); !strings.Contains(line, "is not a directory") {
 		t.Errorf("the line reads %q", line)
+	}
+}
+
+// TestSuggestAccount_TheProbeChecksTheDirectoryToo: with no preview to
+// carry the probe, the ask's own dry run is not made about a directory that
+// is gone, and the verdict stays owed.
+func TestSuggestAccount_TheProbeChecksTheDirectoryToo(t *testing.T) {
+	pool := &poolPicker{}
+	fake := &fakeSuggest{answers: []suggest.Answer{{Title: "Export button"}}}
+	m, accountDir, _ := poolForm(t, pool, fake, poolSetup{isProbePending: true})
+	if err := os.Remove(accountDir); err != nil {
+		t.Fatal(err)
+	}
+	m, cmd := askNow(t, m)
+	m = answerAll(t, m, cmd)
+	if calls := pool.callsTo(accountDir); len(calls) != 0 {
+		t.Errorf("the picker was asked %+v", calls)
+	}
+	if line := m.form.FooterStatus(); !strings.Contains(line, "is not a directory") {
+		t.Errorf("the line reads %q", line)
+	}
+	if !m.pickerProbePending {
+		t.Error("a probe that never ran gave a verdict")
+	}
+}
+
+// TestSuggestAccount_ARelativeAccountDirectoryIsNoAccount: a pick that names
+// no usable directory is no suggestion, and is not kept, so the next ask
+// asks the picker again rather than being refused for the rest of the popup.
+func TestSuggestAccount_ARelativeAccountDirectoryIsNoAccount(t *testing.T) {
+	pool := &poolPicker{configDir: "pool-1"}
+	fake := &fakeSuggest{answers: []suggest.Answer{{Title: "Export button"}}}
+	m, accountDir, _ := poolForm(t, pool, fake, poolSetup{})
+	m, cmd := askNow(t, m)
+	m = answerAll(t, m, cmd)
+	if line, want := m.form.FooterStatus(), "no suggestion: "+suggest.ErrNoAccountFromPicker.Error(); line != want {
+		t.Errorf("the line reads %q, want %q", line, want)
+	}
+	pool.configDir = ""
+	m = askAgain(t, m)
+	if n := pool.realPicks(accountDir); n != 2 || m.title.Value() != "Export button" {
+		t.Errorf("after a relative directory: %d real picks, line %q", n, m.form.FooterStatus())
 	}
 }
 
@@ -509,12 +554,13 @@ func (failingSuggest) Suggest(ctx context.Context, _ suggest.Question) (suggest.
 	if err := ctx.Err(); err != nil {
 		return suggest.Answer{}, err
 	}
-	return suggest.Answer{}, errors.New("Claude AI usage limit reached")
+	return suggest.Answer{}, &suggest.CallFailure{Reason: errors.New("Claude AI usage limit reached")}
 }
 
 // TestRunAsk_OnlyACallThatFailedCountsAgainstTheAccount: a call stopped by
 // its context says nothing about the account. Through the popup, the bound's
-// own answer usually wins that race, so the rule is pinned here.
+// own answer usually wins that race, so the rule is pinned here. A failure
+// claude did not report itself counts no more (TestReview419_*).
 func TestRunAsk_OnlyACallThatFailedCountsAgainstTheAccount(t *testing.T) {
 	source := failingSuggest{&fakeSuggest{listed: []suggest.Project{{Path: apiRepo}}}}
 	request := askRequest{accountConfigDir: poolConfigDir, own: ownValues{project: apiRepo, agentKind: claudeKind}}

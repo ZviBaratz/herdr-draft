@@ -85,9 +85,11 @@ check, and when the form has no `account` row, or another machine is
 selected, the suggestion makes the `--dry-run` itself. A picker that failed
 its check is not asked.
 
-The account is kept until the popup closes, `⌃R ⌃R` included. A call that
-fails, such as one on an account whose limit ran out, has the next `⌃G` pick
-again. When the picker refuses, there is no suggestion, and the line gives
+The account is kept until the popup closes, `⌃R ⌃R` included. When
+`claude` itself reports that a call failed, such as one on an account whose
+limit ran out, the next `⌃G` picks again. Nothing else does: a `claude` that
+is not on your `PATH`, or an answer that is not JSON, says nothing against
+the account. When the picker refuses, there is no suggestion, and the line gives
 its reason: `no suggestion: the account picker refused: pool exhausted`.
 Stopping a suggestion with `⌃G` does not stop a pick that is under way: its
 account pays for the next one.

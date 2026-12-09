@@ -265,7 +265,7 @@ real pick with nothing on screen.
   launch.
 - **For a suggestion**, with `[suggest] account_dir` set: `--json --strict
   --model sonnet --effort low` against that directory, at most once a popup,
-  and again only after a call on the account failed. It is a real pick, so
+  and again only after `claude` reported a call on the account failed. It is a real pick, so
   your picker records it as it records a session's, and its `config_dir` is
   where the suggestion's `claude` logs in. When no preview has made the
   check above, because the form has no `account` row or another machine is

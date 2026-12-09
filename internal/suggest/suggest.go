@@ -47,6 +47,19 @@ var (
 	ErrUnlistedProject = errors.New("it named a project that is not on your list")
 )
 
+// CallFailure is a call the program itself reported as failed: claude's own
+// error result, or a non-zero exit. It is the one kind of failure that can be
+// the paying account's, such as a spent limit, so with account_dir the caller
+// picks another account for the next call (suggest spec §8.3). A program that
+// could not be started, an answer that is not JSON, and a call that ran out
+// of time or was stopped are not CallFailures: the account paid, or was
+// never asked to.
+type CallFailure struct{ Reason error }
+
+func (e *CallFailure) Error() string { return e.Reason.Error() }
+
+func (e *CallFailure) Unwrap() error { return e.Reason }
+
 // contextFailure is the reason a call ended by its context failed: ErrNoAnswer
 // for a spent limit, and the stop itself otherwise.
 func contextFailure(ctxErr error) error {

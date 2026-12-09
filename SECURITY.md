@@ -41,7 +41,8 @@ same way.
   Submitting runs it once more, for real, when the row *is* on `auto`; and
   `herdr-draft create --account auto` runs it once. With `[suggest]
   account_dir` set, the first suggestion of a popup runs it for real too,
-  against that directory, and so does the first after a failed call; when
+  against that directory, and so does the first after `claude` reported a
+  call failed; when
   no preview has checked it, a `--dry-run` comes first. It is argv with no shell
   either, and every call is bounded by a 30-second deadline. herdr-draft
   never goes looking for a picker, so one that merely happens to sit on your

@@ -201,8 +201,9 @@ type askAnsweredMsg struct {
 	// gets (suggest spec §9.3). nil when the project stays.
 	check *dirResultMsg
 	// accountConfigDir is the account the call was paid with, "" for none,
-	// and isCallFailure says the call itself failed, rather than being
-	// stopped: the account is then picked again (suggestaccount.go).
+	// and isCallFailure says the program reported the call failed
+	// (suggest.CallFailure): the account is then picked again
+	// (suggestaccount.go).
 	accountConfigDir string
 	isCallFailure    bool
 }
@@ -489,9 +490,11 @@ func runAsk(ctx context.Context, request askRequest, source suggestSource, workt
 	}
 	answer, err := suggester.Suggest(ctx, question)
 	if err != nil {
-		// A call ended by its context was stopped or ran out of time, which
-		// says nothing against the account.
-		msg.err, msg.isCallFailure = err, ctx.Err() == nil
+		// Only a failure the program reported itself can be the account's,
+		// such as a spent limit. One that could not start it, an answer
+		// that is not JSON, and a call stopped or out of time cannot.
+		var failure *suggest.CallFailure
+		msg.err, msg.isCallFailure = err, errors.As(err, &failure)
 		return msg
 	}
 	msg.answer = answer
