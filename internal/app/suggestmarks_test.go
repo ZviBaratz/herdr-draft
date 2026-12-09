@@ -80,6 +80,21 @@ func TestMarks_ARowKeepsItsMarkWhileAnyOfTheSuggestionIsLeftInIt(t *testing.T) {
 	}
 }
 
+// The placement row follows the worktree toggle: a worktree gets its own
+// space. A suggestion that turns the worktree on in the same project changes
+// it, and no answer names it.
+func TestMarks_ARowThatFollowsASuggestedValueIsMarked(t *testing.T) {
+	stay := suggest.Answer{Project: apiRepo, Worktree: ptrBool(true)}
+	m := landedForm(t, &fakeSuggest{answers: []suggest.Answer{stay}})
+	if m.dir.Value() != apiRepo || !m.worktreeIsSuggested() {
+		t.Fatalf("setup: on %q, worktree suggested %v", m.dir.Value(), m.worktreeIsSuggested())
+	}
+	want := []string{"worktree", "placement"}
+	if got := m.form.Marks(); !slices.Equal(got, want) {
+		t.Errorf("marked %v, want %v: placement reads %q", got, want, m.form.RowText("placement"))
+	}
+}
+
 func TestMarks_UndoTakesEveryMarkOff(t *testing.T) {
 	m := landedForm(t, &fakeSuggest{answers: []suggest.Answer{webWithReason}})
 	m, cmd := askNow(t, m)

@@ -77,8 +77,10 @@ func accountNamed(row string) string {
 }
 
 // landingOwnsRow reports whether something the landing changed is still in
-// the row id: a value still the suggestion's, or a row that follows from a
-// project undo would move away from.
+// the row id: a value still the suggestion's, or one a row follows from. A
+// row follows from the project when undo would move the project away; the
+// placement also follows the worktree toggle (a worktree gets its own
+// space), and the account the options, which the picker is asked with.
 func (m Model) landingOwnsRow(id string) bool {
 	followsProject := m.undoMovesProject()
 	switch id {
@@ -94,11 +96,12 @@ func (m Model) landingOwnsRow(id string) bool {
 	case "agent":
 		return followsProject && !m.agentTouched
 	case "placement":
-		return followsProject && !m.landing.placementChangedSince
+		return (followsProject || m.worktreeIsSuggested()) && !m.landing.placementChangedSince
 	case "machine":
 		return followsProject && !m.mach.touched
 	case accountRowID:
-		return followsProject && m.accountChoice() == m.landing.accountChoice
+		follows := followsProject || len(m.suggestedOptions()) > 0
+		return follows && m.accountChoice() == m.landing.accountChoice
 	}
 	return false
 }
