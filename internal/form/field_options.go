@@ -99,6 +99,9 @@ type optionLine struct {
 	spec  OptionSpec
 	chips *widgets.ChipRow
 	name  *lineInput
+	// touched is whether the user has moved this option themselves. Never
+	// cleared, like TitleField.touched.
+	touched bool
 }
 
 // optionsPart addresses one line of the panel: an option's chips, or its
@@ -221,25 +224,103 @@ func (f *OptionsField) newLine(spec OptionSpec, seed string, noFlag widgets.Chip
 		l.name.SetPlaceholder("type a " + spec.Label)
 	}
 	l.chips.SetChips(chips)
-	if seed == "" {
-		return l
+	l.setValue(seed)
+	return l
+}
+
+// setValue lands the line on value: "" is the no-flag chip, an offered value
+// its own chip, and anything else a name behind `other` where the option
+// takes free text. It reports whether the option can hold the value.
+//
+// Matched against the OFFERED values only. The no-flag and other chips
+// carry form words as their IDs, and a free-text value may spell one:
+// config.toml's `model = "other"` is a model id, which create sends as
+// `--model other`, so selecting the `other` chip with an empty name here
+// would send nothing and break the two paths' equivalence.
+func (l *optionLine) setValue(value string) bool {
+	if value == "" {
+		return l.chips.SelectID(optionsNoFlagID)
 	}
-	// Matched against the OFFERED values only. The no-flag and other chips
-	// carry form words as their IDs, and a free-text seed may spell one:
-	// config.toml's `model = "other"` is a model id, which create sends as
-	// `--model other`, so selecting the `other` chip with an empty name
-	// here would send nothing and break the two paths' equivalence.
-	for _, c := range spec.Choices {
-		if c.Value == seed {
-			l.chips.SelectID(seed)
+	for _, c := range l.spec.Choices {
+		if c.Value == value {
+			return l.chips.SelectID(value)
+		}
+	}
+	if l.name == nil {
+		return false
+	}
+	l.name.SetValue(value)
+	return l.chips.SelectID(optionsOtherID)
+}
+
+// choice is the line's whole state as the user can change it: the chip, and
+// the name behind it. value() is not that: moving from the no-flag chip to
+// an empty `other` is a choice that sends nothing either way.
+func (l *optionLine) choice() string {
+	choice := l.chips.Selected().ID
+	if l.name != nil {
+		choice += "\x00" + l.name.Value()
+	}
+	return choice
+}
+
+// line is the named option of kind, or nil for a kind this popup has not
+// shown or an option it does not declare.
+func (f *OptionsField) line(kind, name string) *optionLine {
+	st := f.kinds[kind]
+	if st == nil {
+		return nil
+	}
+	for _, l := range st.lines {
+		if l.spec.Name == name {
 			return l
 		}
 	}
-	if l.name != nil {
-		l.chips.SelectID(optionsOtherID)
-		l.name.SetValue(seed)
+	return nil
+}
+
+// Touched reports whether the user has moved this option of kind themselves
+// (suggest spec §10.1), each option on its own. SetValue and SetKind never
+// set it.
+func (f *OptionsField) Touched(kind, name string) bool {
+	l := f.line(kind, name)
+	return l != nil && l.touched
+}
+
+// SetValue sets one option of kind from outside the field, "" meaning the
+// no-flag chip, and reports whether that option can hold the value. The kind
+// need not be the one on screen: a choice made for claude is taken back
+// while the row shows codex.
+//
+// Opening or closing a name part renumbers the parts below it, so the cursor
+// is put back on the part it was on rather than on the number it had.
+func (f *OptionsField) SetValue(kind, name, value string) (tea.Cmd, bool) {
+	l := f.line(kind, name)
+	if l == nil {
+		return nil, false
 	}
-	return l
+	cursor, onPart := f.current()
+	if !l.setValue(value) {
+		return nil, false
+	}
+	if onPart {
+		f.moveCursorTo(cursor)
+	}
+	return f.syncNameFocus(), true
+}
+
+// moveCursorTo puts the cursor on want, or on its option's chips when that
+// option's name part has closed.
+func (f *OptionsField) moveCursorTo(want optionsPart) {
+	for i, p := range f.parts() {
+		if p == want {
+			f.part = i
+			return
+		}
+		if p.line == want.line {
+			f.part = i
+		}
+	}
 }
 
 // SetNotes records config.toml's refused [agents.options] entries, already
@@ -297,9 +378,22 @@ func (l *optionLine) onOther() bool {
 
 // Values is the selected kind's chosen options, option name to value, nil
 // when every option inherits -- the shape plan.Input.AgentOptions carries.
-func (f *OptionsField) Values() map[string]string {
+func (f *OptionsField) Values() map[string]string { return f.state.values() }
+
+// ValuesOf is Values for kind, whichever kind is on screen: nil for one this
+// popup has not shown.
+func (f *OptionsField) ValuesOf(kind string) map[string]string {
+	st := f.kinds[kind]
+	if st == nil {
+		return nil
+	}
+	return st.values()
+}
+
+// values is the kind's chosen options by name, nil when every one inherits.
+func (st *kindState) values() map[string]string {
 	var out map[string]string
-	for _, l := range f.state.lines {
+	for _, l := range st.lines {
 		if v := l.value(); v != "" {
 			if out == nil {
 				out = map[string]string{}
@@ -364,6 +458,21 @@ func (f *OptionsField) Update(msg tea.Msg) tea.Cmd {
 	if !f.Enabled() {
 		return nil
 	}
+	before := make([]string, len(f.state.lines))
+	for i, l := range f.state.lines {
+		before[i] = l.choice()
+	}
+	cmd := f.handleInput(msg)
+	for i, l := range f.state.lines {
+		if l.choice() != before[i] {
+			l.touched = true
+		}
+	}
+	return cmd
+}
+
+// handleInput is Update's grammar, for a kind with something to choose.
+func (f *OptionsField) handleInput(msg tea.Msg) tea.Cmd {
 	if click, ok := msg.(tea.MouseClickMsg); ok {
 		return f.handleClick(click)
 	}

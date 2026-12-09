@@ -285,6 +285,9 @@ func (f *TitleField) Touched() bool { return f.touched }
 // its focused section). This setter deliberately mirrors SetBranch 1:1
 // rather than inventing a second seeding discipline, so there is one rule
 // to learn for all three seeded fields, not three.
+//
+// The session list's collision mark follows the value whoever set it, so it
+// is recomputed here as Update recomputes it for typing.
 func (f *TitleField) SetTitle(v string, seeded bool) {
 	if seeded && f.touched {
 		return
@@ -293,6 +296,16 @@ func (f *TitleField) SetTitle(v string, seeded bool) {
 	if !seeded {
 		f.touched = false
 	}
+	f.refreshSessions()
+}
+
+// PutBack restores a value this field held before, with the Touched it had
+// then. It is undo's setter (suggest spec §9.5): SetTitle's hard set would
+// put the text back and forget that the user had typed in the field, and a
+// later seed would then replace what Touched exists to protect.
+func (f *TitleField) PutBack(v string, touched bool) {
+	f.SetTitle(v, false)
+	f.touched = touched
 }
 
 // --- the row and its panel ------------------------------------------------

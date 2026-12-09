@@ -189,7 +189,7 @@ type WorktreeField struct {
 	pendingBase     string
 	havePendingBase bool
 
-	// basePicked records that the USER pointed at a base row -- the field's
+	// basePicks counts the times the USER pointed at a base row -- the field's
 	// half of #262, and the only evidence anyone has for it. The app layer's
 	// touched-versus-preselected diff works off the selection's VALUE, which
 	// cannot tell a person picking the HEAD row from the candidate list
@@ -199,11 +199,11 @@ type WorktreeField struct {
 	//
 	// Note what it is not: it says nothing about the hold, which #256
 	// deliberately kept private to this field. A pick retires a hold when
-	// there is one to retire, and sets this either way -- see noteBasePicked.
+	// there is one to retire, and counts here either way -- see noteBasePicked.
 	//
-	// Never cleared, like the app layer's own touched flags: a decision
+	// Never reset, like the app layer's own touched flags: a decision
 	// stands for the rest of the form-open.
-	basePicked bool
+	basePicks int
 
 	// offeredBase is OfferBase's ref: a base the list does not name that the
 	// app layer has confirmed resolves, drawn right after the HEAD row. ""
@@ -459,7 +459,7 @@ func (w *WorktreeField) baseSelectionID() string {
 
 // noteBasePicked records that the user has picked a base of their own: it
 // drops a SetBase hold if one is standing (#256 -- see SetBase for what is
-// being held and why) and sets basePicked (#262) either way.
+// being held and why) and counts the pick (#262) either way.
 //
 // The two halves are one call because they are one event, but they answer
 // different layers, and only the second is a claim about the product. The
@@ -476,7 +476,7 @@ func (w *WorktreeField) baseSelectionID() string {
 // skips a field the user has touched without a word.
 func (w *WorktreeField) noteBasePicked() {
 	w.pendingBase, w.havePendingBase = "", false
-	w.basePicked = true
+	w.basePicks++
 }
 
 // BasePicked reports whether the user has picked a base row themselves,
@@ -500,7 +500,11 @@ func (w *WorktreeField) noteBasePicked() {
 // left a pick of HEAD mouse-only for exactly the window a remembered base
 // is in flight, which is what #269 was; Complete is the ↵ that answered
 // it.
-func (w *WorktreeField) BasePicked() bool { return w.basePicked }
+func (w *WorktreeField) BasePicked() bool { return w.basePicks > 0 }
+
+// BasePicks is how many times they have, so that a caller can tell a pick
+// made since some moment from one made before it.
+func (w *WorktreeField) BasePicks() int { return w.basePicks }
 
 // Complete implements form.go's completer capability: ↵ commits the base
 // row under the cursor (#269), reporting whether that changed anything.
@@ -515,11 +519,11 @@ func (w *WorktreeField) BasePicked() bool { return w.basePicked }
 //
 // Note which state it is guarded on. Not "is the cursor on HEAD": ↵ on a
 // ref the APP put under the cursor is a decision too, and the same silent
-// overwrite is waiting for it (#262's second path). basePicked is the
+// overwrite is waiting for it (#262's second path). basePicks is the
 // question -- has this user decided yet -- and it is the same fact the
 // footer's own ↵ rung appears and disappears on.
 func (w *WorktreeField) Complete() bool {
-	if w.part != partBase || w.basePicked {
+	if w.part != partBase || w.BasePicked() {
 		return false
 	}
 	w.noteBasePicked()
@@ -705,6 +709,44 @@ func (w *WorktreeField) OfferBase(ref string) {
 	}
 	w.offeredBase = ref
 	w.refreshBaseItems(false)
+}
+
+// BaseState is everything the base part holds about one project: its branch
+// list, the branch checked out there, the extra row OfferBase added and the
+// ref last asked for. Its contents are this field's own; a caller keeps one
+// to hand back. The zero value is a project nothing is known about yet,
+// which reads as the bare HEAD row.
+type BaseState struct {
+	refs       []string
+	headBranch string
+	offered    string
+	requested  string
+}
+
+// BaseState returns the base part as it stands, for RestoreBase.
+func (w *WorktreeField) BaseState() BaseState {
+	return BaseState{
+		refs:       w.baseRefs,
+		headBranch: w.headBranch,
+		offered:    w.offeredBase,
+		requested:  w.RequestedBase(),
+	}
+}
+
+// RestoreBase replaces the base part with s in one step, under version, the
+// same counter SetBaseItems takes.
+//
+// All four parts at once, because setting them one at a time passes through
+// states that lose the selection: widgets.Picker keeps a vanished row's
+// index, so a list replaced under a selected ref selects whichever branch
+// sits there next.
+func (w *WorktreeField) RestoreBase(version int, s BaseState) {
+	w.haveBaseVersion, w.baseVersion = true, version
+	w.baseRefs = s.refs
+	w.headBranch = s.headBranch
+	w.offeredBase = s.offered
+	w.refreshBaseItems(false)
+	w.SetBase(s.requested)
 }
 
 // refreshBaseItems rebuilds the base picker's item list from baseRefs
@@ -1301,12 +1343,12 @@ func (w *WorktreeField) FooterRungs() []string {
 			return []string{"↑↓ pick a base"}
 		}
 		if w.baseAtTop() {
-			if !w.basePicked {
+			if !w.BasePicked() {
 				return []string{"↵ use HEAD · ↓ pick a base · ↑ back to the branch", "↵ use HEAD · ↓ pick a base", "↵ use HEAD"}
 			}
 			return []string{"↓ pick a base · ↑ back to the branch", "↓ pick a base"}
 		}
-		if !w.basePicked {
+		if !w.BasePicked() {
 			return []string{"↵ keep this base · ↑↓ pick another", "↵ keep this base"}
 		}
 		return []string{"↑↓ pick a base"}

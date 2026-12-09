@@ -101,11 +101,14 @@ func (r *fakeRunner) WorkspaceClose(context.Context, string) error { return nil 
 // about.
 type fakeGit struct {
 	dirExists, isGitRepo, branchExists bool
-	listBranchesResult                 []string
-	listBranchesErr                    error
-	currentBranchResult                string
-	currentBranchErr                   error
-	fetchPruneErr                      error
+	// plainDirs are the directories that are not repositories while
+	// isGitRepo says the rest are (#417 moves between the two).
+	plainDirs           map[string]bool
+	listBranchesResult  []string
+	listBranchesErr     error
+	currentBranchResult string
+	currentBranchErr    error
+	fetchPruneErr       error
 
 	// subdirs answers ListSubdirs, keyed by the RESOLVED directory a
 	// browse asked for (see fakeGit.ResolvePath's own fixed "~" -> /home
@@ -219,7 +222,7 @@ func (g *fakeGit) ResolvePath(path string) string {
 func (g *fakeGit) IsGitRepo(dir string) bool {
 	g.isGitRepoCalls++
 	g.dirsSeen = append(g.dirsSeen, dir)
-	return g.isGitRepo
+	return g.isGitRepo && !g.plainDirs[dir]
 }
 
 // RepoRoot stands in for gitx.RepoRoot: repoRoots maps a queried directory

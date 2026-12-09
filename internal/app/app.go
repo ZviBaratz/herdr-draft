@@ -1290,6 +1290,11 @@ type Model struct {
 	agentTouched     bool
 	baseTouched      bool
 
+	// landing is the suggestion on the form, and what it replaced (suggest
+	// spec §9, suggestion.go). Its zero value is a form with none, which is
+	// what a ⌃R⌃R rebuild starts from.
+	landing landing
+
 	// appliedWorktreeOn/appliedPlacement/appliedAgentKind are what the APP
 	// itself last put in those three fields (snapshotAppliedDefaults). The
 	// touched flags above are set by comparing the field's current value
@@ -1947,6 +1952,11 @@ func (m Model) handleIssueChosen(msg form.IssueChosenMsg) (Model, tea.Cmd) {
 	m.selectedIssueBranch = ""
 	if msg.Issue != nil {
 		iss := *msg.Issue
+		// An issue's title is the user's own (suggest spec §10.1), even when
+		// it reads exactly as the suggested one did and so moves no value
+		// for noteUserEdits to see.
+		m.landing.titleSuggested = false
+		m.landing.issueChosenSince = true
 		m.selectedIssueBranch = iss.BranchName
 		m.title.SetTitle(iss.Title, true)
 		m.worktree.SetBranch(m.branchSuggestion(), true)
@@ -2274,7 +2284,7 @@ func (m Model) beginSubmit() (Model, tea.Cmd) {
 //
 // Returns (nil, false) when nothing blocks.
 func (m *Model) checkSubmitValidation() (tea.Cmd, bool) {
-	if strings.TrimSpace(m.title.Value()) == "" {
+	if isBlankTitle(m.title.Value()) {
 		m.title.SetVerdict(m.title.Value(), "title required", form.VerdictRefusal)
 		return m.form.FocusByID("title"), true
 	}
@@ -2357,6 +2367,10 @@ func (m *Model) checkSubmitValidation() (tea.Cmd, bool) {
 	}
 	return nil, false
 }
+
+// isBlankTitle reports whether title names nothing: no session can be created
+// with it, and a suggestion may fill it in.
+func isBlankTitle(title string) bool { return strings.TrimSpace(title) == "" }
 
 // accountHold names which of draw-first spec §7.1's two holds is holding a
 // submit, which is what says where a landing re-enters.
@@ -3112,6 +3126,7 @@ func (m *Model) noteUserEdits() {
 	}
 	if p := m.placement.Value(); p != m.appliedPlacement {
 		m.placementTouched = true
+		m.landing.placementChangedSince = true
 	}
 	if k := m.agent.Value(); k != m.appliedAgentKind {
 		m.agentTouched = true
@@ -3166,6 +3181,11 @@ func (m *Model) noteUserEdits() {
 	if m.worktree.BasePicked() {
 		m.baseTouched = true
 	}
+	// Typing over a suggested title makes it the user's, and typing the same
+	// words back does not give it back.
+	if m.title.Value() != m.landing.title {
+		m.landing.titleSuggested = false
+	}
 }
 
 // snapshotAppliedDefaults records the memory-fed fields' current values
@@ -3195,9 +3215,9 @@ func (m *Model) noteUserEdits() {
 // re-apply memory over a choice they had made.
 //
 // It is called at the end of every path that can move one of them without
-// user input -- New, reactToChanges, applyProjectDefaults, and both of
-// handleBaseSettled's applying branches (#212, #247) -- always
-// AFTER syncDerivedInertness. That ordering used to matter for Placement
+// user input -- New, reactToChanges, applyProjectDefaults, both of
+// handleBaseSettled's applying branches (#212, #247), and followRows after a
+// landing or an undo (#417) -- always AFTER syncDerivedInertness. That ordering used to matter for Placement
 // itself: syncDerivedInertness moved it when a worktree turned on, and
 // snapshotting before that call would have left the snapshot holding a
 // placement the field no longer showed, reading as a user edit on the very
@@ -3282,7 +3302,14 @@ func (m *Model) applyProjectDefaults(dir, key string, isGitRepo bool, repo confi
 	// removing this one and re-running the full suite: still green. Left
 	// in place regardless, since reordering or deleting working code for
 	// a constraint that went away gains nothing.
-	if isGitRepo && !m.worktreeTouched {
+	//
+	// A suggested toggle stands while the form is on the project it was
+	// suggested for, and is over at the first answer about another
+	// (suggest spec §9.3, §10.2).
+	if key != m.landing.projectKey {
+		m.landing.worktreeSuggested = false
+	}
+	if isGitRepo && !m.worktreeTouched && !m.worktreeIsSuggested() {
 		m.worktree.SetOn(m.resolved.UseWorktree)
 	}
 	m.syncDerivedInertness()
@@ -3442,7 +3469,7 @@ func (m Model) repoConfigNotes() []string { return m.repoConfig.Notes }
 // what decides which file that is -- see form.DirField.SetNotes.
 func (m *Model) showRepoConfig() {
 	m.worktree.SetProvenance(repoProvenance(
-		m.fromRepoConfig(defaults.FieldWorktree, m.worktreeTouched),
+		m.fromRepoConfig(defaults.FieldWorktree, m.worktreeTouched || m.worktreeIsSuggested()),
 		m.fromRepoConfig(defaults.FieldBaseRef, m.baseTouched),
 	))
 	m.placement.SetProvenance(repoProvenance(
