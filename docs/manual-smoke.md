@@ -2030,6 +2030,46 @@ change together, each marked `✦` in the margin, and the footer says
 `config.toml`). `⌃G` again gives back the form as it was, with no mark left. `just live` can drive this; give it the arguments directly
 (`hack/live/drive.py`), since `just` splits a `--type` with spaces.
 
+### Cell 19 — the suggestion log, and #421's totals
+
+**Why this cell exists.** The trial before a release (suggest spec §17)
+counts ordinary launches, not prompts typed for it: each ask leaves an entry
+in `suggestion-log.json` in the state directory, and a create finishes the
+entry of the answer it was made from (§11's #421 note). This command prints
+the trial's totals from it, and no prompt, title or project. It needs `jq`.
+Put a date such as `2026-12-10` in `since` to count from that day; `""`
+counts every entry.
+
+```bash
+jq -r --arg since "" '
+  def median:
+    sort | length as $n
+    | if $n == 0 then "none"
+      elif $n % 2 == 1 then "\(.[($n - 1) / 2]) ms"
+      else "\((.[$n / 2 - 1] + .[$n / 2]) / 2) ms" end;
+  def count($verdict): map(select(.project_verdict == $verdict)) | length;
+  map(select(.at >= $since)) as $asks
+  | ($asks | map(select(.created))) as $created
+  | ($asks | map(select(.outcome == "landed" or .outcome == "unchanged") | .elapsed_ms)) as $times
+  | "asks: \($asks | length) (\($asks | group_by(.outcome) | map("\(.[0].outcome) \(length)") | join(", ")))",
+    "asks with a create: \($created | length)",
+    "  created in the suggested project: \($created | count("suggested"))",
+    "  the answer named no project: \($created | count("blank"))",
+    "  created in another project: \($created | count("elsewhere"))",
+    "  the project was chosen by hand: \($created | count("by_hand"))",
+    "key to rows, middle of the \($times | length) answers that landed: \($times | median)"
+' "${XDG_STATE_HOME:-$HOME/.local/state}/herdr/plugins/zvibaratz.draft/suggestion-log.json"
+```
+
+**Expected:** seven lines of counts. The trial passes when "created in the
+suggested project" is at least two thirds of "asks with a create", over 20
+or more, and the middle time is under 3000 ms. An ask counts once, under the
+outcome it ended with: `landed`, `unchanged`, `failed`, `stopped`,
+`replaced`, `dropped`, or `asking` for one the popup closed on. Only answers
+that reached the rows have a time from key to rows. `internal/config`'s
+`TestTheDocumentedTotalsCommand` runs this block, as written here, against a
+log the code wrote.
+
 ## After the matrix
 
 - Confirm no stray panes, workspaces, tabs, or worktree checkouts remain:

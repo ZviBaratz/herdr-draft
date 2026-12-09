@@ -367,6 +367,9 @@ type Setup struct {
 	// suggestAccount is the account suggestions are paid with, which a
 	// ⌃R⌃R rebuild keeps (suggest spec §8.3, suggestaccount.go).
 	suggestAccount suggestAccount
+	// suggestionLog is the popup's asks, which a ⌃R⌃R rebuild keeps too
+	// (suggestionlog.go).
+	suggestionLog suggestionLog
 }
 
 // Bootstrap performs spec §9's pre-open refusal plus every other piece of
@@ -1329,6 +1332,9 @@ type Model struct {
 	// suggestAccount is the account from `[suggest] account_dir`, kept for
 	// the life of the popup (suggest spec §8.3, suggestaccount.go).
 	suggestAccount suggestAccount
+	// suggestionLog is every ask this popup made, for the suggestion log
+	// (suggest spec §11's #421 note, suggestionlog.go).
+	suggestionLog suggestionLog
 
 	// appliedWorktreeOn/appliedPlacement/appliedAgentKind are what the APP
 	// itself last put in those three fields (snapshotAppliedDefaults). The
@@ -1529,6 +1535,7 @@ func New(s Setup) Model {
 
 		reqs:           s.reqs,
 		suggestAccount: s.suggestAccount,
+		suggestionLog:  s.suggestionLog,
 		// Nothing is outstanding for this one source at construction, and
 		// only carrying its counter makes that need saying: New schedules
 		// no base settle -- applyProjectDefaults does, off the first dir
@@ -1885,6 +1892,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	next, cmd := m.update(msg)
 	if updated, ok := next.(Model); ok {
 		updated.showSuggestion()
+		if write := updated.writeSuggestionLog(msg); write != nil {
+			cmd = tea.Batch(cmd, write)
+		}
 		return updated, cmd
 	}
 	return next, cmd
@@ -1908,8 +1918,10 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.handleIssueChosen(msg)
 	case form.CancelMsg:
 		// The ask's call is killed now; runProgram's Shutdown waits for it,
-		// as it does for the picker (suggest spec §9.8).
-		m.endAsk()
+		// as it does for the picker (suggest spec §9.8). The log is not
+		// written now, so its entry stays as the ask's start left it
+		// (writeSuggestionLog).
+		m.endAsk(config.AskDropped)
 		return m, tea.Quit
 	case form.SubmitMsg:
 		focusBefore := m.form.FocusedID()
@@ -3008,7 +3020,7 @@ func (m Model) handleClearRequested() (Model, tea.Cmd) {
 	// The call is killed rather than only ignored, since somebody is still
 	// paying for it; the rebuilt form's counter, one past this one, retires
 	// an answer already on its way (suggest spec §9.8).
-	m.endAsk()
+	m.endAsk(config.AskDropped)
 	fresh := New(Setup{
 		Deps:         m.deps,
 		Ctx:          m.ctx,
@@ -3049,6 +3061,9 @@ func (m Model) handleClearRequested() (Model, tea.Cmd) {
 		// out: its answer is unversioned, and lands on the rebuilt form
 		// (suggest spec §8.3).
 		suggestAccount: m.suggestAccount,
+		// The popup's log outlives a clear, and the answer that was on the
+		// form is off it (suggestionlog.go).
+		suggestionLog: m.suggestionLog.cleared(),
 	})
 	// v2 spec §10: "⌃R ⌃R clears back to the repository default" --
 	// explicitly NOT back to what you last did in this project. New has

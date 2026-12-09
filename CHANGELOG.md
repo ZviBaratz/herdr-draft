@@ -33,6 +33,12 @@ for why a heading here may read `unreleased`.
   what you accept. When you create with something other than what a
   suggestion put on the form, `suggestions.json` in the state directory notes
   the difference, and the skill proposes a better map from it (#420).
+- **Every suggestion is logged, so a suggester can be measured on your own
+  launches.** `suggestion-log.json` in the state directory notes each ask:
+  how long the answer took to reach the rows, what it answered and changed,
+  or why it failed, and, after a create, what was created and whether that
+  was in the project the answer named. A command in `docs/manual-smoke.md`
+  prints the totals without any prompt or project (#421).
 - **The spawn skill is a quarter of its size, and `herdr-draft skill
   <topic>` prints the rest.** The installed `SKILL.md` was 54.9 KB, about
   14K tokens that every agent using it then carried. It is now under 15 KB

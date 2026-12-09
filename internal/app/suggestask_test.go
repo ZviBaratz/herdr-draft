@@ -488,7 +488,7 @@ func TestAsk_OnTabAsksWhenThePromptChanged(t *testing.T) {
 	if !m.ask.active || m.form.FocusedID() == "prompt" {
 		t.Fatalf("⇥ out of a typed prompt: asking %v, focus %q", m.ask.active, m.form.FocusedID())
 	}
-	m.endAsk()
+	m.endAsk(config.AskStopped)
 
 	m.form.FocusByID("prompt")
 	m = press(t, m, key(tea.KeyTab, 0))

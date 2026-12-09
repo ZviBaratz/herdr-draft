@@ -233,8 +233,9 @@ Layering, outermost to innermost:
   the `herdr` binary (`Runner` interface, fakeable in tests).
 - **`internal/config`** — loads `config.toml` (all keys optional, unknown
   keys ignored) and persists small loss-tolerant JSON state
-  (`recents.json`, `last-used.json`, `projects.json` and the record of
-  corrections, `suggestions.json`, in `$HERDR_PLUGIN_STATE_DIR`). `repo.go` loads the repository's committed
+  (`recents.json`, `last-used.json`, `projects.json`, the record of
+  corrections, `suggestions.json`, and the log of every ask,
+  `suggestion-log.json`, in `$HERDR_PLUGIN_STATE_DIR`). `repo.go` loads the repository's committed
   `.herdr-draft.toml`, whose five-key allow-list is a **trust boundary**,
   not a convenience: the file arrives with `git clone`, so it may only
   choose among values the user could already have picked in the form, and

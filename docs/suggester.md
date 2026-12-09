@@ -94,6 +94,22 @@ avoided those corrections. The file keeps the last 100 entries, only you can
 read it, it never leaves your machine by herdr-draft's doing, and deleting it
 is safe.
 
+### The log of every suggestion
+
+Beside it, `suggestion-log.json` notes every ask, accepted or not: when you
+asked, the first 200 characters of the prompt, how long the answer took to
+reach the rows, what the suggester answered and what it changed on the form,
+or why there was no suggestion. When you create from a suggestion, its entry
+also notes what you created, and whether that was in the project the answer
+named. An answer you replaced with another before creating is marked so.
+
+It is how a suggester is measured on your own launches: how often the
+session ends up in the project it named, and how fast it answers.
+`docs/manual-smoke.md` has a command that prints those totals without any
+prompt or project. The map skill does not read this file. It keeps the last
+200 entries, only you can read it, it never leaves your machine by
+herdr-draft's doing, and deleting it is safe.
+
 ## The built-in suggester
 
 One call to `claude`, found on your `PATH`, with no tools and none of your
