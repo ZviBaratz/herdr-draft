@@ -1088,7 +1088,7 @@ func (m Model) composeRows(w, h int) string {
 		if m.suggestHint && m.suggestUndoes && zone.Kind == ZonePrompt {
 			rungs = crossRungs(promptUndoRungs, tailRungs(m.clearArmed))
 		}
-		add(renderFooterWith(boxWidth, zone, rungs, m.footerStatus, m.palette), m.palette.PanelBG)
+		add(renderFooter(boxWidth, zone, rungs, m.footerStatus, m.palette), m.palette.PanelBG)
 	}
 	for i := 0; i < f.PadBottom; i++ {
 		add("", m.palette.PanelBG)
@@ -1243,14 +1243,10 @@ func (m Model) renderPanelRegion(width, region int) []string {
 // The style goes on AFTER fitFooter has picked a rung: fitFooter measures
 // the bare rungs, and spreadLine's fitLine is ANSI-aware, so neither the
 // rung chosen nor where a too-narrow one is clipped moves.
-func renderFooter(width int, zone FocusZone, rungs []string, p theme.Palette) string {
-	return renderFooterWith(width, zone, rungs, FooterStatus{}, p)
-}
-
-// renderFooterWith is renderFooter with a status in place of the key
-// ladder when it has rungs (SetFooterStatus). The status is fitted into
-// the same room the ladder would have had.
-func renderFooterWith(width int, zone FocusZone, rungs []string, status FooterStatus, p theme.Palette) string {
+//
+// A status with rungs (SetFooterStatus) takes the key ladder's place, fitted
+// into the same room the ladder would have had.
+func renderFooter(width int, zone FocusZone, rungs []string, status FooterStatus, p theme.Palette) string {
 	create := widgets.Zones.Mark(zoneCreateButton, createButton(p, zone))
 	createWidth := lipgloss.Width(create)
 	if createWidth >= width {
