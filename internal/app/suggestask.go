@@ -269,7 +269,7 @@ func (m Model) handleSuggestKey() (Model, tea.Cmd) {
 		return m, nil
 	}
 	if m.ask.active {
-		m.endAsk()
+		m.endAsk(config.AskStopped)
 		m.clearLine()
 		return m, nil
 	}
@@ -304,7 +304,10 @@ func (m Model) startAsk() (Model, tea.Cmd) {
 		m.setLine(lineUntilNextKey, noPromptLine)
 		return m, nil
 	}
-	m.endAsk()
+	m.endAsk(config.AskReplaced)
+	// Recorded from here, so that a refusal by the settings is an ask that
+	// failed (suggestionlog.go).
+	m.suggestionLog.open(m.deps.Clock.now(), prompt)
 	// Before anything runs: a combination of settings that refuses every
 	// suggestion spends no pick (suggest spec §4).
 	if err := suggest.CheckSettings(m.cfg); err != nil {
@@ -539,11 +542,13 @@ func (m Model) handleAskTick(msg askTickMsg) (Model, tea.Cmd) {
 
 // endAsk ends the ask that is out, if any: its process is killed, and its
 // answer can no longer land, since the version moves on. Dropped, stopped
-// and replaced all come here (suggest spec §9.2).
-func (m *Model) endAsk() {
+// and replaced all come here (suggest spec §9.2), and outcome says which, for
+// the suggestion log (suggestionlog.go).
+func (m *Model) endAsk(outcome config.AskOutcome) {
 	if !m.ask.active {
 		return
 	}
+	m.suggestionLog.close(m.deps.Clock.now(), outcome, nil)
 	if m.ask.stop != nil {
 		m.ask.stop()
 	}
@@ -556,8 +561,12 @@ func (m *Model) endAsk() {
 
 // failAsk ends the ask, and the footer says why until the next key. No row
 // changes, and a failure never blocks a create (suggest spec §9.7).
+//
+// The log's entry is ended here rather than in endAsk, since a refusal by
+// the settings fails an ask that endAsk does not count as out.
 func (m Model) failAsk(reason error) (Model, tea.Cmd) {
-	m.endAsk()
+	m.suggestionLog.close(m.deps.Clock.now(), config.AskFailed, reason)
+	m.endAsk(config.AskFailed)
 	m.setLine(lineUntilNextKey, failedLinePrefix+oneLine(reason.Error()))
 	return m, nil
 }
@@ -580,6 +589,7 @@ func (m Model) handleAskAnswered(msg askAnsweredMsg) (Model, tea.Cmd) {
 	if msg.err != nil {
 		return m.failAsk(msg.err)
 	}
+	m.suggestionLog.noteAnswer(msg.answer)
 	if m.projectByHand() {
 		// Asked again at the landing: the user may have chosen a project
 		// while the model was thinking (suggest spec §7.1).
@@ -626,7 +636,7 @@ func (m Model) landAsked(s suggestion) (Model, tea.Cmd) {
 		// Nothing lands while a create is held or resolving (suggest spec
 		// §9.6). A create drops the ask when its key is pressed, so this is
 		// the guard behind that rule rather than a path anything takes.
-		m.endAsk()
+		m.endAsk(config.AskDropped)
 		return m, nil
 	}
 	// Read before the landing: the rows are shared with the model it returns.
@@ -636,11 +646,13 @@ func (m Model) landAsked(s suggestion) (Model, tea.Cmd) {
 	case suggestionLanded:
 		next.ask.landedPrompt = next.ask.prompt
 		next.ask.landedAt = next.deps.Clock.now()
-		next.endAsk()
+		next.suggestionLog.noteLanding(next.applied, next.answeredProjectOf(s))
+		next.endAsk(config.AskLanded)
 		next.setStatus(lineLanded, next.landedLine(s, rowBefore))
 		return next, cmd
 	case suggestionChangesNothing:
-		next.endAsk()
+		next.suggestionLog.noteLanding(next.applied, next.answeredProjectOf(s))
+		next.endAsk(config.AskUnchanged)
 		next.setLine(lineUntilNextKey, changesNothingLine)
 		return next, cmd
 	case suggestionAwaitsProjectCheck:
@@ -711,7 +723,7 @@ func (m Model) guardCreate() (Model, tea.Cmd, bool) {
 	// ahead, is held or is refused: a held create must never pick up an
 	// answer that arrived after the key.
 	if m.ask.active {
-		m.endAsk()
+		m.endAsk(config.AskDropped)
 		m.clearLine()
 	}
 	landedAt := m.ask.landedAt
@@ -797,7 +809,7 @@ func (m *Model) dropAskForIssue(promptBefore string) {
 		m.clearLine()
 	}
 	if m.ask.active && m.prompt.Value() != promptBefore {
-		m.endAsk()
+		m.endAsk(config.AskDropped)
 		m.clearLine()
 	}
 }

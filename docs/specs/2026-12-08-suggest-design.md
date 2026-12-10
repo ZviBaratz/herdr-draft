@@ -4,7 +4,8 @@
 - **Status:** design approved by the owner 2026-12-08 (#414). §17's step 1
   is implemented (#416): §4 to §7, and §8 but for the account pick. Steps 2
   and 3 are (#417, #418): §9, §10.1 to §10.3 and §13's `SECURITY.md`. Step
-  4 is (#419): §8.3. Step 5 is (#420): §11 and §12. A citation of any other
+  4 is (#419): §8.3. Step 5 is (#420): §11 and §12. The log step 6
+  counts from is (#421): §11's and §17's #421 notes. A citation of any other
   section names a plan, not the shipped code.
 - **Why:** the owner wants the popup to be the one place to start any work,
   whichever project it belongs to. You type what you want done, press one
@@ -804,6 +805,49 @@ Suggestions accepted as they were are not recorded.
 > ends it for the record too, and coming back, where the default applies
 > again, does not revive it.
 
+> **Amended, #421 (2026-12-09).** Every ask is also recorded, in a log of its
+> own, so that the trial (§17) can count ordinary use rather than a staged
+> round. The record of corrections above is unchanged.
+>
+> - **Its own file.** The log is `suggestion-log.json` in the state
+>   directory. `suggestions.json` stays the map skill's input, holding only
+>   corrections, so what the skill learns from does not change.
+> - **One entry an ask**, written when the ask starts and again when it ends.
+>   A `⌃G` that asks nothing, on an empty prompt or while a create is held,
+>   is no ask and leaves none. The entry holds when it was asked, the first
+>   200 characters of its prompt, its outcome, and the milliseconds from the
+>   ask (`⌃G` or `on_tab`) to its end, on the app's clock. The outcome is
+>   `landed` or `unchanged` when the answer reached the rows, and the time is
+>   then the time from key to rows, the account pick and the project's check
+>   included. Otherwise it is `failed`,
+>   with the reason the footer gave, `stopped` by `⌃G`, `replaced` by a
+>   newer ask, or `dropped` by a create, an issue that replaced the prompt
+>   or `⌃R ⌃R`. An entry still reading `asking` is an ask the popup closed
+>   on, `esc` included: nothing may run after it closes, which is why the
+>   entry is written at the start as well.
+> - **What it answered and what it applied.** An answer that came back
+>   keeps its values as the suggester wrote them, and its `reason`, even when
+>   the check then refused it. What it applied is what this section compares
+>   a create with, so a value §7 did not apply, or one already on the form,
+>   is not among them.
+> - **Several asks in one popup.** Each is an entry. An answer that a later
+>   answer or `⌃R ⌃R` took off the form is marked `superseded`. A create adds
+>   to the entry of the last answer, the one this section compares it with,
+>   what was created, whether or not anything differed, and where it was
+>   created against what the answer named: `suggested`, `elsewhere`, `blank`
+>   when it named no project, or `by_hand` when the project was the user's
+>   own choice when it landed, so the answer could not move it. `by_hand`
+>   wins over `blank`: a project the answer was not allowed to name is not
+>   one it missed. The project
+>   is compared as above: its path, or the repository a linked worktree is a
+>   checkout of.
+> - **Bounds.** The file keeps the last 200 entries, has mode `0600`, is
+>   loss-tolerant, and never leaves the machine by herdr-draft's doing.
+>   Deleting it is safe, and starts the count again.
+>
+> `docs/manual-smoke.md` holds the one command that prints §17's totals from
+> it, and prints no prompt and no project.
+
 ## 12. The skill that writes the map
 
 `herdr-draft skill map-projects` prints it, to be saved as
@@ -953,6 +997,15 @@ when at least two thirds land on the project the owner says is right and the
 middle time from key to rows is under 3 seconds. If it does not pass, the
 owner decides what happens next, and nothing is released until then.
 
+> **Amended, #421 (2026-12-09).** The trial counts the owner's ordinary
+> launches from the log in §11's #421 note, not prompts typed for it: the
+> project a session is created in is the right one, as §3.1 scored its
+> thirteen. A blank answer stays in the count as a miss, as it did there,
+> and a project chosen by hand is left out of it, since no answer may move
+> one (§10.1). The totals are the asks with a create, how many were created
+> in the project the answer named, how many named none, how many were chosen
+> by hand, and the middle time from key to rows of the answers that landed.
+
 ## 18. Amended text, itemised
 
 Each amendment lands with the step that makes it true. The exceptions are
@@ -961,7 +1014,7 @@ than behaviour, and change with this document.
 
 | document | section | amendment |
 |---|---|---|
-| v1 spec | §12 | `config.toml` gains `[suggest]`. The config directory gains `projects.md`, and the state directory `suggestions.json`. |
+| v1 spec | §12 | `config.toml` gains `[suggest]`. The config directory gains `projects.md`, and the state directory `suggestions.json` and, since #421, `suggestion-log.json`. |
 | v2 spec | §3 | "The footer teaches the focused field" gains an exception: the wait, the landing's line and a failure take the hints' place (§9.2, §9.5, §9.7). |
 | v2 spec | §8 | "Focus opens on `title`" becomes "on `prompt` when `[suggest]` is present", and so `↵` from a title is the opening state only without it. `⌃G` joins the grammar, in every zone. |
 | v2 spec | §10 | A suggestion overrides the resolved defaults, as an issue does, under the touched rule (§10.2). A suggested worktree value is not remembered (§10.3). |

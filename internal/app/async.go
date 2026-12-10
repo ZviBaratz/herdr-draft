@@ -2502,7 +2502,9 @@ type statePersistedMsg struct{}
 // specifically here. Called only on a fully successful submit -- a failed
 // one says nothing about what the user wants next. When the create differs
 // from what the last suggestion applied, the difference is added to
-// suggestions.json too (suggest spec §11, corrections.go).
+// suggestions.json too (suggest spec §11, corrections.go), and whether or not
+// it differs, the entry of the answer it was created from in the suggestion
+// log is finished with what was created (suggestionlog.go).
 //
 // last-used.json keeps being written exactly as before: it is now v2 spec
 // §10's global fallback tier rather than the only memory, which is what
@@ -2561,6 +2563,7 @@ func (m Model) persistStateCmd() tea.Cmd {
 	}, time.Now())
 	notify := notifyRemoteCmd(m.deps.Runner, m.submitInput)
 	correction, isCorrected := m.applied.correction(m.submitInput, m.rowProject(), m.projectKey, m.deps.Clock.now())
+	finishLoggedAsk := m.suggestionLog.createdWrite(stateDir, m.submitInput, m.rowProject())
 
 	return func() tea.Msg {
 		// Before the state write's own message ends the submit: the toast
@@ -2577,6 +2580,9 @@ func (m Model) persistStateCmd() tea.Cmd {
 		}
 		if isCorrected {
 			_ = config.AppendCorrection(stateDir, correction)
+		}
+		if finishLoggedAsk != nil {
+			finishLoggedAsk()
 		}
 		return statePersistedMsg{}
 	}
