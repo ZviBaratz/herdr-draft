@@ -31,10 +31,9 @@ sends you there.
 - Check this copy, at the path you loaded it from:
   `"{{HERDR_DRAFT_BIN}}" skill --check ~/.claude/skills/spawn/SKILL.md`.
   When it says `current`, carry on. When it says `stale`, trust
-  `create --help` over this file and pass the command it prints to the
-  user in section 7's question; do not run it yourself. On an error or a
-  usage message there is no verdict: say so there, and do not suggest
-  regenerating.
+  `create --help` over this file and give the user the command it prints,
+  in your report; do not run it yourself. On an error or a usage message
+  there is no verdict: say so, and do not suggest regenerating.
 
 ## 2. Export the plugin environment, in the same command
 
@@ -92,9 +91,9 @@ your config.toml` means that happened: fix it, or say so (`skill setup`).
   speculatively, or where no picker is configured.
 - **Probe a launch you have not seen succeed**, before the first create and
   before a new account or launcher (not for another machine). An account
-  that resolves can still be refused at launch. With none pinned, use the
-  first dry run's `account_usage` `profile`. Run it bare, with nothing in
-  front of it, then `type clauth`:
+  that resolves can still be refused at launch. Probe the dry run's
+  `account`, or with none pinned its `account_usage` `profile`. Run it
+  bare, with nothing in front of it, then `type clauth`:
 
   ```sh
   clauth start <account> -- --version
@@ -106,10 +105,18 @@ your config.toml` means that happened: fix it, or say so (`skill setup`).
   launch is *unknown*, not clear. With a `[clauth] launcher` or
   `launch = "wrapper"` in config.toml, probe that instead (`skill accounts`).
 
-**Choose all three session options for the task, and pass them**, unless
-the user named them, said to use their defaults, or the brief names a
-class: pass `--class NAME` (`skill accounts`). They are claude's: for
-another `agent_kind`, pass none and say so.
+**Name the class of work, and pass `--class NAME`**, when the brief names
+one or the task fits a row. It sets all three options below:
+
+{{CLASS_GUIDANCE}}
+A fable class starts `opus` at `xhigh` where the account does not show
+fable inside plan limits. The report's `policy.fallback` says why: tell
+the user, it is not a failure (`skill accounts`).
+
+**Choose all three session options for the task, and pass them**, only
+when no class fits or the user named them. If they said to use their
+defaults, pass none. They are claude's: for another `agent_kind`, pass no
+class and no option, and say so.
 
 - `--model NAME` — `fable`, `opus`, `sonnet`, `haiku`, or a full model id.
 - `--effort LEVEL` — `low`, `medium`, `high`, `xhigh` or `max`.
@@ -129,7 +136,8 @@ for read-only work and every `--no-worktree` session.
 **Never pass a more permissive `--permission-mode` than the one you are
 running under.** `plan` and `manual` are always allowed, `acceptEdits` only
 from `acceptEdits` or `auto`, `auto` only from `auto`. If you do not know
-your mode, assume `manual`.
+your mode, assume `manual`. A class starts in `auto` regardless: unless
+that is your mode, pass yours as `--permission-mode` beside it.
 
 ## 6. Write the prompt
 
@@ -157,61 +165,42 @@ answers four things the next agent cannot find out:
   run's `mark_ready` is true for one of those, or for a session someone will
   steer, every `plan`-mode one included.
 
-## 7. Confirm once, then do it
+## 7. Dry-run once, create, ask only on an exception
 
-**1. Dry-run it without the option flags.** Add `--dry-run --json`, keep
-the same `--prompt`, and leave out `--model`, `--effort`, `--permission-mode`, `--reap` and `--no-reap`.
-It creates nothing. Exit 0 means the create would go ahead. Read its stderr
-for section 2's warning and for a base that is behind. From the report:
+**With a class:**
 
-- `launch_options` and `provenance`: the defaults your choices replace.
-- `agent_args`: everything passed to the agent. Anything besides the three
-  option flags comes from the user's `[agents.extra_args]`.
-- `account`, `agent_kind`, `mark_ready`, `machine`, `worker`, and `branch`
-  and `base` or `placement`: what the defaults resolved to. An absent
-  `mark_ready` is off. An absent `account` is not pinned: `account_usage`'s
-  `profile` is clauth's active one, and the session may run on another.
-- `account_usage`: how full the account's windows are. Absent is unknown,
-  not free. It cannot see a monthly spend cap or a launch refusal, so never
-  offer it as a promise the session will start.
+**1. Dry-run it with `--class NAME`.** Add `--dry-run --json` to the
+command you will run, with the same `--prompt`. Read
+its stderr for section 2's warning and a base that is behind, and what
+would start: `launch_options`, `account`, `machine`, and `mark_ready`
+(absent is off). `account_usage` is how full its windows are; absent is
+unknown, not free. It cannot see a monthly spend cap or a launch refusal.
 
-**2. Choose the three options** (section 5).
+**2. On exit 0, create**, after section 5's probe: the same command
+without `--dry-run`, with no confirmation.
 
-**3. Dry-run again with them**, and check that `launch_options` reads back
-your choice and the rest of `agent_args` is unchanged. When you pass no
-option flags, or the user already chose everything, one dry run is enough.
+**3. On exit 6, nothing was created.** stderr names each exception
+(`window`, `machine`, `extra-args`) and its reason. **Ask once, with
+`AskUserQuestion`**: the reasons as printed, and go ahead or create
+nothing (`skill accounts` has what else to offer). Only on a yes, repeat
+the dry run with `--accept NAME`, then create with it. **Never pass
+`--accept` unasked.** With nobody to ask, stop and report the reasons.
+The create can exit 6 after a clean dry run: ask the same way.
 
-**Then ask once, with `AskUserQuestion`**: the command you would run, first,
-and the two nearest alternatives, varying the choice you are least sure of.
-For each:
-
-- in its **preview**, the exact `create` line with its option flags, and
-  under it what it does not state: any option left to a default, the account, the branch and base (or the
-  placement), whether it reaps itself, and every other argument in
-  `agent_args`, word for word.
-- in its **description**, one line of reason, and the default each choice
-  replaces.
-
-If one of those other arguments changes how the agent asks for permission
-or widens where it may act, say so in the question itself. No flag drops
-one: the user accepts it, or creates nothing and changes their config.
-
-**If a window in `account_usage` is at or above 95%** and limits the model
-you would pick, read `skill accounts` before asking, and say in the question
-which window, how full, and when it resets. A window whose label names a
-model limits only that model: offer another one first. One with no model in
-its label limits them all: offer a cheaper configuration first, and at 100%
-another account or waiting for the reset. Never swap an account silently.
+**With no class** (none fits, or the user named the options), **read
+`skill confirm` first** and follow its section 7: dry-run without the
+option flags, choose the three, dry-run again with them, then ask once.
+Show the exact command and every other argument in `agent_args`, word
+for word. Never swap an account silently. If the user already chose
+everything, dry-run once and create, unless `agent_args` holds more than
+the three option flags: then ask.
 
 **When the user's words asked for a document** ("write a handoff", "a prompt
-I can paste"), make "write the brief to a file and create nothing" one of
-the options, with its path.
+I can paste"), offer "write the brief to a file and create nothing", with
+its path: in the no-class question, or with a class as one question
+before the dry run.
 
-Honour their pick, and do not ask again. If they already gave
-you all of it ("no worktree, sonnet in plan mode"), dry-run once and create without asking, unless
-`agent_args` holds anything besides the three option flags and their values:
-tell them and ask.
-(Detail of sections 6 and 7: `skill confirm`.)
+Honour their answer; do not ask again.
 
 ## 8. Read the result
 
@@ -226,7 +215,7 @@ and 6 created nothing, and stdout is empty.
 | 3 | herdr, or the session's machine, is unreachable | report the line |
 | 4 | the first step failed before making anything | report the error, or re-run once it is dealt with |
 | 5 | a check did not answer in time | report which. Retry once only if it was Linear or a credential helper |
-| 6 | a `--class` exception | ask the user, then add `--accept NAME` |
+| 6 | a `--class` exception | ask (section 7), then add `--accept NAME` |
 
 **`prompt_status` is the field that matters:**
 
@@ -237,7 +226,7 @@ and 6 created nothing, and stdout is empty.
 | `unconfirmed` | delivery is **unknown** | **read the pane. Never resend.** Then read `skill result` |
 
 - `launch_options` and `agent_args`: tell the user if either differs from
-  what they approved.
+  the dry run's or what they approved.
 - `worker`, if you passed `--worker`: when `marked` is false or `worker` is
   absent, the session is not a worker and its questions are the user's. Say
   so, with `mark_error`.
@@ -257,7 +246,8 @@ the same arguments. A created session can still be sitting on a trust
 dialog, a login chooser, a permission prompt or `You've hit your monthly
 spend limit`. Never press Enter on any of them: it takes the highlighted
 option, which can end the agent or raise the user's spending. Tell the user
-the pane id and, if it is asking something, what. That is the whole report.
+the pane id, the class or options and the account it started with, any
+fallback, and, if it is asking something, what. That is the whole report.
 
 ## Precedence over herdr's own skill
 

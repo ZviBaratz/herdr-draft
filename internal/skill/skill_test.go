@@ -108,6 +108,40 @@ func TestModelGuidanceIsPartOfTheSkill(t *testing.T) {
 	}
 }
 
+// TestClassGuidanceIsPartOfTheSkill: the class table is a file of its own so
+// that internal/suggest does not send it (policy spec §8). An agent must
+// still read it in the skill, above the options a class stands in for, and a
+// change to it must still make an installed copy stale.
+func TestClassGuidanceIsPartOfTheSkill(t *testing.T) {
+	if !strings.HasPrefix(classGuidance, "| class | the task | starts |\n") || !strings.HasSuffix(classGuidance, ".\n") {
+		t.Errorf("the class guidance is not the table and its paragraph:\n%s", classGuidance)
+	}
+	rendered := Render("/opt/bin/herdr-draft", "1.2.3")
+	classTableAt := strings.Index(rendered, classGuidance)
+	if classTableAt < 0 {
+		t.Fatal("the rendered skill does not hold the class table")
+	}
+	if strings.Contains(rendered, strings.TrimSpace(classGuidancePlaceholder)) {
+		t.Error("the rendered skill still holds the class table's placeholder")
+	}
+	if classTableAt > strings.Index(rendered, modelGuidance) {
+		t.Error("the class table comes after the task table: a class is the first choice, and the task table is for a task no class fits")
+	}
+	withoutClassGuidance := strings.Replace(spawnSkillDoc, classGuidance, "", 1)
+	if digestOf(withoutClassGuidance) == Digest() {
+		t.Error("the digest does not cover the class table")
+	}
+}
+
+// TestModelGuidanceIsWhatTheSuggesterIsSent: internal/suggest sends
+// ModelGuidance, and the model behind it cannot apply the seat rule, so the
+// class table must never reach it through that text (policy spec §8).
+func TestModelGuidanceIsWhatTheSuggesterIsSent(t *testing.T) {
+	if strings.Contains(ModelGuidance(), "| class |") || strings.Contains(ModelGuidance(), "--class") {
+		t.Error("the guidance the suggester is sent names a class")
+	}
+}
+
 func TestRenderStampsTheDigest(t *testing.T) {
 	out := Render("/opt/bin/herdr-draft", "1.2.3")
 	if !strings.Contains(out, "herdr-draft 1.2.3, skill "+Digest()) {

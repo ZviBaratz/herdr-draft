@@ -1,4 +1,4 @@
-# Spawn skill reference: the prompt and the confirmation
+# Spawn skill reference: the prompt, the dry run and the question
 
 The detail behind sections 6 and 7 of the spawn skill. The skill holds the rules; this
 holds the reasons and the rare cases. Section numbers are the skill's.
@@ -55,7 +55,7 @@ worker nobody will steer afterwards — never for an orchestrator or a
 `/loop` session, which must not close themselves. It adds nothing to an
 empty prompt or a slash command. `--no-reap` turns it off where the user's
 configuration turned it on. With neither, that configuration decides, and
-the first dry run's `mark_ready` says which way it went (section 7; absent means
+the dry run's `mark_ready` says which way it went (section 7; absent means
 off). When that is
 `true` for a session someone will steer, pass `--no-reap`. Every
 `plan`-mode session is one: it stops to wait for the user's approval.
@@ -82,7 +82,7 @@ it is not herdr-draft's. The successor itself is no worker of yours: leave
 
 It is refused, with exit 2 and nothing created, when the user has no
 `[worker] mark_cmd`, when you are not in a herdr pane, and for a session
-on another machine (section 4). The first dry run refuses the same way
+on another machine (section 4). A dry run refuses the same way
 (section 7). When it does so for want of a `[worker] mark_cmd`, the user
 has not set one up: drop the flag and carry on. That is their setup, not
 a failure to report. The exception is a refusal saying their config.toml
@@ -90,10 +90,94 @@ was not read. That is section 2's exports missing, and the user may well
 have a mark command: put the exports in the same command and run it
 again with the flag.
 
-## 7. Confirm once, then do it
+## 7. Dry-run once, create, ask only on an exception
 
-Building the command is your job. Choosing among plausible ones is the
-user's. Before running anything, ask **once**, with `AskUserQuestion`.
+Building the command is your job. What a class of work starts with is the
+user's policy, decided once for every session of that class, so with a
+class there is nothing left to ask unless `create` itself refuses. With no
+class nothing has decided it, and choosing among plausible commands is
+still the user's.
+
+### With a class
+
+**One dry run is enough.** A class sets all three session options, so
+there is no default of the user's for a second run to show:
+
+```bash
+# with section 2's three exports above it, in the same command
+"{{HERDR_DRAFT_BIN}}" create --title "fix the login redirect loop" --class routine --worktree --base origin/main --prompt - --dry-run --json < ~/handoffs/login-redirect.md
+```
+
+It resolves and checks everything the create would and creates nothing.
+The report is the one described under "With no class" below. What a class
+adds to it:
+
+- `policy`: the `class`, and the `source` of its values, `built-in` or
+  `config.toml` when the user's `[policy]` changed the class.
+- `launch_options`: what the session would start with. `provenance` reads
+  `policy` for each option the class set, and `flag` for one you passed
+  beside it.
+- `policy.fallback`, when a fable class would start on opus: its `reason`
+  says what the account showed. It is the seat rule working, not a
+  failure and not a question (`skill accounts`). Say it in your report.
+- `account` and `account_usage`: with nothing pinning the account, a class
+  asks the user's account picker, so these are the dry pick's. No pick is
+  spent, and the real pick can come out differently.
+
+**Exit 0: create.** Probe the launch first where section 5 calls for it,
+with the dry run's `account`. Then run the same command without
+`--dry-run`, and do not ask the user to confirm it. The one change the dry run can call for is
+section 6's `--no-reap`, when its `mark_ready` is true for a session
+someone will steer. What a question used to show the user before the
+create, your report shows after it (section 8): the class, the model,
+effort and mode it started with, the account, and any fallback. A doubt
+about the task itself, such as which branch the user means, is still
+yours to ask about: the class settles only what the session starts with.
+
+**Exit 6: ask once.** Nothing was created and stdout is empty. stderr names
+each exception and its reason, and how to go ahead:
+
+```console
+herdr-draft create: exception window: alpha-1's 7d window is 96% used
+herdr-draft create: nothing was created. A class does not decide this: ask a person, then repeat the command with --accept window
+```
+
+Ask with `AskUserQuestion`, once, about every exception printed: each
+reason word for word, and two answers, go ahead as it stands or create
+nothing. `skill accounts` says what else a question about each one may
+offer. On a yes, repeat the dry run with each exception named:
+`--accept window`, `--accept window,extra-args`, or the flag twice. A
+refused dry run printed no report, so this is the first one you read, and
+its `policy.exceptions` lists what was accepted. Then create with the same
+`--accept`. On a no, create nothing.
+
+**Never pass `--accept` unasked.** A yes covers the exceptions it was
+asked about and no others: if the repeated command prints a new one, ask
+about that one.
+
+**The create can exit 6 after a clean dry run.** With an account picker
+the real pick can be another account, and that account's window can be the
+one at 95%. stderr then says the pick is spent. Ask the same way.
+
+**With nobody to ask, stop and report the reasons.** A scheduled or
+headless run has no person behind it. That is what exit 6 is for: a class
+declines what it does not decide, where an agent would have guessed.
+
+**The permission ceiling still binds** (section 5). Every built-in class
+starts in `auto`, so unless `auto` is your own mode, pass the mode you
+are running under as `--permission-mode` beside the class: `acceptEdits`
+from `acceptEdits`, `plan` from `plan`. A flag beside a class wins.
+Section 5's "who decides first" is for choosing a mode with no class; it
+does not pick the flag here.
+
+An unknown class exits 2 and lists the classes the table holds. Pick from
+that list, or use the flow below.
+
+### With no class
+
+When no row of the class table fits the task, or the user named the
+options themselves, ask **once**, with `AskUserQuestion`, before running
+anything.
 
 Before you ask, dry-run the command twice. **The first cannot be folded
 into the second.** A flag you pass displaces the default it would have
@@ -205,7 +289,9 @@ options whenever the user's own words asked for a document** — "write a
 handoff", "draft a prompt I can paste", "write this up for the next
 session". They may want the file and no session, and putting it on the
 list is the only way to find out without guessing. Show the path you would
-write.
+write. With a class there is no list to put it on, so it is the one
+question you ask, before the dry run: a session of that class, or the
+file and no session.
 
 Then honour whichever they pick. Do not ask again, and do not ask a second
 question about a flag they did not raise. If they already gave you all of

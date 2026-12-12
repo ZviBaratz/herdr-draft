@@ -96,8 +96,9 @@ instead — and a refusal can sit in front of either. Nothing in the dry
 run's output names the launcher, so if the user has configured one, probe
 that spelling rather than this one, and ask `type` about its first word.
 
-If the user has not said anything about accounts, pass neither flag. Show
-which account the session will run under anyway (section 7): it is the
+If the user has not said anything about accounts, pass neither flag. Say
+which account the session runs under anyway, in the question when section 7
+has you ask one and in your report when it does not: it is the
 account the session is billed to. Offering an account they did not ask
 for belongs to section 7's usage rule, and even there it is an option
 they pick, never a swap you make; they may always answer with one of
@@ -110,26 +111,49 @@ their own.
 - `--effort LEVEL` — `low`, `medium`, `high`, `xhigh` or `max`.
 - `--permission-mode MODE` — `manual`, `plan`, `acceptEdits` or `auto`.
 
-**When the brief names a class, pass `--class NAME` in place of the
-three**: `coordinator`, `design`, `critical`, `routine`, `reviewer`,
-`mechanical`, or one the user's `[policy]` adds. The class supplies the
-model, the effort and the mode; `policy` in the report names it, and
-`provenance` reads `policy` for each option it set. An option flag beside
-it still wins: pass your own `--permission-mode` when the class's mode is
-more permissive than yours. An unknown class exits 2 and lists the known
-ones. Section 7's question still applies.
+**Name a class when one fits, and pass `--class NAME` in place of the
+three.** The skill's table lists the built-in classes and what each is
+for; the user's `[policy]` can change one or add its own. The class
+supplies the model, the effort and the mode; `policy` in the report names
+it, and `provenance` reads `policy` for each option it set. An option flag
+beside it still wins: pass your own `--permission-mode` when the class's
+mode is more permissive than yours. An unknown class exits 2 and lists the
+known ones.
+
+A class is the user's own decision about that kind of work, made once.
+That is why a create with one asks nothing (section 7). Pick it by what
+the session will do: a feature in one repository is `routine` however
+large, and `critical` is tooling other sessions run through. Do not
+stretch a row to avoid a question. A task no row describes, or options
+the user named themselves, take section 7's flow for no class.
 
 A class with no `--account` asks the user's account picker when one is
 configured. A fable class starts on fable only where the account shows it
 inside plan limits; anywhere else it starts opus at `xhigh`, and
-`policy.fallback` says why. That is not a failure: report it. **Exit 6** is
-a class meeting something it does not decide, with nothing created: stderr
-names each exception (`window`, `machine`, `extra-args`) and its reason.
-Ask the user, and only on a yes repeat the same command with
-`--accept NAME`. Never pass `--accept` unasked.
+`policy.fallback` says why. That is not a failure: report it.
 
-**Choose all three for the task, and pass them, unless the user named
-them.** Left off, each comes from the user's `[agents.options]`, else from
+**Exit 6** is a class meeting something it does not decide, with nothing
+created: stderr names each exception and its reason. Ask the user, once,
+and only on a yes repeat the dry run, and then the create, with
+`--accept NAME`. Never pass `--accept` unasked. What the question says
+for each:
+
+- `window`: the reason names the account, the window and how full it is.
+  A refused dry run prints no report, so `clauth status --json` is where
+  to read when the window resets: add it. Beside going ahead, the answers a window has are another account
+  (`--account NAME`; section 7 below says which are candidates) and
+  waiting for the reset. A cheaper class is not one: the class is the
+  task's.
+- `machine`: you passed a `--machine` other than the one the user's
+  config resolves for the project. The other answer is leaving it off.
+- `extra-args`: quote each argument word for word. If one changes how the
+  agent asks for permission, or widens where it may act without asking,
+  say so in the question itself. No flag drops one for a single session:
+  the user accepts it, or creates nothing and changes
+  `[agents.extra_args]`.
+
+**With no class, choose all three for the task, and pass them, unless the
+user named them.** Left off, each comes from the user's `[agents.options]`, else from
 whatever their `[agents.extra_args]` passes, else from claude's own
 settings. That is a configuration chosen for no task in particular, and
 nobody sees it before the session starts. It is how a one-line wording fix
@@ -212,6 +236,12 @@ run's `agent_kind` says which kind it is, whether or not you passed
 session runs on that agent's own settings.
 
 ## 7. When a usage window is nearly full
+
+This is the rule for a session with no class, where you read the windows
+and the question carries them. With a class, `create` reads them itself
+and refuses with the `window` exception (section 5). What the last
+paragraph below says about finding another account holds for that
+question too.
 
 **If a window in `account_usage` is at or above 95%** and limits the model
 you would pick, say so in the question: which window, how full, and when

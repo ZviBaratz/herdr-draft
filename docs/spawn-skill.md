@@ -17,8 +17,8 @@ are in references that the agent prints when a rule sends it there, with
 |---|---|
 | `setup` | the environment exports, checking the installed copy, and when herdr's own skill applies instead |
 | `placement` | the worktree, its base, where the pane goes, and sessions on another machine |
-| `accounts` | accounts, launch refusals, usage windows, and choosing the session options |
-| `confirm` | writing the prompt, workers, the two dry runs, and the question |
+| `accounts` | accounts, launch refusals, usage windows, and choosing the class or the session options |
+| `confirm` | writing the prompt, workers, the dry run, and when a question is asked |
 | `result` | exit codes, `prompt_status`, and cleaning up after a failure |
 
 They come from the binary, so there is nothing more to install and they are
@@ -52,11 +52,18 @@ The skill is written for the agent, not for you. It covers:
   them costs (see [Export the plugin environment](create.md#export-the-plugin-environment));
 - whether the new session gets a worktree, and what does not travel into one;
 - which placement to pick;
-- choosing the model, effort and permission mode for the task, and never a
-  permission mode looser than its own;
+- naming the [class of work](create.md#classes), which sets the model, the
+  effort and the permission mode, and never a permission mode looser than
+  its own;
 - writing the prompt and piping it in;
-- dry-running the command, then asking you to confirm it once, showing each
-  choice with its reason and what it resolves to;
+- dry-running the command once and then creating, with no question. It asks
+  you only when `create` exits 6 on an [exception](create.md#exceptions),
+  and then once, with the reason as printed;
+- for a task no class fits, choosing the three options itself, dry-running
+  twice and asking you to confirm once, showing each choice with its reason
+  and what it resolves to;
+- telling you afterwards what it started: the class, the account, and any
+  fallback from Fable to Opus;
 - reading `prompt_status` and the new pane afterwards, rather than trusting
   the exit code.
 

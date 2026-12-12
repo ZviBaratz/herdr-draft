@@ -1,7 +1,8 @@
 # Spawn policy: a class of work in place of a question per spawn
 
 2026-12-12. Cited in code as `policy spec §N`. Built in three parts (§11); the header of each section says
-which part builds it. Part A is implemented with this document, and part B after it (issue 431).
+which part builds it. Part A is implemented with this document, and part B after it (issue 431). Part C's
+skill is implemented too; its live acceptance run is not yet done.
 
 ## 1. Context
 
@@ -107,6 +108,18 @@ flow. The class table gets a file of its own beside `model_guidance.md`: the pop
 Part A names `--class` in the skill only as far as the flag contract test requires, and leaves section 7's
 question in force, since the seat rule and the exceptions do not exist yet.
 
+As built:
+
+- **The agent picks the class.** When the brief names none, it matches the task to a row of the table, and
+  takes the flow for no class only when no row fits.
+- **The class table is `internal/skill/class_guidance.md`**, held to `internal/policy`'s built-in table by a
+  test, class for class and value for value.
+- **The flow for no class is the `confirm` reference's.** The skill's core has a size limit, so it keeps that
+  flow's binding rules in one paragraph and sends its reader to the reference for the steps.
+- **What the question showed before a create, the report says after it**: the class, the account the session
+  started with, and any fallback.
+- **With nobody to ask, the agent stops on exit 6 and reports the reasons.** It never passes `--accept`.
+
 ## 9. Testing
 
 - `internal/policy`: the built-in table pinned value for value, each value valid for `agentopts`, overrides.
@@ -122,7 +135,7 @@ question in force, since the seat rule and the exceptions do not exist yet.
 - Agent-options spec §8.1 and §8.2: a class between the configured default and a flag, and `policy` as a
   provenance value.
 - v2 spec §11 (the repository trust boundary): `policy` joins the deny-list.
-- Spawn-skill spec §3 (part C): the confirmation becomes an exception.
+- Spawn-skill spec §4, item 7 (part C): the confirmation becomes an exception.
 
 ## 11. Build order
 

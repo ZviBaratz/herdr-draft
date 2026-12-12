@@ -51,19 +51,30 @@ func TestCoreHoldsTheOperativeRules(t *testing.T) {
 		{"a picker call spends", "`--account auto` spends a pick"},
 		{"the probe", "**Probe a launch you have not seen succeed**"},
 		{"a refused probe is final", "never work around it"},
+		{"a class is named when one fits", "**Name the class of work, and pass `--class NAME`**"},
+		{"a fallback is reported", "it is not a failure"},
 		{"options are chosen per task", "**Choose all three session options for the task, and pass them**"},
 		{"a bracketed model id is quoted", "`--model 'claude-opus-5[1m]'`"},
 		{"the permission ceiling", "**Never pass a more permissive `--permission-mode` than the one you are running under.**"},
 		{"the mode when unknown", "assume `manual`"},
+		{"the ceiling beside a class", "pass yours as `--permission-mode` beside it"},
 		{"a successor is no worker", "Leave it off for a session the user will talk to, every `plan`-mode session, and your own successor."},
 		{"a steered session is not reaped", "Pass `--no-reap` when the dry run's `mark_ready` is true"},
 		{"an orchestrator is not reaped", "never an orchestrator or a `/loop` session"},
-		{"two dry runs", "**1. Dry-run it without the option flags.**"},
+		{"one dry run with a class", "**1. Dry-run it with `--class NAME`.**"},
 		{"usage is not a promise", "It cannot see a monthly spend cap or a launch refusal"},
-		{"ask once", "**Then ask once, with `AskUserQuestion`**"},
+		{"a clean dry run is the go-ahead", "**2. On exit 0, create**"},
+		{"an exception asks once", "**Ask once, with `AskUserQuestion`**"},
+		{"an exception is never accepted unasked", "**Never pass `--accept` unasked.**"},
+		{"nobody to ask", "With nobody to ask, stop and report"},
+		// With no class the old flow stands, and its steps are the confirm
+		// reference's (policy spec §8), so the read itself is the rule. Two
+		// rules about [agents.extra_args] left this list with it: under a
+		// class `create` refuses such an argument itself (the `extra-args`
+		// exception), and TestSkillShowsTheWholeArgumentList and
+		// TestSkillSaysWhenAClassAsks hold them in the reference.
+		{"no class reads the reference", "**read `skill confirm` first**"},
 		{"every other argument is shown", "every other argument in `agent_args`, word for word"},
-		{"a permission-changing argument", "say so in the question itself"},
-		{"an extra argument cannot be dropped", "No flag drops one"},
 		{"no silent account swap", "Never swap an account silently."},
 		{"a document may be all they want", "write the brief to a file and create nothing"},
 		{"unsent is not resent blind", "**read the pane first**"},

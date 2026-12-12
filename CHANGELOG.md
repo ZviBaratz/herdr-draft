@@ -144,6 +144,15 @@ for why a heading here may read `unreleased`.
 
 ### Changed
 
+- **The `/spawn` skill asks only when a class does not decide.** An agent
+  handing work off names the class of work, dry-runs `create --class` once
+  and creates, with no question. It asks once, with the reason as printed,
+  when `create` exits 6 on an exception, and passes `--accept` only after a
+  yes. A task no class fits keeps the two dry runs and the one question it
+  had. The skill's table of classes is held to the built-in one by a test.
+  What the question used to show before the create, the agent's report now
+  says after it: the class, the account, and any fallback. Regenerate the
+  installed skill after upgrading (#431).
 - **A new space's tab keeps its number again.** A `new space` or worktree
   session no longer renames the space's only tab after its title. herdr's
   sidebar shows a tab's name whenever the tab has one of its own, even when
