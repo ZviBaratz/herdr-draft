@@ -385,6 +385,9 @@ type Config struct {
 	Worker   WorkerConfig   `toml:"worker"`
 	Machine  MachineConfig  `toml:"machine"`
 	Suggest  SuggestConfig  `toml:"suggest"`
+	// Policy is the optional `[policy]` table (policy spec §4), loaded by
+	// loadPolicy in Load's second pass for the reason Agents.Options is.
+	Policy PolicyConfig `toml:"-"`
 
 	// Palette is the optional `[palette]` table: an escape hatch for
 	// overriding herdr theme colors when detection is wrong (spec §7,
@@ -558,6 +561,8 @@ func Load(configDir string) (Config, error) {
 		// Suggest is here for the same reason: the table is the switch
 		// (suggest spec §4).
 		Suggest any `toml:"suggest"`
+		// Policy is validated whole by loadPolicy (policy spec §4).
+		Policy any `toml:"policy"`
 	}
 	if _, err := toml.Decode(string(b), &opts); err != nil {
 		return Config{}, fmt.Errorf("load config: parse %s: %w", path, err)
@@ -566,6 +571,7 @@ func Load(configDir string) (Config, error) {
 	cfg.Machine.Rules, cfg.Machine.Warnings = loadMachineRules(cfg.Machine.Paths)
 	cfg.Suggest.Configured = opts.Suggest != nil
 	cfg.Suggest.AccountDir = pathx.ExpandTilde(cfg.Suggest.AccountDir)
+	cfg.Policy = loadPolicy(opts.Policy)
 
 	switch raw := opts.Agents.Options.(type) {
 	case nil:

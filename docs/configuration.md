@@ -53,6 +53,9 @@ favorites = ["claude"]             # chips at the top of the agent row
 # effort = "high"                  # low | medium | high | xhigh | max
 # permission_mode = "plan"         # manual | plan | acceptEdits | auto
 
+[policy.class.routine]             # change a class `create --class` reads
+# effort = "medium"                # the same three keys as [agents.options]
+
 [timeouts]
 detection_ms = 30000               # wait for herdr to detect the agent
 prompt_wait_ms = 120000            # wait for the agent to take the prompt
@@ -313,6 +316,47 @@ permission_mode = "plan"      # manual | plan | acceptEdits | auto
   the popup opening.
 - Options are never remembered from a submit. A session you started in plan
   mode does not make the next one plan; change the default here.
+
+## `[policy]`
+
+The classes [`create --class`](create.md) reads: a name for a kind of work,
+and the session options a session of that kind starts with. The built-in
+table needs no configuration:
+
+| class | for | model | effort | mode |
+|---|---|---|---|---|
+| `coordinator` | a pass that reviews plans, settles finished work and merges | `fable` | `high` | `auto` |
+| `design` | design only, where a miss becomes more work | `fable` | `xhigh` | `auto` |
+| `critical` | building tooling every session runs through | `fable` | `high` | `auto` |
+| `routine` | building from a clear spec in one repository | `opus` | `high` | `auto` |
+| `reviewer` | reviewing a critical pull request, in a fresh session | `fable` | `xhigh` | `auto` |
+| `mechanical` | a rebase, a merge of main, rerunning checks | `sonnet` | `medium` | `auto` |
+
+A `[policy.class.<name>]` table changes a class or adds one. It takes the
+keys and values of [`[agents.options.<kind>]`](#agentsoptionskind):
+
+```toml
+[policy.class.routine]
+effort = "medium"             # routine keeps its model and its mode
+
+[policy.class.spike]          # a class of your own
+model = "haiku"
+```
+
+- Naming a built-in class changes only the keys you write. `"inherit"`
+  drops that option from the class, so the session's other defaults decide
+  it.
+- A class of your own sets only what you write.
+- Classes are claude's: they set its session options, and `--class` beside
+  another agent kind is refused.
+- A class name that is not a lowercase word, a key claude does not declare,
+  a value it does not offer, and a value that is not a string are each
+  reported on `create`'s stderr and skipped. The rest of the table applies.
+- The popup does not read this table. Its `options` row is where a person
+  picks the same three options.
+
+Only `config.toml` can set it: it decides a session's model, effort and
+permission mode.
 
 ## `[timeouts]`
 
@@ -772,6 +816,7 @@ could, cloning a repository would be enough to run code on your machine.
 So everything else in it is ignored and reported, with the reason. That
 includes every other key `config.toml` accepts: `[agents.extra_args]` and
 `[agents.options]` (they become part of the agent's command line),
+`[policy]` (it decides a session's model, effort and permission mode),
 `[agents] favorites` and `default` (a repository does not choose which
 agent runs on your machine), `[linear] prompt_template` (it would become the
 agent's first instruction), `[reaper]` (it would add an instruction to the

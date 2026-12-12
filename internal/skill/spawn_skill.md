@@ -7,7 +7,7 @@ description: Use when handing work off to a new agent session - spawning a follo
 
 You are being asked to hand work to another agent. Do not write a handoff
 document and stop. Create the session, put the handoff in it, and tell the
-user where it is. One command does all of it:
+user where it is. One command does it:
 
 ```bash
 "{{HERDR_DRAFT_BIN}}" create [flags]
@@ -57,14 +57,14 @@ your config.toml` means that happened: fix it, or say so (`skill setup`).
   checkout, so use it only for read-only work.
 - **Uncommitted work does not travel.** If the handoff depends on it, offer
   to commit first.
-- `--title TEXT`: one plain line, cut to 32 characters, so put first the
+- `--title TEXT`: one plain line, cut to 32 characters, so lead with the
   words a person would look it up by.
 - `--base REF`: decide it. Nothing is fetched, and a bare `main` is the
   local branch, often old. Pass `--base origin/main`, unless the user means
   their local branch, or `--base HEAD` to continue from your commit. The
   new branch then usually tracks nothing: its first push needs `-u`.
-- `--branch NAME` is derived from the title when left off. `--project DIR`
-  is the working directory when left off.
+- Left off, `--branch NAME` is derived from the title and `--project DIR`
+  is the working directory.
 
 ## 4. Where the pane goes
 
@@ -75,7 +75,7 @@ your config.toml` means that happened: fix it, or say so (`skill setup`).
   which the sidebar does not group under the repository. `tab-here` is a
   tab beside you, `split-here` a split beside your pane, and
   `--workspace <id>` a tab in that workspace.
-- **Leave `--machine` off** unless the task needs a machine; the user's
+- **Leave `--machine` off** unless the task needs one; the user's
   config maps projects to them. Pass `--machine local` when the session
   needs this machine's browser or a device plugged in here. Never go
   looking for other machines.
@@ -107,7 +107,8 @@ your config.toml` means that happened: fix it, or say so (`skill setup`).
   `launch = "wrapper"` in config.toml, probe that instead (`skill accounts`).
 
 **Choose all three session options for the task, and pass them**, unless
-the user named them or said to use their defaults. They are claude's: for
+the user named them, said to use their defaults, or the brief names a
+class: pass `--class NAME` (`skill accounts`). They are claude's: for
 another `agent_kind`, pass none and say so.
 
 - `--model NAME` — `fable`, `opus`, `sonnet`, `haiku`, or a full model id.
@@ -133,7 +134,7 @@ your mode, assume `manual`.
 ## 6. Write the prompt
 
 Write the brief to a durable file and pipe it in with `--prompt -`, as in
-section 2. For a sentence or two, a quoted heredoc (`<<'EOF'`) will do. It
+section 2. A sentence or two can be a quoted heredoc (`<<'EOF'`). It
 answers four things the next agent cannot find out:
 
 1. **What has already been done**, and where: branch, commits, files.
@@ -206,11 +207,11 @@ another account or waiting for the reset. Never swap an account silently.
 I can paste"), make "write the brief to a file and create nothing" one of
 the options, with its path.
 
-Then honour whichever they pick, and do not ask again. If they already gave
+Honour their pick, and do not ask again. If they already gave
 you all of it ("no worktree, sonnet in plan mode"), dry-run once and create without asking, unless
 `agent_args` holds anything besides the three option flags and their values:
 tell them and ask.
-(`skill confirm` has the detail of sections 6 and 7.)
+(Detail of sections 6 and 7: `skill confirm`.)
 
 ## 8. Read the result
 
@@ -219,7 +220,7 @@ Create with `--json`, and read the exit code before the JSON: exits 2, 3 and
 
 | exit | meaning | what to do |
 |---|---|---|
-| 0 | created | go on to the fields below |
+| 0 | created | read the fields below |
 | 1 | the plan started and failed | part of the session may exist: read `skill result`, then the pane, before any retry |
 | 2 | bad usage, or a request that cannot be resolved | nothing was created; fix the command |
 | 3 | herdr, or the session's machine, is unreachable | nothing was created; report the line |

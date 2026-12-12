@@ -1770,6 +1770,7 @@ func TestFormAndCommandAgentOptionsTheSameWay(t *testing.T) {
 		`","tab_id":"tT0","focused_pane_id":"pP0"}`
 	repoConfig := func(string) config.RepoConfig { return config.RepoConfig{} }
 	back := tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}
+	right := tea.KeyPressMsg{Code: tea.KeyRight}
 
 	for _, tc := range []struct {
 		name    string
@@ -1791,6 +1792,18 @@ func TestFormAndCommandAgentOptionsTheSameWay(t *testing.T) {
 			flags:   []string{"--model", "inherit"},
 			keys:    []tea.KeyPressMsg{back, back, {Code: tea.KeyLeft}, {Code: tea.KeyLeft}},
 			want:    agentopts.Values{"permission_mode": "plan"},
+		},
+		{
+			// Policy spec §5: --class adds nothing to plan.Input. What it
+			// resolves to is the three options picked by hand in the form.
+			name:    "a class, against the same three options picked by hand",
+			options: "",
+			flags:   []string{"--class", "mechanical"},
+			keys: []tea.KeyPressMsg{back, back,
+				right, right, right, {Code: tea.KeyDown},
+				right, right, {Code: tea.KeyDown},
+				right, right, right, right},
+			want: agentopts.Values{"model": "sonnet", "effort": "medium", "permission_mode": "auto"},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

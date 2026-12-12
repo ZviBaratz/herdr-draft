@@ -98,6 +98,7 @@ var repoDeniedKeys = []repoDeniedKey{
 	{"worker", "it names a command to run"},
 	{"machine", "a repository does not choose which host runs your code"},
 	{"suggest", "it decides where your prompts are sent"},
+	{"policy", "it decides a session's model, effort and permission mode"},
 }
 
 // init enforces the one invariant that keeps the two lists honest: nothing

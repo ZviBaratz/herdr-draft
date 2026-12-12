@@ -15,6 +15,15 @@ for why a heading here may read `unreleased`.
 
 ### Added
 
+- **`create --class` names the kind of work in place of three options.**
+  `coordinator`, `design`, `critical`, `routine`, `reviewer` and
+  `mechanical` each stand for a model, an effort and a permission mode, so
+  a caller that knows what it is handing over chooses nothing else. An
+  option flag beside the class still wins. `--json` reports the class under
+  `policy`, and `provenance` reads `policy` for each option it set. A
+  `[policy.class.<name>]` table in `config.toml` changes a class or adds
+  your own; a repository's `.herdr-draft.toml` may not. The popup is
+  unchanged (#431).
 - **`⌃G` fills in the form from your prompt.** With a `[suggest]` table in
   `config.toml`, the popup opens on the prompt. Type what you want done and
   press `⌃G`: a quick model reads the prompt and your projects, and fills in

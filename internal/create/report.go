@@ -16,6 +16,7 @@ import (
 	"github.com/ZviBaratz/herdr-draft/internal/defaults"
 	"github.com/ZviBaratz/herdr-draft/internal/machine"
 	"github.com/ZviBaratz/herdr-draft/internal/plan"
+	"github.com/ZviBaratz/herdr-draft/internal/policy"
 )
 
 // report is one finished create, successful or not, in the form both
@@ -23,7 +24,9 @@ import (
 type report struct {
 	input      plan.Input
 	provenance map[string]string
-	result     plan.ExecResult
+	// class is the class --class named (policy spec §5), nil for none.
+	class  *policy.Class
+	result plan.ExecResult
 
 	// failedLabel/err are the failing op's own label and error, captured
 	// from plan.Execute's progress callback: ExecResult carries the failed
@@ -390,6 +393,9 @@ type jsonReport struct {
 	// It reads the declared flags and nothing else, which is why AgentArgs
 	// exists beside it.
 	LaunchOptions agentopts.Values `json:"launch_options,omitempty"`
+	// Policy is the class --class named and where its values came from
+	// (policy spec §5), absent when the flag was not given.
+	Policy *jsonPolicy `json:"policy,omitempty"`
 	// AgentArgs is the agent's whole argument list (#219), plan.AgentArgs:
 	// the list both launch paths hand the agent's command, so the three
 	// option flags and their values are in it, and so is every other
@@ -541,6 +547,7 @@ func (r report) writeJSON(w io.Writer) {
 
 		AgentOptions:  r.input.AgentOptions,
 		LaunchOptions: launchOptions(r.input),
+		Policy:        jsonPolicyFor(r.class),
 		AgentArgs:     plan.AgentArgs(r.input),
 		AccountUsage:  r.usage,
 		AccountPick:   r.pick,

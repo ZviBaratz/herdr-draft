@@ -110,6 +110,15 @@ their own.
 - `--effort LEVEL` — `low`, `medium`, `high`, `xhigh` or `max`.
 - `--permission-mode MODE` — `manual`, `plan`, `acceptEdits` or `auto`.
 
+**When the brief names a class, pass `--class NAME` in place of the
+three**: `coordinator`, `design`, `critical`, `routine`, `reviewer`,
+`mechanical`, or one the user's `[policy]` adds. The class supplies the
+model, the effort and the mode; `policy` in the report names it, and
+`provenance` reads `policy` for each option it set. An option flag beside
+it still wins: pass your own `--permission-mode` when the class's mode is
+more permissive than yours. An unknown class exits 2 and lists the known
+ones. Section 7's question still applies.
+
 **Choose all three for the task, and pass them, unless the user named
 them.** Left off, each comes from the user's `[agents.options]`, else from
 whatever their `[agents.extra_args]` passes, else from claude's own

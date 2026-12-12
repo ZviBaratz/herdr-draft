@@ -447,7 +447,7 @@ func run(ctx context.Context, req request, env Env, deps Deps) int {
 		// starting. Nothing past this point runs -- no plan, no memory
 		// write, and the pick above was the picker's own dry run.
 		rep := report{
-			input: resolved.input, provenance: resolved.provenance, json: req.json, dryRun: true,
+			input: resolved.input, provenance: resolved.provenance, class: resolved.class, json: req.json, dryRun: true,
 			machine: resolved.machine, pick: resolved.pick,
 		}
 		if req.worker {
@@ -705,6 +705,7 @@ func execute(ctx context.Context, resolved resolution, req request, deps Deps, o
 	rep := report{
 		input:      resolved.input,
 		provenance: resolved.provenance,
+		class:      resolved.class,
 		onFailure:  req.onFailure,
 		json:       req.json,
 		machine:    resolved.machine,
