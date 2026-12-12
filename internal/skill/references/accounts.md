@@ -119,6 +119,15 @@ it still wins: pass your own `--permission-mode` when the class's mode is
 more permissive than yours. An unknown class exits 2 and lists the known
 ones. Section 7's question still applies.
 
+A class with no `--account` asks the user's account picker when one is
+configured. A fable class starts on fable only where the account shows it
+inside plan limits; anywhere else it starts opus at `xhigh`, and
+`policy.fallback` says why. That is not a failure: report it. **Exit 6** is
+a class meeting something it does not decide, with nothing created: stderr
+names each exception (`window`, `machine`, `extra-args`) and its reason.
+Ask the user, and only on a yes repeat the same command with
+`--accept NAME`. Never pass `--accept` unasked.
+
 **Choose all three for the task, and pass them, unless the user named
 them.** Left off, each comes from the user's `[agents.options]`, else from
 whatever their `[agents.extra_args]` passes, else from claude's own

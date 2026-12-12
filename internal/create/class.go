@@ -48,12 +48,45 @@ func requestedClass(req request, cfg config.Config, kind string) (*policy.Class,
 type jsonPolicy struct {
 	Class  string `json:"class"`
 	Source string `json:"source"`
+	// Fallback is the seat rule's fallback (policy spec §6), absent when the
+	// session launches with the model it was asked for.
+	Fallback *jsonFallback `json:"fallback,omitempty"`
+	// Exceptions are the exceptions that fired and --accept named (§7),
+	// absent when none did. One that was not accepted is never here: it
+	// refuses the create, and a refusal prints nothing on stdout.
+	Exceptions []jsonException `json:"exceptions,omitempty"`
 }
 
-// jsonPolicyFor is class as --json reports it, nil for no class.
-func jsonPolicyFor(class *policy.Class) *jsonPolicy {
+// jsonFallback is jsonPolicy.Fallback: the model the session would have
+// launched with, the model and effort it launches with in its place, and
+// why the seat did not show the first inside plan limits. Effort is absent
+// when an --effort inherit beside the class left the session with none.
+type jsonFallback struct {
+	From   string `json:"from"`
+	Model  string `json:"model"`
+	Effort string `json:"effort,omitempty"`
+	Reason string `json:"reason"`
+}
+
+// jsonException is one of jsonPolicy.Exceptions: the exception's name and
+// why it fired.
+type jsonException struct {
+	Name   string `json:"name"`
+	Reason string `json:"reason"`
+}
+
+// jsonPolicyFor is class as --json reports it, with what the policy did to
+// this create, and nil for no class.
+func jsonPolicyFor(class *policy.Class, fallback *policyFallback, accepted []policy.Exception) *jsonPolicy {
 	if class == nil {
 		return nil
 	}
-	return &jsonPolicy{Class: class.Name, Source: string(class.Source)}
+	out := &jsonPolicy{Class: class.Name, Source: string(class.Source)}
+	if fallback != nil {
+		out.Fallback = &jsonFallback{From: fallback.fromModel, Model: fallback.model, Effort: fallback.effort, Reason: fallback.reason}
+	}
+	for _, exception := range accepted {
+		out.Exceptions = append(out.Exceptions, jsonException{Name: exception.Name, Reason: exception.Reason})
+	}
+	return out
 }

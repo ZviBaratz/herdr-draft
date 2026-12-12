@@ -11,6 +11,7 @@ import (
 
 	"github.com/ZviBaratz/herdr-draft/internal/agentopts"
 	"github.com/ZviBaratz/herdr-draft/internal/defaults"
+	"github.com/ZviBaratz/herdr-draft/internal/policy"
 )
 
 // errHelpRequested marks an explicit `-h`/`--help`, which is not a usage
@@ -84,6 +85,10 @@ type request struct {
 	// says why it has no form control behind it.
 	class string
 
+	// accept is --accept (policy spec §7): the exceptions a person said yes
+	// to, which `create --class` would otherwise refuse on.
+	accept exceptionNames
+
 	// options holds one value per agent session option any kind declares,
 	// keyed by option name (agentopts.Names) -- the storage its flag
 	// (agentopts.FlagName) is bound to. Whether a flag was given is set's
@@ -92,6 +97,30 @@ type request struct {
 	options map[string]*string
 
 	set map[string]bool
+}
+
+// exceptionNames is --accept's value: the names of the spawn policy's
+// exceptions, comma-separated in one flag or the flag repeated.
+type exceptionNames []string
+
+// exceptionNameSeparator divides the names in one --accept.
+const exceptionNameSeparator = ","
+
+// String is the names as one --accept would take them.
+func (names *exceptionNames) String() string {
+	if names == nil {
+		return ""
+	}
+	return strings.Join(*names, exceptionNameSeparator)
+}
+
+// Set adds the names one --accept carries. Whether each names an exception
+// is validate's to say, with the list of those that do.
+func (names *exceptionNames) Set(value string) error {
+	for name := range strings.SplitSeq(value, exceptionNameSeparator) {
+		*names = append(*names, strings.TrimSpace(name))
+	}
+	return nil
 }
 
 // createUsage is `herdr-draft create --help`. Hand-written rather than
@@ -168,7 +197,27 @@ flags:
                      above, and any of them given as a flag still wins.
                      --json's policy names the class and where its values
                      came from, and provenance reads "policy" for each
-                     option it set. Claude only; an unknown class is refused
+                     option it set. Claude only; an unknown class is refused.
+                     With nothing else pinning the account, a class asks the
+                     configured [clauth] picker, as --account auto does.
+                     A fable class starts only where the account shows fable
+                     inside its plan limits: its own usage window, current
+                     and below 100%, on a pick the picker called eligible.
+                     Anywhere else, on another machine and with no reading
+                     included, the session starts opus at xhigh, and stderr
+                     and --json's policy.fallback say why. Three things a
+                     class does not decide refuse the create with exit 6:
+                       window      a usage window that limits the session's
+                                   model is at 95% or more, or the picker
+                                   did not call its pick eligible
+                       machine     --machine names a machine other than the
+                                   one config.toml resolves for the project
+                       extra-args  [agents.extra_args] passes the agent an
+                                   argument beside the session's options
+  --accept NAMES     go ahead on the exceptions named, comma-separated or
+                     the flag repeated, after a person said yes: window,
+                     machine, extra-args. Only with --class. A caller with
+                     nobody to ask never passes it
   --account NAME     clauth account to pin (claude only); "auto" asks the
                      configured [clauth] picker to choose. Not on another
                      machine, which uses its own login
@@ -203,6 +252,9 @@ exit codes:
   5  a question the command asked did not answer in time -- a stalled
      filesystem, or Linear; nothing was created and nothing in the
      command would change it
+  6  --class met something a class does not decide; nothing was created.
+     stderr names each exception: ask a person, then repeat the command
+     with --accept
 
 tab-here and split-here need herdr's own pane environment
 (HERDR_WORKSPACE_ID / HERDR_TAB_ID / HERDR_PANE_ID), which herdr sets for
@@ -249,6 +301,7 @@ func registerFlags(fs *flag.FlagSet, req *request, worktreeOn, worktreeOff *bool
 		fs.StringVar(v, agentopts.FlagName(name), "", "")
 	}
 	fs.StringVar(&req.class, "class", "", "")
+	fs.Var(&req.accept, "accept", "")
 	fs.StringVar(&req.account, "account", "", "")
 	fs.StringVar(&req.machine, "machine", "", "")
 	fs.StringVar(&req.issue, "issue", "", "")
@@ -340,6 +393,17 @@ func (r request) validate() error {
 	}
 	if r.set["class"] && strings.TrimSpace(r.class) == "" {
 		return fmt.Errorf("--class needs a class of the spawn policy's table, such as routine")
+	}
+	if r.set["accept"] {
+		knownExceptions := strings.Join(policy.ExceptionNames(), ", ")
+		for _, name := range r.accept {
+			if !policy.IsException(name) {
+				return fmt.Errorf("unknown --accept %q: the exceptions are %s", name, knownExceptions)
+			}
+		}
+		if !r.set["class"] {
+			return fmt.Errorf("--accept goes with --class: only a class refuses on an exception (%s)", knownExceptions)
+		}
 	}
 	if r.set["machine"] && strings.TrimSpace(r.machine) == "" {
 		return fmt.Errorf("--machine needs a machine: local, or one config.toml's [machine] names")

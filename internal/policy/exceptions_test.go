@@ -1,0 +1,120 @@
+package policy
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+)
+
+// Policy spec §7: the three names, in the spec's order.
+func TestExceptionNames(t *testing.T) {
+	want := []string{"window", "machine", "extra-args"}
+	if got := ExceptionNames(); !reflect.DeepEqual(got, want) {
+		t.Errorf("ExceptionNames() = %v, want %v", got, want)
+	}
+	for _, name := range want {
+		if !IsException(name) {
+			t.Errorf("IsException(%q) = false", name)
+		}
+	}
+	for _, name := range []string{"", "Window", "extra_args", "windows"} {
+		if IsException(name) {
+			t.Errorf("IsException(%q) = true", name)
+		}
+	}
+}
+
+// The window exception fires at 95% and not below it.
+func TestWindowException_Threshold(t *testing.T) {
+	for _, tc := range []struct {
+		utilizationPct float64
+		wantFires      bool
+	}{
+		{94, false}, {94.9, false}, {95, true}, {96, true}, {100, true},
+	} {
+		limiting := []UsageWindow{{Label: "5h", UtilizationPct: 10}, {Label: "7d", UtilizationPct: tc.utilizationPct}}
+		exception, fires := WindowException("alpha-1", limiting, "", "")
+		if fires != tc.wantFires {
+			t.Errorf("a 7d window at %v%%: fires = %v, want %v", tc.utilizationPct, fires, tc.wantFires)
+		}
+		if fires && exception.Name != ExceptionWindow {
+			t.Errorf("exception name = %q, want %q", exception.Name, ExceptionWindow)
+		}
+	}
+}
+
+func TestWindowException_Reasons(t *testing.T) {
+	limiting := []UsageWindow{{Label: "5h", UtilizationPct: 12}, {Label: "7d", UtilizationPct: 96}, {Label: "7d opus", UtilizationPct: 99.6}}
+	exception, fires := WindowException("alpha-1", limiting, "", "")
+	if !fires {
+		t.Fatal("fires = false, want true")
+	}
+	wantReason := "alpha-1's 7d window is 96% used; alpha-1's 7d opus window is 100% used"
+	if exception.Reason != wantReason {
+		t.Errorf("reason = %q, want %q", exception.Reason, wantReason)
+	}
+
+	// A pick the picker did not call eligible fires with every window low.
+	exception, fires = WindowException("alpha-0", []UsageWindow{{Label: "5h", UtilizationPct: 3}}, "fallback", "no pool member was usable")
+	if !fires {
+		t.Fatal("a pick with a reservation: fires = false, want true")
+	}
+	if want := "the account picker chose alpha-0 as fallback, not as eligible (no pool member was usable)"; exception.Reason != want {
+		t.Errorf("reason = %q, want %q", exception.Reason, want)
+	}
+
+	if _, fires := WindowException("alpha-1", nil, "", ""); fires {
+		t.Error("no window and no reservation: fires = true, want false")
+	}
+}
+
+func TestMachineException(t *testing.T) {
+	local := MachineRef{ID: "local", Label: "local"}
+	dev := MachineRef{ID: "m-1", Label: "dev"}
+	if _, fires := MachineException(dev, dev); fires {
+		t.Error("the configured machine: fires = true, want false")
+	}
+	// The same machine under another name is the same machine.
+	if _, fires := MachineException(MachineRef{ID: "m-1", Label: "dev-box"}, dev); fires {
+		t.Error("the configured machine by another label: fires = true, want false")
+	}
+	exception, fires := MachineException(local, dev)
+	if !fires || exception.Name != ExceptionMachine {
+		t.Fatalf("local where config resolves dev: %+v, %v; want the machine exception", exception, fires)
+	}
+	if !strings.Contains(exception.Reason, "--machine names local") || !strings.Contains(exception.Reason, "resolves dev") {
+		t.Errorf("reason = %q, want it to name both machines", exception.Reason)
+	}
+}
+
+func TestExtraArgsException(t *testing.T) {
+	if _, fires := ExtraArgsException(nil); fires {
+		t.Error("nothing left over: fires = true, want false")
+	}
+	exception, fires := ExtraArgsException([]string{"--dangerously-skip-permissions", "--add-dir", "/tmp"})
+	if !fires || exception.Name != ExceptionExtraArgs {
+		t.Fatalf("leftover arguments: %+v, %v; want the extra-args exception", exception, fires)
+	}
+	if want := "[agents.extra_args] also passes the agent --dangerously-skip-permissions --add-dir /tmp"; exception.Reason != want {
+		t.Errorf("reason = %q, want %q", exception.Reason, want)
+	}
+}
+
+func TestSplitAccepted(t *testing.T) {
+	fired := []Exception{{Name: ExceptionWindow, Reason: "w"}, {Name: ExceptionExtraArgs, Reason: "e"}}
+
+	refused, accepted := SplitAccepted(fired, nil)
+	if !reflect.DeepEqual(refused, fired) || accepted != nil {
+		t.Errorf("nothing accepted: refused %v, accepted %v", refused, accepted)
+	}
+
+	refused, accepted = SplitAccepted(fired, []string{ExceptionWindow, ExceptionMachine})
+	if !reflect.DeepEqual(refused, fired[1:]) || !reflect.DeepEqual(accepted, fired[:1]) {
+		t.Errorf("window accepted: refused %v, accepted %v", refused, accepted)
+	}
+
+	refused, _ = SplitAccepted(fired, []string{ExceptionWindow, ExceptionExtraArgs})
+	if refused != nil {
+		t.Errorf("both accepted: refused %v, want none", refused)
+	}
+}

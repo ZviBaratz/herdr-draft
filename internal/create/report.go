@@ -25,8 +25,13 @@ type report struct {
 	input      plan.Input
 	provenance map[string]string
 	// class is the class --class named (policy spec §5), nil for none.
-	class  *policy.Class
-	result plan.ExecResult
+	class *policy.Class
+	// fallback is the seat rule's fallback (policy spec §6) and accepted the
+	// exceptions --accept let through (§7): --json's policy.fallback and
+	// policy.exceptions, each nil for none.
+	fallback *policyFallback
+	accepted []policy.Exception
+	result   plan.ExecResult
 
 	// failedLabel/err are the failing op's own label and error, captured
 	// from plan.Execute's progress callback: ExecResult carries the failed
@@ -547,7 +552,7 @@ func (r report) writeJSON(w io.Writer) {
 
 		AgentOptions:  r.input.AgentOptions,
 		LaunchOptions: launchOptions(r.input),
-		Policy:        jsonPolicyFor(r.class),
+		Policy:        jsonPolicyFor(r.class, r.fallback, r.accepted),
 		AgentArgs:     plan.AgentArgs(r.input),
 		AccountUsage:  r.usage,
 		AccountPick:   r.pick,

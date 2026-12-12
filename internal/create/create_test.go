@@ -2700,6 +2700,10 @@ type fakePicker struct {
 	// pipe answers on a cancelled context (#291, picker.classifyRun).
 	obeyCtx bool
 	sawErr  error
+	// answer, when set, answers each call from what the picker was told, in
+	// place of res and err: the spawn policy asks once a model, and as a dry
+	// run before the real pick.
+	answer func(opts picker.Options) (picker.Result, error)
 }
 
 func (p *fakePicker) Pick(ctx context.Context, dir string, opts picker.Options) (picker.Result, error) {
@@ -2708,6 +2712,9 @@ func (p *fakePicker) Pick(ctx context.Context, dir string, opts picker.Options) 
 	p.sawErr = ctx.Err()
 	if p.obeyCtx && p.sawErr != nil {
 		return picker.Result{}, p.sawErr
+	}
+	if p.answer != nil {
+		return p.answer(opts)
 	}
 	return p.res, p.err
 }

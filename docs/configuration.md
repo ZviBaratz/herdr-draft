@@ -354,6 +354,9 @@ model = "haiku"
   reported on `create`'s stderr and skipped. The rest of the table applies.
 - The popup does not read this table. Its `options` row is where a person
   picks the same three options.
+- A class does more than set options: a Fable class starts on Fable only
+  where the account shows it inside plan limits, and three things a class
+  does not decide refuse the create. See [Classes](create.md#classes).
 
 Only `config.toml` can set it: it decides a session's model, effort and
 permission mode.

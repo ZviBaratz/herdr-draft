@@ -51,11 +51,19 @@ type Window struct {
 // (fetched_at, next_refresh_at) are timestamps too -- neither was observed
 // null in either live capture, but since Profile never unmarshals them at
 // all, even if they were null it would pose no parse hazard.
+//
+// Stale is clauth's own word that it no longer trusts the profile's reading:
+// its usage fetch is stuck, the reading is older than clauth keeps one, or
+// nothing dates it. Windows then holds the last figures clauth read, and its
+// documentation asks a reader not to "render the frozen number as current
+// truth" (https://github.com/uwuclxdy/clauth/blob/v0.15.2/wiki/Daemon.md#L153).
+// The key is additive under schema 2, and absent means false.
 type Profile struct {
 	Name       string   `json:"name"`
 	Active     bool     `json:"active"`
 	Tier       string   `json:"tier"`
 	AuthStatus string   `json:"auth_status"`
+	Stale      bool     `json:"stale"`
 	Windows    []Window `json:"windows"`
 }
 

@@ -192,6 +192,23 @@ Four optional keys are shown rather than acted on:
   other `state` the window is not shown: a picker may report a window that
   has already reset, with the figure it ended on.
 
+**`create --class` acts on two of them.** Everywhere else `class` and
+`usage.model_window` are only shown. A [class](create.md#classes) reads the
+picker's dry-run answer before it picks for real, and:
+
+- starts a Fable session only when `class` is `eligible` or absent **and**
+  `usage.model_window` is present with a `utilization` below 100 and a
+  `state` of `live` or none. Otherwise the session starts on Opus at
+  `xhigh`, and the picker is asked again, told `--model opus`. A refusal
+  (exit `2` or `3`) for the Fable session falls back the same way;
+- refuses with exit 6 until a person accepts when `class` is anything but
+  `eligible`, or when `usage.five_hour`, `usage.weekly` or a live
+  `usage.model_window` is at 95 or more.
+
+So a picker that knows an account would bill usage credits for the model it
+was told should say so in `class`, or refuse. One that sends no
+`usage.model_window` never starts a Fable class on Fable.
+
 The `auto` entry draws all of it on one line:
 `auto → alpha-1 · Max · 5h 3% · 7d 11% · 7d fable 40%`. A window at 95% or
 more is in the warning colour, as it is for a profile you pin by hand, and a

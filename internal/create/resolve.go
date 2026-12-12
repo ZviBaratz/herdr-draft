@@ -108,6 +108,16 @@ type resolution struct {
 	// class is the class --class named (policy spec §5), nil when the flag
 	// was not given: --json's policy.
 	class *policy.Class
+	// fallback is the fallback the seat rule applied (policy spec §6), nil
+	// when it applied none, and accepted the exceptions that fired and the
+	// caller accepted (§7): --json's policy.fallback and policy.exceptions.
+	// Both are nil until run() has read the seat.
+	fallback *policyFallback
+	accepted []policy.Exception
+	// configuredMachine is the machine config.toml alone resolves for the
+	// project, read only for a class given beside --machine: what the
+	// machine exception compares the flag against.
+	configuredMachine policy.MachineRef
 	// pick is what the account picker said about a pick it made with a
 	// reservation (#384), nil for an ordinary pick and until run() has
 	// asked: --json's account_pick.
@@ -280,8 +290,12 @@ func resolveRequest(ctx context.Context, req request, env Env, deps Deps) (resol
 	if err != nil {
 		return resolution{}, err
 	}
-	return resolution{input: in, tiers: t, provenance: prov, env: env,
-		machine: choice, rel: rel, memoryBase: memoryBase, class: class}, nil
+	resolved := resolution{input: in, tiers: t, provenance: prov, env: env,
+		machine: choice, rel: rel, memoryBase: memoryBase, class: class}
+	if class != nil && req.set["machine"] {
+		resolved.configuredMachine = configuredMachineRef(ctx, cfg, t, deps)
+	}
+	return resolved, nil
 }
 
 // resolveMachine is which machine the session runs on (machine spec §5):
@@ -766,7 +780,7 @@ func buildInput(req request, t tiers, res defaults.Resolved, kinds []string, iss
 	// Another machine uses its own login (machine spec §6.3): a pin asked
 	// for is refused, and config.toml's [clauth] default, which nobody
 	// asked for on this command line, simply does not apply there.
-	pin := accountPin(req, t.cfg, kind)
+	pin := classAccountPin(req, t.cfg, accountPin(req, t.cfg, kind), deps)
 	var target plan.Machine
 	if on.Remote() {
 		if req.set["account"] && pin != "" {
@@ -1128,12 +1142,29 @@ func accountPicker(cfg config.Config, deps Deps) picker.Source {
 // What the picker said beside its pick comes back with the input, for run()
 // to print and report: the popup draws it on the account row and panel, and
 // this verb has neither (#165, #384).
+//
+// A create that named a class does not come through here: applyClassPolicy
+// reads the seat on a dry run before it picks (policy spec §6).
 func resolveAccount(ctx context.Context, in plan.Input, src picker.Source, dryRun bool) (plan.Input, pickNotes, error) {
 	if in.AccountPin != clauthAuto {
 		return in, pickNotes{}, nil
 	}
-	if err := requirePicker(in, src); err != nil {
+	res, err := pickAccount(ctx, in, src, dryRun)
+	if err != nil {
 		return in, pickNotes{}, err
+	}
+	in.AccountPin = res.Profile
+	in.AccountConfigDir = res.ConfigDir
+	return in, notesFor(res), nil
+}
+
+// pickAccount asks the picker for the account of the session in describes,
+// and is the one place the picker is called from: resolveAccount for an
+// `auto` account with no class, and applyClassPolicy for one with, which
+// asks as a dry run first.
+func pickAccount(ctx context.Context, in plan.Input, src picker.Source, dryRun bool) (picker.Result, error) {
+	if err := requirePicker(in, src); err != nil {
+		return picker.Result{}, err
 	}
 	// The session's model and effort as the agent will launch with them, so
 	// a limit that applies to one model can be weighed (#374). The form
@@ -1145,13 +1176,7 @@ func resolveAccount(ctx context.Context, in plan.Input, src picker.Source, dryRu
 		Model:  launch[agentopts.ModelOption],
 		Effort: launch[agentopts.EffortOption],
 	}
-	res, err := src.Pick(ctx, in.ProjectDir, opts)
-	if err != nil {
-		return in, pickNotes{}, err
-	}
-	in.AccountPin = res.Profile
-	in.AccountConfigDir = res.ConfigDir
-	return in, notesFor(res), nil
+	return src.Pick(ctx, in.ProjectDir, opts)
 }
 
 // pickNotes is what the account picker said beside the account it picked.
