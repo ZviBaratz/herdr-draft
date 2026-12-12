@@ -72,12 +72,12 @@ configuration. If it names an account, say which one, because the user's
 next create will pick the same one by default; if it names none, no other
 account launches either (section 5).
 
-**Check `launch_options` and `agent_args` against what the user
-approved.** `launch_options` is what the agent was started with for each
+**Check `launch_options` and `agent_args` against the dry run, and
+against what the user approved when you asked.** `launch_options` is what the agent was started with for each
 session option: the flags you passed, and whatever `[agents.extra_args]`
 passed for the ones you did not. `provenance` says where each value came
 from. `agent_args` is the whole list, the other arguments included. If
-either differs from the confirmation, tell the user. Both are what this
+either differs, tell the user. Both are what this
 command passed after the agent's command: the pane's shell resolves that
 command, so a function standing in for it, or a `[clauth] launcher` for a
 pinned account, can still change what arrives.

@@ -810,7 +810,7 @@ func TestSkillSaysWhenASessionIsAWorker(t *testing.T) {
 	}{
 		{
 			"the rule for when to pass it", "confirm",
-			"`--worker` says the new session reports to **you**", "## 7. Confirm once, then do it",
+			"`--worker` says the new session reports to **you**", "## 7. Dry-run once, create, ask only on an exception",
 			// Whose session it is; the one mode that is never a worker's;
 			// what the flag needs; and what to do when that is missing.
 			// And the one refusal that is NOT a reason to drop it: a

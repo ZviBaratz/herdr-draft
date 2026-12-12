@@ -50,10 +50,11 @@ names the skill's base directory when it loads it, and the file is
   and trust it over this file wherever the two disagree. Do not run the
   regenerate command yourself, because it writes into the user's Claude
   configuration. Tell the user the copy is stale and pass that command
-  on, in the one question section 7 has you ask, and carry on.
+  on, in your report or in the question when section 7 has you ask one,
+  and carry on.
 - **It prints a usage message or an error instead.** Then there was no
   verdict: the file could not be read, or the binary is older than this
-  copy and does not know `skill --check`. Say so in the same question, and do
+  copy and does not know `skill --check`. Say so the same way, and do
   not suggest regenerating, since an older binary would print an older
   skill. Rely on `create --help` as above.
 
