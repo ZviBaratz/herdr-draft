@@ -1,7 +1,7 @@
 # Spawn policy: a class of work in place of a question per spawn
 
 2026-12-12. Cited in code as `policy spec §N`. Built in three parts (§11); the header of each section says
-which part builds it. Part A is implemented with this document.
+which part builds it. Part A is implemented with this document, and part B after it (issue 431).
 
 ## 1. Context
 

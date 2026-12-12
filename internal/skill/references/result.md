@@ -15,10 +15,11 @@ holds the reasons and the rare cases. Section numbers are the skill's.
 | 3 | herdr is unreachable, found before anything started — or the machine the session was going to, whose own words the line quotes | nothing was created. For a machine, report the line: an expired login to it is the user's to renew, and `--machine local` starts the session here only if the user wants it here |
 | 4 | the plan started, and its first step failed before making anything | nothing exists and there is nothing to clean up; the error says why the step failed, so report it, or re-run once it is dealt with |
 | 5 | a question the command asked did not answer in time — including the probe of another machine | nothing was created and nothing in the command would change it; the line names which question. A stalled mount answers a retry exactly as it answered the first time, so report it; something outside — Linear, or a credential helper — may answer the next time, so one retry is reasonable |
+| 6 | `--class` met something a class does not decide: a usage window that limits the session's model at 95% or more (or a pick the account picker did not call eligible), a `--machine` other than the configured one, or an `[agents.extra_args]` argument reaching the agent | nothing was created, and no pick was spent unless stderr says so; stderr names each exception (`window`, `machine`, `extra-args`) and its reason. Ask the user, and on a yes repeat the same command with `--accept NAME`. Never pass `--accept` unasked |
 
 `--json` prints one object instead of a human line, and is the right
 choice whenever you are going to act on the result. Note that on exit 2,
-exit 3 and exit 5 it prints **nothing** on stdout, so a pipe into `jq` gets
+exit 3, exit 5 and exit 6 it prints **nothing** on stdout, so a pipe into `jq` gets
 empty input — read the exit status before you read the JSON. On exit 4 it
 prints the object with `ok: false`, `failed_step` and `error`, and no ids
 at all.

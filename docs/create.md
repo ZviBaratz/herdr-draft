@@ -103,7 +103,8 @@ export.
 | `--model NAME` | an alias (`fable`, `opus`, `sonnet`, `haiku`) or a full model id such as `claude-opus-5[1m]` |
 | `--effort LEVEL` | `low`, `medium`, `high`, `xhigh` or `max` |
 | `--permission-mode MODE` | `manual`, `plan`, `acceptEdits` or `auto` |
-| `--class NAME` | a class of work from the [policy's table](configuration.md#policy): it supplies the three options above, and any of them given as a flag still wins |
+| `--class NAME` | a class of work from the [policy's table](configuration.md#policy): it supplies the three options above, and any of them given as a flag still wins. See [Classes](#classes) for the seat rule and the exceptions |
+| `--accept NAMES` | with `--class`: go ahead on the [exceptions](#exceptions) named (`window`, `machine`, `extra-args`), comma-separated or the flag repeated |
 | `--account NAME` | clauth account to pin (claude only); `auto` asks your [account picker](account-picker.md). Not on another machine |
 | `--machine NAME` | the herdr machine the session runs on: `local`, or one `config.toml`'s [`[machine]`](configuration.md#machine) names. Unset, `[machine.paths]` decides |
 | `--issue ID` | seed the title, branch and prompt from a Linear issue |
@@ -143,6 +144,95 @@ Like `--worker`, it has no control in the form: it resolves to the three
 options the `options` row already offers, and a person at the form picks
 those by hand. Claude only; an unknown class is refused with exit 2 and the
 list of classes the table holds.
+
+## Classes
+
+A class does two more things than set three options. Both exist so that a
+caller with nobody at the keyboard, such as a scheduler, can pass one flag
+and be safe.
+
+**The account.** With `--class` and nothing else pinning the account (no
+`--account`, and no `[clauth] default` that names a profile), `create` asks
+your [account picker](account-picker.md) when one is configured, as
+`--account auto` does. An unpinned session's account is not known before it
+starts, so there would be nothing to check.
+
+### The seat rule
+
+Fable can be inside an account's plan limits on one account and bill usage
+credits on another. So a session that would launch with Fable under
+`--class` starts on it only where the account shows Fable inside its limits:
+
+- the account reports Fable's own usage window (`7d fable`),
+- that window is the one now running, and below 100%, and
+- when a picker chose the account, it called the pick `eligible`.
+
+Anywhere else the session starts on **Opus at `xhigh`**. No question is
+asked. That includes every case where nothing can be read: no account
+pinned and no picker, `--account active`, clauth missing or failing, and a
+session on another machine, which uses that machine's own login. stderr says
+so, and `--json`'s `policy.fallback` carries the same:
+
+```console
+$ herdr-draft create --title "review the design" --class reviewer
+herdr-draft create: class reviewer: starting opus at xhigh in place of fable: alpha-1's 7d fable window is 100% used
+```
+
+When a picker chooses the account and Fable is not inside, the picker is
+asked again for an Opus session, since it may choose another account. If it
+refuses that too, the create is refused (exit 2), as `--account auto` is.
+
+The rule covers the model the session would launch with, whoever named it:
+`--class routine --model fable` falls back too. To start Fable regardless,
+leave out `--class` and pass the three options. An `--effort` beside the
+class is kept.
+
+For a pinned account the evidence is clauth's status, which does not report
+an account's spend cap. A picker can know more, and its `eligible` is what
+says so.
+
+### Exceptions
+
+An exception is something a class does not decide. `create --class` refuses
+on one by itself, with **exit 6**, the reason on stderr and nothing created:
+
+| name | fires when |
+|---|---|
+| `window` | a usage window that limits the session's model (`5h`, `7d`, or the model's own) is at 95% or more, or the picker did not call its pick `eligible` |
+| `machine` | `--machine` names a machine other than the one `config.toml` resolves for the project |
+| `extra-args` | `[agents.extra_args]` passes the agent any argument beside the session's options |
+
+```console
+$ herdr-draft create --title "rebase the branch" --class mechanical
+herdr-draft create: exception window: alpha-1's 7d window is 96% used
+herdr-draft create: nothing was created. A class does not decide this: ask a person, then repeat the command with --accept window
+```
+
+A caller that asked a person and got a yes repeats the command with
+`--accept window`. Several exceptions are printed together, and each needs
+naming: `--accept window,extra-args`, or the flag twice. `--json`'s
+`policy.exceptions` lists the ones that fired and were accepted. A scheduler
+never passes `--accept`, so it declines with no flag of its own.
+
+- **`window`** reads the account the picker chose, or clauth's status for a
+  pinned or unpinned one. A window whose reset time has passed is not
+  counted. With no usage reading at all it does not fire, and stderr says
+  the windows were not checked.
+- **`machine`** compares machines, not names: the configured machine under
+  its label, its id or its ssh target is no exception.
+- **`extra-args`** is every argument left once the session's options have
+  displaced their own flags, and not a list of flags known to widen
+  permissions, which would go stale with the agent's releases.
+
+**No pick is spent on a refusal.** With a picker, the account is read on the
+picker's dry run first, and the pick that records itself is made only once
+nothing is left to refuse. That pick is read again, because the picker may
+answer differently the second time: a Fable session falls back on the
+account it got, and a `window` exception that appears only then still exits
+6, and says the pick is spent.
+
+`--accept` needs `--class`, and takes only the three names; anything else is
+exit 2.
 
 ## How unset values resolve
 
@@ -277,7 +367,7 @@ presence.
 | `worker` | with `--worker`: `lead_pane_id`, the pane the session reports to, and after a create `marked`, which is `false` with the mark command's words in `mark_error` when the mark failed. The create still exits 0 then. A dry run has no `marked` |
 | `agent_options` | the session options you chose, such as `{"effort": "high"}` |
 | `launch_options` | what the agent's command line carries for each option, including values `[agents.extra_args]` passes |
-| `policy` | with `--class` only: the `class`, and the `source` of its values, `built-in` or `config.toml` |
+| `policy` | with `--class` only: the `class`, and the `source` of its values, `built-in` or `config.toml`. `fallback` when the [seat rule](#the-seat-rule) changed the model: `from`, `model`, `effort` and `reason`. `exceptions` when `--accept` let one through: each `name` and `reason` |
 | `agent_args` | the whole argument list passed after the agent's command |
 | `account_usage` | dry run only: the billed account's `profile` and its usage `windows` (`label`, `utilization_pct`, `resets_at`); absent for a session on another machine, which bills its own login |
 | `account_pick` | with `--account auto` only: the `class` and `reason` an account picker gave a pick it made with a reservation; absent for an ordinary pick. stderr carries the same on an `account picker:` line |
@@ -304,7 +394,7 @@ what arrives.
 kind, clauth off, missing or failing, or a profile clauth does not report.
 Absent means unknown, not "has room".
 
-**With `--json`, exits 2, 3 and 5 print nothing on stdout.** The reason is on
+**With `--json`, exits 2, 3, 5 and 6 print nothing on stdout.** The reason is on
 stderr, as it is without `--json`. A caller piping into `jq` gets empty input
 for those exits, so check the exit code first.
 
@@ -318,6 +408,7 @@ for those exits, so check the exit code first.
 | 3 | herdr, or the machine `--machine` resolved to, is unreachable, found before anything was created |
 | 4 | the plan's first step failed before making anything: nothing exists |
 | 5 | a check did not answer in time; nothing was created |
+| 6 | `--class` met an [exception](#exceptions) a class does not decide; nothing was created |
 
 **Exit 4 needs evidence.** It means herdr refused the first step before
 acting, or was never asked. A worktree step herdr fails after git has run
@@ -347,7 +438,7 @@ bounded. None of these limits is configurable.
 
 ## `--dry-run`
 
-A dry run makes every check a create makes, with the same exit 2, 3 and 5
+A dry run makes every check a create makes, with the same exit 2, 3, 5 and 6
 and the same reasons, then prints what it would create and stops. Nothing is
 created and nothing is remembered.
 
