@@ -215,17 +215,18 @@ tell them and ask.
 
 ## 8. Read the result
 
-Create with `--json`, and read the exit code before the JSON: exits 2, 3 and
-5 print nothing on stdout.
+Create with `--json`, and read the exit code before the JSON: exits 2, 3, 5
+and 6 created nothing, and stdout is empty.
 
 | exit | meaning | what to do |
 |---|---|---|
 | 0 | created | read the fields below |
 | 1 | the plan started and failed | part of the session may exist: read `skill result`, then the pane, before any retry |
-| 2 | bad usage, or a request that cannot be resolved | nothing was created; fix the command |
-| 3 | herdr, or the session's machine, is unreachable | nothing was created; report the line |
-| 4 | the first step failed before making anything | nothing exists; report the error, or re-run once it is dealt with |
-| 5 | a check did not answer in time | nothing was created; report which. Retry once only if it was Linear or a credential helper |
+| 2 | bad usage, or an unresolvable request | fix the command |
+| 3 | herdr, or the session's machine, is unreachable | report the line |
+| 4 | the first step failed before making anything | report the error, or re-run once it is dealt with |
+| 5 | a check did not answer in time | report which. Retry once only if it was Linear or a credential helper |
+| 6 | a `--class` exception | ask the user, then add `--accept NAME` |
 
 **`prompt_status` is the field that matters:**
 

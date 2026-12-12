@@ -109,6 +109,15 @@ const (
 	ExitUnreachable    = 3
 	ExitNothingCreated = 4
 	ExitCheckTimedOut  = 5
+	// ExitException is `create --class` refusing on something a class does
+	// not decide (policy spec §7): a usage window nearly out, a machine other
+	// than the configured one, an [agents.extra_args] argument reaching the
+	// agent. Nothing was created and nothing is on stdout, as for the other
+	// pre-flight refusals, and a dry run exits the same way. Not ExitUsage:
+	// the command is not wrong, and the remedy is a person's yes followed by
+	// the same command with --accept, which a caller with nobody to ask
+	// never passes.
+	ExitException = 6
 )
 
 // Env is the process environment `create` reads, passed in as a struct
@@ -425,16 +434,26 @@ func run(ctx context.Context, req request, env Env, deps Deps) int {
 	// request nothing is left to refuse. The picker's own refusal is still
 	// before anything is created -- the whole of the contract the spec
 	// states for its exit 2/3/4.
-	in, picked, err := resolveAccount(ctx, resolved.input, accountPicker(resolved.tiers.cfg, deps), req.dryRun)
-	if err != nil {
-		return refuse(deps.stderr(), err)
+	//
+	// A create that named a class reads the seat first, on the picker's dry
+	// run, and may stop on an exception before any pick is spent (policy
+	// spec §6 and §7).
+	if resolved.class != nil {
+		if code, ok := applyClassPolicy(ctx, &resolved, req, deps, cl); !ok {
+			return code
+		}
+	} else {
+		in, picked, err := resolveAccount(ctx, resolved.input, accountPicker(resolved.tiers.cfg, deps), req.dryRun)
+		if err != nil {
+			return refuse(deps.stderr(), err)
+		}
+		for _, line := range picked.stderrLines {
+			// One prefixed line each, however the picker wrapped it.
+			fmt.Fprintf(deps.stderr(), "herdr-draft create: account picker: %s\n", onOneLine(line))
+		}
+		resolved.input = in
+		resolved.pick = picked.reservation
 	}
-	for _, line := range picked.stderrLines {
-		// One prefixed line each, however the picker wrapped it.
-		fmt.Fprintf(deps.stderr(), "herdr-draft create: account picker: %s\n", onOneLine(line))
-	}
-	resolved.input = in
-	resolved.pick = picked.reservation
 
 	ops, err := plan.Build(resolved.input)
 	if err != nil {
@@ -448,7 +467,7 @@ func run(ctx context.Context, req request, env Env, deps Deps) int {
 		// write, and the pick above was the picker's own dry run.
 		rep := report{
 			input: resolved.input, provenance: resolved.provenance, class: resolved.class, json: req.json, dryRun: true,
-			machine: resolved.machine, pick: resolved.pick,
+			machine: resolved.machine, pick: resolved.pick, fallback: resolved.fallback, accepted: resolved.accepted,
 		}
 		if req.worker {
 			// Who the lead would be, and no mark: the mark writes whatever
@@ -642,11 +661,12 @@ func clauthEnabled(resolved resolution) bool {
 }
 
 // clauthOnce is clauth's status, read at most once per create and only when
-// something asks for it: the signed-out check for a pinned profile, and a
-// dry run's account_usage (#215). The read can be a subprocess -- a stale
-// status file falls back to `clauth status --json` -- so a real create that
-// pins nothing never makes it, and the two askers share the one read rather
-// than risk two answers.
+// something asks for it: the signed-out check for a pinned profile, a dry
+// run's account_usage (#215), and the seat of a create that named a class
+// and whose account no picker chooses (policy spec §6). The read can be a
+// subprocess -- a stale status file falls back to `clauth status --json` --
+// so a real create that pins nothing and names no class never makes it, and
+// the askers share the one read rather than risk two answers.
 type clauthOnce struct {
 	src    ClauthSource
 	read   bool
@@ -706,6 +726,8 @@ func execute(ctx context.Context, resolved resolution, req request, deps Deps, o
 		input:      resolved.input,
 		provenance: resolved.provenance,
 		class:      resolved.class,
+		fallback:   resolved.fallback,
+		accepted:   resolved.accepted,
 		onFailure:  req.onFailure,
 		json:       req.json,
 		machine:    resolved.machine,

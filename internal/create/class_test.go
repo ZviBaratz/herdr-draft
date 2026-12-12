@@ -40,17 +40,17 @@ func wantProvenance(t *testing.T, out jsonReport, model, effort, mode string) {
 // the class and its source, and provenance says the policy set each.
 func TestClass_SetsTheOptionsAndSaysSo(t *testing.T) {
 	h := newHarness(t)
-	out := classReport(t, h, "--class", "critical")
+	out := classReport(t, h, "--class", "routine")
 
-	want := agentopts.Values{"model": "fable", "effort": "high", "permission_mode": "auto"}
+	want := agentopts.Values{"model": "opus", "effort": "high", "permission_mode": "auto"}
 	if !reflect.DeepEqual(out.AgentOptions, want) {
 		t.Errorf("agent_options = %v, want %v", out.AgentOptions, want)
 	}
 	if !reflect.DeepEqual(out.LaunchOptions, want) {
 		t.Errorf("launch_options = %v, want %v", out.LaunchOptions, want)
 	}
-	if out.Policy == nil || *out.Policy != (jsonPolicy{Class: "critical", Source: "built-in"}) {
-		t.Errorf("policy = %+v, want critical from built-in", out.Policy)
+	if out.Policy == nil || !reflect.DeepEqual(*out.Policy, jsonPolicy{Class: "routine", Source: "built-in"}) {
+		t.Errorf("policy = %+v, want routine from built-in and nothing else", out.Policy)
 	}
 	wantProvenance(t, out, "policy", "policy", "policy")
 }
@@ -87,8 +87,8 @@ func TestClass_AnOptionFlagStillWins(t *testing.T) {
 // without one.
 func TestClass_InheritDropsOneOption(t *testing.T) {
 	h := newHarness(t)
-	out := classReport(t, h, "--class", "critical", "--effort", "inherit")
-	if want := (agentopts.Values{"model": "fable", "permission_mode": "auto"}); !reflect.DeepEqual(out.AgentOptions, want) {
+	out := classReport(t, h, "--class", "routine", "--effort", "inherit")
+	if want := (agentopts.Values{"model": "opus", "permission_mode": "auto"}); !reflect.DeepEqual(out.AgentOptions, want) {
 		t.Errorf("agent_options = %v, want %v", out.AgentOptions, want)
 	}
 	wantProvenance(t, out, "policy", "flag", "policy")
@@ -107,7 +107,9 @@ claude = ["--model", "opus[1m]", "--effort", "xhigh", "--verbose"]
 effort = "low"
 permission_mode = "plan"
 `)
-	out := classReport(t, h, "--class", "mechanical")
+	// --verbose is an argument the class does not set, which is an exception
+	// (policy spec §7); accepted here, since this test is about precedence.
+	out := classReport(t, h, "--class", "mechanical", "--accept", "extra-args")
 
 	if want := (agentopts.Values{"model": "sonnet", "effort": "medium", "permission_mode": "auto"}); !reflect.DeepEqual(out.LaunchOptions, want) {
 		t.Errorf("launch_options = %v, want %v", out.LaunchOptions, want)
