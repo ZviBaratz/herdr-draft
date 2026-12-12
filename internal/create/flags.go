@@ -79,6 +79,11 @@ type request struct {
 	// worker.go says why this one flag has no form control behind it.
 	worker bool
 
+	// class is --class (policy spec §5): a class of the spawn policy's
+	// table, which supplies the session options no flag names. class.go
+	// says why it has no form control behind it.
+	class string
+
 	// options holds one value per agent session option any kind declares,
 	// keyed by option name (agentopts.Names) -- the storage its flag
 	// (agentopts.FlagName) is bound to. Whether a flag was given is set's
@@ -156,6 +161,14 @@ flags:
                      can still pass one; --json's launch_options says what
                      the agent runs with. A kind that does not declare an
                      option refuses its flag
+  --class NAME       a class of work, from the spawn policy's table:
+                     coordinator, design, critical, routine, reviewer or
+                     mechanical, or one config.toml's [policy.class.<name>]
+                     adds or changes. It supplies the three session options
+                     above, and any of them given as a flag still wins.
+                     --json's policy names the class and where its values
+                     came from, and provenance reads "policy" for each
+                     option it set. Claude only; an unknown class is refused
   --account NAME     clauth account to pin (claude only); "auto" asks the
                      configured [clauth] picker to choose. Not on another
                      machine, which uses its own login
@@ -235,6 +248,7 @@ func registerFlags(fs *flag.FlagSet, req *request, worktreeOn, worktreeOff *bool
 		req.options[name] = v
 		fs.StringVar(v, agentopts.FlagName(name), "", "")
 	}
+	fs.StringVar(&req.class, "class", "", "")
 	fs.StringVar(&req.account, "account", "", "")
 	fs.StringVar(&req.machine, "machine", "", "")
 	fs.StringVar(&req.issue, "issue", "", "")
@@ -323,6 +337,9 @@ func (r request) validate() error {
 		if r.set["placement"] && r.placement != "tab-in" {
 			return fmt.Errorf("--workspace names where --placement tab-in opens its tab; it does not apply to --placement %s", r.placement)
 		}
+	}
+	if r.set["class"] && strings.TrimSpace(r.class) == "" {
+		return fmt.Errorf("--class needs a class of the spawn policy's table, such as routine")
 	}
 	if r.set["machine"] && strings.TrimSpace(r.machine) == "" {
 		return fmt.Errorf("--machine needs a machine: local, or one config.toml's [machine] names")

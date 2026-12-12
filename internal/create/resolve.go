@@ -29,6 +29,7 @@ import (
 	"github.com/ZviBaratz/herdr-draft/internal/pathx"
 	"github.com/ZviBaratz/herdr-draft/internal/picker"
 	"github.com/ZviBaratz/herdr-draft/internal/plan"
+	"github.com/ZviBaratz/herdr-draft/internal/policy"
 )
 
 // claudeKind is the only agent kind clauth account pinning applies to
@@ -104,6 +105,9 @@ type resolution struct {
 	// is "" for this machine.
 	machine machine.Choice
 	rel     string
+	// class is the class --class named (policy spec §5), nil when the flag
+	// was not given: --json's policy.
+	class *policy.Class
 	// pick is what the account picker said about a pick it made with a
 	// reservation (#384), nil for an ordinary pick and until run() has
 	// asked: --json's account_pick.
@@ -151,6 +155,11 @@ func resolveRequest(ctx context.Context, req request, env Env, deps Deps) (resol
 	// the popup's options panel shows (agent-options spec §6.2), because a
 	// default that silently did not apply is a session nobody can explain.
 	for _, w := range cfg.Agents.OptionWarnings {
+		fmt.Fprintf(deps.stderr(), "herdr-draft create: %s\n", w)
+	}
+	// And every [policy] entry it refused (policy spec §4): a class that
+	// silently did not apply launches a session nobody chose.
+	for _, w := range cfg.Policy.Warnings {
 		fmt.Fprintf(deps.stderr(), "herdr-draft create: %s\n", w)
 	}
 	// And every [machine.paths] rule it dropped (machine spec §5.1): a rule
@@ -265,8 +274,14 @@ func resolveRequest(ctx context.Context, req request, env Env, deps Deps) (resol
 	// An `auto` account is still the sentinel here: turning it into a profile
 	// runs the picker for real and writes its ledger, so it waits for every
 	// refusal that can be known without it -- see run() (#145).
+	// buildInput has already refused a class that does not resolve, so this
+	// second read of the same pure table cannot fail differently.
+	class, err := requestedClass(req, t.cfg, in.AgentKind)
+	if err != nil {
+		return resolution{}, err
+	}
 	return resolution{input: in, tiers: t, provenance: prov, env: env,
-		machine: choice, rel: rel, memoryBase: memoryBase}, nil
+		machine: choice, rel: rel, memoryBase: memoryBase, class: class}, nil
 }
 
 // resolveMachine is which machine the session runs on (machine spec §5):
@@ -973,6 +988,22 @@ func agentOptions(req request, cfg config.Config, kind string, prov map[string]s
 	for field, tier := range from {
 		prov[field] = tier.String()
 	}
+	// --class sits between the two (policy spec §5): what the class sets
+	// replaces a remembered or configured default, and a flag below still
+	// replaces what the class set.
+	class, err := requestedClass(req, cfg, kind)
+	if err != nil {
+		return nil, err
+	}
+	if class != nil {
+		for name, value := range class.Options {
+			if vals == nil {
+				vals = agentopts.Values{}
+			}
+			vals[name] = value
+			prov[defaults.FieldAgentOption(name)] = provenancePolicy
+		}
+	}
 	for _, name := range agentopts.Names() {
 		flag := agentopts.FlagName(name)
 		if !req.set[flag] {
@@ -1454,6 +1485,9 @@ const (
 	provenanceWorktree  = "worktree"
 	provenanceCheckout  = "checkout"
 	provenanceExtraArgs = "extra_args"
+	// provenancePolicy is a session option the --class named set (policy
+	// spec §5).
+	provenancePolicy = "policy"
 )
 
 // provenanceOf turns the resolver's own tier attribution into the string

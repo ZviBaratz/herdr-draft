@@ -103,6 +103,7 @@ export.
 | `--model NAME` | an alias (`fable`, `opus`, `sonnet`, `haiku`) or a full model id such as `claude-opus-5[1m]` |
 | `--effort LEVEL` | `low`, `medium`, `high`, `xhigh` or `max` |
 | `--permission-mode MODE` | `manual`, `plan`, `acceptEdits` or `auto` |
+| `--class NAME` | a class of work from the [policy's table](configuration.md#policy): it supplies the three options above, and any of them given as a flag still wins |
 | `--account NAME` | clauth account to pin (claude only); `auto` asks your [account picker](account-picker.md). Not on another machine |
 | `--machine NAME` | the herdr machine the session runs on: `local`, or one `config.toml`'s [`[machine]`](configuration.md#machine) names. Unset, `[machine.paths]` decides |
 | `--issue ID` | seed the title, branch and prompt from a Linear issue |
@@ -124,6 +125,24 @@ of its own, even when `config.toml` sets a default for that option, though
 ```bash
 herdr-draft create --title "quick fix" --model sonnet --effort inherit
 ```
+
+`--class` names the kind of work in place of the three options, so a caller
+that knows what it is handing over chooses nothing else. The built-in
+classes are `coordinator`, `design`, `critical`, `routine`, `reviewer` and
+`mechanical`, and [`[policy]`](configuration.md#policy) in `config.toml`
+changes one or adds your own. A class replaces what `config.toml` and
+`[agents.extra_args]` would have supplied for those options. An option flag
+beside it wins, which is how a caller running in `plan` mode keeps a new
+session from starting in a more permissive one:
+
+```bash
+herdr-draft create --title "rebase the branch" --class mechanical --permission-mode plan
+```
+
+Like `--worker`, it has no control in the form: it resolves to the three
+options the `options` row already offers, and a person at the form picks
+those by hand. Claude only; an unknown class is refused with exit 2 and the
+list of classes the table holds.
 
 ## How unset values resolve
 
@@ -258,6 +277,7 @@ presence.
 | `worker` | with `--worker`: `lead_pane_id`, the pane the session reports to, and after a create `marked`, which is `false` with the mark command's words in `mark_error` when the mark failed. The create still exits 0 then. A dry run has no `marked` |
 | `agent_options` | the session options you chose, such as `{"effort": "high"}` |
 | `launch_options` | what the agent's command line carries for each option, including values `[agents.extra_args]` passes |
+| `policy` | with `--class` only: the `class`, and the `source` of its values, `built-in` or `config.toml` |
 | `agent_args` | the whole argument list passed after the agent's command |
 | `account_usage` | dry run only: the billed account's `profile` and its usage `windows` (`label`, `utilization_pct`, `resets_at`); absent for a session on another machine, which bills its own login |
 | `account_pick` | with `--account auto` only: the `class` and `reason` an account picker gave a pick it made with a reservation; absent for an ordinary pick. stderr carries the same on an `account picker:` line |
@@ -271,8 +291,9 @@ a file name (`projects.json`, `.herdr-draft.toml`, `last-used.json`,
 `config.toml`), `built-in`, `herdr workspace list` for a `tab-in` chosen
 because the project's space is open, `worktree` for the placement a worktree
 decides, `checkout` for a base that is a linked worktree's current commit,
-and `extra_args` for an option `[agents.extra_args]` supplies. Options
-appear under `option.<name>`, such as `option.effort`.
+`extra_args` for an option `[agents.extra_args]` supplies, and `policy`
+for an option the `--class` set. Options appear under `option.<name>`, such
+as `option.effort`.
 
 **`agent_args`** is what `create` passes after the agent's command. The pane's
 shell resolves that command, so a shell function named after the agent, or a
