@@ -178,13 +178,15 @@ func applyClassPolicy(ctx context.Context, resolved *resolution, req request, de
 					spentReading.limiting = sharedWindowsOf(pick)
 				}
 			}
+			var windowOnPick *policy.Exception
 			if windowException, fires := windowExceptionOf(spentReading); fires {
-				refusedNow, acceptedNow := policy.SplitAccepted([]policy.Exception{windowException}, req.accept)
+				refusedNow, _ := policy.SplitAccepted([]policy.Exception{windowException}, req.accept)
 				if len(refusedNow) > 0 {
 					return refuseExceptions(stderr, refusedNow, pick.Profile), false
 				}
-				resolved.accepted = withException(resolved.accepted, acceptedNow[0])
+				windowOnPick = &windowException
 			}
+			resolved.accepted = withWindowExceptionOfPick(resolved.accepted, windowOnPick)
 		}
 		in.AccountPin = pick.Profile
 		in.AccountConfigDir = pick.ConfigDir
@@ -417,15 +419,22 @@ func firedExceptions(resolved resolution, req request, in plan.Input, reading se
 	return fired
 }
 
-// withException is accepted with exception added, unless one of its name is
-// already there.
-func withException(accepted []policy.Exception, exception policy.Exception) []policy.Exception {
-	for _, already := range accepted {
-		if already.Name == exception.Name {
-			return accepted
+// withWindowExceptionOfPick is accepted with its window exception replaced
+// by the one the real pick fired, windowOnPick, or dropped when that is nil.
+// The dry run's was about the account the picker named then; what a person's
+// yes let through is the window of the account the session bills. The window
+// exception stays first, where the spec's order has it.
+func withWindowExceptionOfPick(accepted []policy.Exception, windowOnPick *policy.Exception) []policy.Exception {
+	onPick := make([]policy.Exception, 0, len(accepted)+1)
+	if windowOnPick != nil {
+		onPick = append(onPick, *windowOnPick)
+	}
+	for _, exception := range accepted {
+		if exception.Name != policy.ExceptionWindow {
+			onPick = append(onPick, exception)
 		}
 	}
-	return append(accepted, exception)
+	return onPick
 }
 
 // refuseExceptions prints why a create --class stopped on exceptions nobody
