@@ -54,6 +54,9 @@ type seatReading struct {
 	reservationReason string
 	// unreadReason says why no usage could be read, "" when some was.
 	unreadReason string
+	// staleReason says why the windows read are the last figures known and
+	// not current ones, "" when whoever reported them still trusts them.
+	staleReason string
 	// pick is the picker's answer when a picker chose the seat, and refusal
 	// its refusal when it would not pick.
 	pick    *picker.Result
@@ -148,6 +151,9 @@ func applyClassPolicy(ctx context.Context, resolved *resolution, req request, de
 	if reading.unreadReason != "" {
 		fmt.Fprintf(stderr, "herdr-draft create: class %s: usage windows not checked: %s\n", resolved.class.Name, reading.unreadReason)
 	}
+	if reading.staleReason != "" {
+		fmt.Fprintf(stderr, "herdr-draft create: class %s: usage windows may be out of date: %s\n", resolved.class.Name, reading.staleReason)
+	}
 
 	fired := firedExceptions(*resolved, req, in, reading)
 	refused, accepted := policy.SplitAccepted(fired, req.accept)
@@ -172,13 +178,15 @@ func applyClassPolicy(ctx context.Context, resolved *resolution, req request, de
 					spentReading.limiting = sharedWindowsOf(pick)
 				}
 			}
+			var windowOnPick *policy.Exception
 			if windowException, fires := windowExceptionOf(spentReading); fires {
-				refusedNow, acceptedNow := policy.SplitAccepted([]policy.Exception{windowException}, req.accept)
+				refusedNow, _ := policy.SplitAccepted([]policy.Exception{windowException}, req.accept)
 				if len(refusedNow) > 0 {
 					return refuseExceptions(stderr, refusedNow, pick.Profile), false
 				}
-				resolved.accepted = withException(resolved.accepted, acceptedNow[0])
+				windowOnPick = &windowException
 			}
+			resolved.accepted = withWindowExceptionOfPick(resolved.accepted, windowOnPick)
 		}
 		in.AccountPin = pick.Profile
 		in.AccountConfigDir = pick.ConfigDir
@@ -320,7 +328,8 @@ func sharedWindowsOf(pick picker.Result) []policy.UsageWindow {
 // reports. An unpinned session's seat stays unknown to the seat rule, so
 // only the window exception reads the active profile's windows.
 //
-// Every way the status cannot be read leaves a reason and no windows. A
+// Every way the status cannot be read leaves a reason and no windows; a
+// reading clauth marks stale leaves a reason and its windows. A
 // read that failed is marked as said, so dryRunUsage does not print it
 // again; clauth simply not being installed is not an error worth a line of
 // its own, as it is not there (#88).
@@ -350,11 +359,22 @@ func readClauthSeat(ctx context.Context, resolved resolution, in plan.Input, dep
 		return reading
 	}
 	reading.account = profile.Name
+	// A reading clauth no longer trusts still holds its last figures. They
+	// stay, because a figure can only have grown since: the window exception
+	// reads them as floors, and the seat rule takes none as showing room.
+	if profile.Stale {
+		reading.staleReason = fmt.Sprintf("clauth marks its reading of %s as stale", profile.Name)
+	}
 
 	now := deps.now()
 	model := launchModel(in)
 	if window, found := clauth.ModelWindowOf(profile, model); found {
-		reading.seat.ModelWindow = &policy.ModelWindow{Label: window.Label, UtilizationPct: window.UtilizationPct, IsCurrent: window.IsCurrentAt(now)}
+		reading.seat.ModelWindow = &policy.ModelWindow{
+			Label:          window.Label,
+			UtilizationPct: window.UtilizationPct,
+			IsCurrent:      window.IsCurrentAt(now),
+			IsStale:        profile.Stale,
+		}
 	}
 	for _, window := range clauth.WindowsLimiting(profile, model) {
 		if window.IsCurrentAt(now) {
@@ -399,15 +419,22 @@ func firedExceptions(resolved resolution, req request, in plan.Input, reading se
 	return fired
 }
 
-// withException is accepted with exception added, unless one of its name is
-// already there.
-func withException(accepted []policy.Exception, exception policy.Exception) []policy.Exception {
-	for _, already := range accepted {
-		if already.Name == exception.Name {
-			return accepted
+// withWindowExceptionOfPick is accepted with its window exception replaced
+// by the one the real pick fired, windowOnPick, or dropped when that is nil.
+// The dry run's was about the account the picker named then; what a person's
+// yes let through is the window of the account the session bills. The window
+// exception stays first, where the spec's order has it.
+func withWindowExceptionOfPick(accepted []policy.Exception, windowOnPick *policy.Exception) []policy.Exception {
+	onPick := make([]policy.Exception, 0, len(accepted)+1)
+	if windowOnPick != nil {
+		onPick = append(onPick, *windowOnPick)
+	}
+	for _, exception := range accepted {
+		if exception.Name != policy.ExceptionWindow {
+			onPick = append(onPick, exception)
 		}
 	}
-	return append(accepted, exception)
+	return onPick
 }
 
 // refuseExceptions prints why a create --class stopped on exceptions nobody

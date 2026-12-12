@@ -643,3 +643,41 @@ func TestException_OnTheRealPickSaysThePickIsSpent(t *testing.T) {
 		t.Errorf("a refused create made something: %v", h.runner.calls)
 	}
 }
+
+// weeklyOn is a picker's ordinary answer for profile with its shared week at
+// the given utilization.
+func weeklyOn(profile string, utilizationPct float64) picker.Result {
+	pick := opusPick()
+	pick.Profile, pick.ConfigDir = profile, "/dirs/"+profile
+	pick.Usage.Weekly = fptr(utilizationPct)
+	return pick
+}
+
+// What --json reports as accepted is about the account the session bills.
+// When the real pick lands on another account than the dry run named, the
+// dry run's window is not what a person's yes let through.
+func TestException_AcceptedWindowIsTheBilledAccounts(t *testing.T) {
+	t.Run("both accounts are nearly out", func(t *testing.T) {
+		h := newHarness(t)
+		h.deps.Picker = dryThenReal(weeklyOn("alpha-1", 96), weeklyOn("alpha-2", 97))
+
+		out := classReport(t, h, "--class", "routine", "--accept", "window")
+
+		if out.Account != "alpha-2" || len(out.Policy.Exceptions) != 1 {
+			t.Fatalf("account = %q, policy.exceptions = %+v; want alpha-2 and one exception", out.Account, out.Policy.Exceptions)
+		}
+		if got, want := out.Policy.Exceptions[0].Reason, "alpha-2's 7d window is 97% used"; !strings.Contains(got, want) {
+			t.Errorf("policy.exceptions[0].reason = %q, want it to contain %q", got, want)
+		}
+	})
+	t.Run("only the dry run's account is nearly out", func(t *testing.T) {
+		h := newHarness(t)
+		h.deps.Picker = dryThenReal(weeklyOn("alpha-1", 96), weeklyOn("alpha-2", 20))
+
+		out := classReport(t, h, "--class", "routine", "--accept", "window")
+
+		if out.Account != "alpha-2" || len(out.Policy.Exceptions) != 0 {
+			t.Errorf("account = %q, policy.exceptions = %+v; want alpha-2 and no exception", out.Account, out.Policy.Exceptions)
+		}
+	})
+}

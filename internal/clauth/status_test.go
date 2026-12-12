@@ -212,6 +212,29 @@ func TestParseStatusSchema2(t *testing.T) {
 	}
 }
 
+// clauth marks a profile's reading `stale` when it no longer trusts it, and
+// the key is additive under schema 2: a feed without it means not stale.
+func TestParseStatusReadsStale(t *testing.T) {
+	const feed = `{"schema": 2, "active_profile": "trusted", "profiles": [
+  {"name": "trusted", "stale": false, "windows": []},
+  {"name": "distrusted", "stale": true, "windows": []},
+  {"name": "older-clauth", "windows": []}
+]}`
+	status, err := ParseStatus([]byte(feed))
+	if err != nil || status.Degraded {
+		t.Fatalf("ParseStatus: err = %v, degraded = %v; want a full parse", err, status.Degraded)
+	}
+	wantStale := map[string]bool{"trusted": false, "distrusted": true, "older-clauth": false}
+	if len(status.Profiles) != len(wantStale) {
+		t.Fatalf("parsed %d profiles, want %d", len(status.Profiles), len(wantStale))
+	}
+	for _, profile := range status.Profiles {
+		if profile.Stale != wantStale[profile.Name] {
+			t.Errorf("%s: Stale = %v, want %v", profile.Name, profile.Stale, wantStale[profile.Name])
+		}
+	}
+}
+
 // TestParseStatusSchema3Degrades holds the other side of #238's line: the
 // schema after the ones this package has checked still degrades. clauth
 // bumps one step at a time, so 3 is the next number it will write, and the

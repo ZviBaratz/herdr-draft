@@ -28,10 +28,11 @@ for why a heading here may read `unreleased`.
   decide.** A session that would launch with Fable under `create --class`
   starts on it only where the account shows Fable inside its plan limits:
   its own usage window, current and below 100%, on a pick the account
-  picker called eligible. Anywhere else, another machine and an unreadable
-  account included, it starts Opus at `xhigh`, and stderr and `--json`'s
-  `policy.fallback` say why. A class with nothing pinning its account asks
-  the configured picker. Three exceptions refuse the create with a new
+  picker called eligible. Anywhere else, another machine, an unreadable
+  account and a reading clauth marks stale included, it starts Opus at
+  `xhigh`, and stderr and `--json`'s `policy.fallback` say why. A class
+  with nothing pinning its account asks the configured picker. Three
+  exceptions refuse the create with a new
   **exit 6**, nothing created and no pick spent: `window` (a usage window
   that limits the session's model at 95% or more, or a pick the picker did
   not call eligible), `machine` (a `--machine` other than the configured
