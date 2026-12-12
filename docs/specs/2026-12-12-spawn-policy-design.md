@@ -77,7 +77,8 @@ marks such a model with a fallback, built in as Fable to Opus at `xhigh`:
   own login, a marked model always falls back.
 - **A class with no `--account` asks the configured picker**, as `--account auto` does, told the model. An
   unpinned session's seat is not known before launch, so there is nothing else to apply the rule to. The seat
-  is judged on the picker's dry run first, so a refusal spends no pick.
+  is judged on the picker's dry run first, so a refusal spends no pick. As built, a `[clauth] default` that
+  names a profile pins the account as `--account` does, so the class asks the picker only when nothing pins it.
 
 ## 7. Exceptions (part B)
 

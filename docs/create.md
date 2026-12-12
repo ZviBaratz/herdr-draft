@@ -185,11 +185,15 @@ refuses that too, the create is refused (exit 2), as `--account auto` is.
 The rule covers the model the session would launch with, whoever named it:
 `--class routine --model fable` falls back too. To start Fable regardless,
 leave out `--class` and pass the three options. An `--effort` beside the
-class is kept.
+class is kept. A session that names no model at all is not covered: with
+`--model inherit` beside the class and no `--model` in `[agents.extra_args]`,
+claude's own settings choose the model, and `create` cannot see which.
 
-For a pinned account the evidence is clauth's status, which does not report
-an account's spend cap. A picker can know more, and its `eligible` is what
-says so.
+For a pinned account the evidence is clauth's status. A reading clauth marks
+`stale` is one it no longer trusts, so it is no evidence that Fable has
+room: the session falls back, and stderr says the reading may be out of
+date. clauth's status does not report an account's spend cap either. A
+picker can know more, and its `eligible` is what says so.
 
 ### Exceptions
 
@@ -216,8 +220,9 @@ never passes `--accept`, so it declines with no flag of its own.
 
 - **`window`** reads the account the picker chose, or clauth's status for a
   pinned or unpinned one. A window whose reset time has passed is not
-  counted. With no usage reading at all it does not fire, and stderr says
-  the windows were not checked.
+  counted. A reading clauth marks `stale` still counts, because a window
+  can only have filled further since. With no usage reading at all it does
+  not fire, and stderr says the windows were not checked.
 - **`machine`** compares machines, not names: the configured machine under
   its label, its id or its ssh target is no exception.
 - **`extra-args`** is every argument left once the session's options have
@@ -229,7 +234,8 @@ picker's dry run first, and the pick that records itself is made only once
 nothing is left to refuse. That pick is read again, because the picker may
 answer differently the second time: a Fable session falls back on the
 account it got, and a `window` exception that appears only then still exits
-6, and says the pick is spent.
+6, and says the pick is spent. `policy.exceptions` reports the `window` of
+the account the session got, not the one the dry run named.
 
 `--accept` needs `--class`, and takes only the three names; anything else is
 exit 2.
