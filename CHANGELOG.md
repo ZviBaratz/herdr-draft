@@ -24,6 +24,20 @@ for why a heading here may read `unreleased`.
   `[policy.class.<name>]` table in `config.toml` changes a class or adds
   your own; a repository's `.herdr-draft.toml` may not. The popup is
   unchanged (#431).
+- **A class never spends usage credits, and refuses what it does not
+  decide.** A session that would launch with Fable under `create --class`
+  starts on it only where the account shows Fable inside its plan limits:
+  its own usage window, current and below 100%, on a pick the account
+  picker called eligible. Anywhere else, another machine and an unreadable
+  account included, it starts Opus at `xhigh`, and stderr and `--json`'s
+  `policy.fallback` say why. A class with nothing pinning its account asks
+  the configured picker. Three exceptions refuse the create with a new
+  **exit 6**, nothing created and no pick spent: `window` (a usage window
+  that limits the session's model at 95% or more, or a pick the picker did
+  not call eligible), `machine` (a `--machine` other than the configured
+  one) and `extra-args` (an `[agents.extra_args]` argument reaching the
+  agent beside the session's options). `--accept NAME` goes ahead once a
+  person has said yes; a dry run exits the same way (#431).
 - **`⌃G` fills in the form from your prompt.** With a `[suggest]` table in
   `config.toml`, the popup opens on the prompt. Type what you want done and
   press `⌃G`: a quick model reads the prompt and your projects, and fills in
