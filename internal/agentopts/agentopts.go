@@ -319,6 +319,33 @@ func Launch(kind string, extra []string, vals Values) []string {
 			set = append(set, o)
 		}
 	}
+	out := undisplaced(extra, set)
+	for _, o := range set {
+		out = append(out, o.Flag, vals[o.Name])
+	}
+	return out
+}
+
+// Leftover is what extra_args still passes the agent once the set options
+// have displaced their own flags: Launch's argument list without the options
+// it appends. A flag of an option left unset stays, with its value, because
+// it reaches the agent. nil when nothing is left.
+func Leftover(kind string, extra []string, vals Values) []string {
+	var set []Option
+	for _, o := range declarations[kind] {
+		if vals[o.Name] != "" {
+			set = append(set, o)
+		}
+	}
+	if left := undisplaced(extra, set); len(left) > 0 {
+		return left
+	}
+	return nil
+}
+
+// undisplaced is extra without the flags of the set options, in either
+// spelling, and without the values those flags carry.
+func undisplaced(extra []string, set []Option) []string {
 	out := make([]string, 0, len(extra)+2*len(set))
 	for i := 0; i < len(extra); i++ {
 		a := extra[i]
@@ -329,9 +356,6 @@ func Launch(kind string, extra []string, vals Values) []string {
 			continue
 		}
 		out = append(out, a)
-	}
-	for _, o := range set {
-		out = append(out, o.Flag, vals[o.Name])
 	}
 	return out
 }

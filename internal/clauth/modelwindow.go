@@ -3,6 +3,7 @@ package clauth
 import (
 	"slices"
 	"strings"
+	"time"
 )
 
 // perModelWindowPrefix opens every per-model weekly window label clauth
@@ -103,4 +104,57 @@ func labelAppliesToModel(label string, modelWords []string) bool {
 		return false
 	}
 	return slices.Contains(modelWords, labelModelWord)
+}
+
+// IsCurrentAt reports whether w's figure describes the window running at
+// now: its reset time has not passed. A window with no reset time is current,
+// because clauth reports none for a window nothing has been used in yet. One
+// whose reset time has passed keeps the figure it ended on, which says nothing
+// about what a session is about to meet.
+func (w Window) IsCurrentAt(now time.Time) bool {
+	return w.ResetsAt == nil || w.ResetsAt.After(now)
+}
+
+// ModelWindowOf is p's usage window for model alone, by the rule
+// ModelWindowLabel matches a label with, and false when p reports none or
+// more than one distinct label applies.
+func ModelWindowOf(p Profile, model string) (Window, bool) {
+	modelWords := modelNameWords(model)
+	var matched *Window
+	for i, window := range p.Windows {
+		if !labelAppliesToModel(window.Label, modelWords) {
+			continue
+		}
+		if matched != nil && window.Label != matched.Label {
+			return Window{}, false
+		}
+		matched = &p.Windows[i]
+	}
+	if matched == nil {
+		return Window{}, false
+	}
+	return *matched, true
+}
+
+// WindowsLimiting is the windows of p that limit a session on model: every
+// window all models share, and the model's own. Another model's window is
+// left out, since a session on this one can still run there. With no model,
+// only the shared windows are known to apply.
+func WindowsLimiting(p Profile, model string) []Window {
+	modelWords := modelNameWords(model)
+	var limiting []Window
+	for _, window := range p.Windows {
+		if isPerModelLabel(window.Label) && !labelAppliesToModel(window.Label, modelWords) {
+			continue
+		}
+		limiting = append(limiting, window)
+	}
+	return limiting
+}
+
+// isPerModelLabel reports whether label is a per-model weekly window's: `7d `
+// followed by a model's name.
+func isPerModelLabel(label string) bool {
+	rest, hasPrefix := strings.CutPrefix(strings.ToLower(label), perModelWindowPrefix)
+	return hasPrefix && strings.TrimSpace(rest) != ""
 }

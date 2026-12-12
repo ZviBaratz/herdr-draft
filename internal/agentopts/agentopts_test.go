@@ -263,3 +263,28 @@ func TestDeclaration_IsSelfConsistent(t *testing.T) {
 		}
 	}
 }
+
+// Leftover is what extra_args still passes once the set options displaced
+// their flags: the spawn policy's extra-args exception reads it.
+func TestLeftover(t *testing.T) {
+	classOptions := Values{"model": "opus", "effort": "high", "permission_mode": "auto"}
+	for _, tc := range []struct {
+		name  string
+		extra []string
+		vals  Values
+		want  []string
+	}{
+		{"nothing passed", nil, classOptions, nil},
+		{"only displaced flags", []string{"--model", "opus[1m]", "--effort=xhigh"}, classOptions, nil},
+		{"an undeclared flag stays", []string{"--model", "fable", "--verbose"}, classOptions, []string{"--verbose"}},
+		{"a flag and its value stay", []string{"--add-dir", "/tmp", "--effort", "low"}, classOptions, []string{"--add-dir", "/tmp"}},
+		{"an unset option's flag stays", []string{"--model", "fable", "--effort", "low"}, Values{"effort": "high"}, []string{"--model", "fable"}},
+		{"nothing set", []string{"--model", "fable"}, nil, []string{"--model", "fable"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := Leftover("claude", tc.extra, tc.vals); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("Leftover = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}

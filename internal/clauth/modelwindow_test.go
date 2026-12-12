@@ -1,6 +1,10 @@
 package clauth
 
-import "testing"
+import (
+	"slices"
+	"testing"
+	"time"
+)
 
 // statusWithLabels is a status whose profiles each report the windows named
 // by one slice of labels, at an arbitrary figure: the matcher reads labels
@@ -79,6 +83,68 @@ func TestIsModelOfFamily(t *testing.T) {
 	} {
 		if got := IsModelOfFamily(tc.model, tc.family); got != tc.want {
 			t.Errorf("IsModelOfFamily(%q, %q) = %v, want %v", tc.model, tc.family, got, tc.want)
+		}
+	}
+}
+
+func TestWindowIsCurrentAt(t *testing.T) {
+	now := time.Date(2026, 12, 12, 10, 0, 0, 0, time.UTC)
+	past, future := now.Add(-time.Minute), now.Add(time.Minute)
+	for _, tc := range []struct {
+		name     string
+		resetsAt *time.Time
+		want     bool
+	}{
+		{"no reset time", nil, true},
+		{"resets later", &future, true},
+		{"reset already", &past, false},
+		{"resets now", &now, false},
+	} {
+		if got := (Window{Label: "7d fable", ResetsAt: tc.resetsAt}).IsCurrentAt(now); got != tc.want {
+			t.Errorf("%s: IsCurrentAt = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestModelWindowOf(t *testing.T) {
+	profile := Profile{Name: "alpha-1", Windows: []Window{
+		{Label: "5h", UtilizationPct: 1}, {Label: "7d", UtilizationPct: 2},
+		{Label: "7d fable", UtilizationPct: 3}, {Label: "7d Opus", UtilizationPct: 4},
+	}}
+	for model, wantLabel := range map[string]string{"fable": "7d fable", "claude-fable-5-2": "7d fable", "opus[1m]": "7d Opus"} {
+		window, found := ModelWindowOf(profile, model)
+		if !found || window.Label != wantLabel {
+			t.Errorf("ModelWindowOf(%q) = %+v, %v; want %q", model, window, found, wantLabel)
+		}
+	}
+	for _, model := range []string{"sonnet", "", "7d"} {
+		if window, found := ModelWindowOf(profile, model); found {
+			t.Errorf("ModelWindowOf(%q) = %+v, true; want none", model, window)
+		}
+	}
+	ambiguous := Profile{Windows: []Window{{Label: "7d opus"}, {Label: "7d opus 4"}}}
+	if window, found := ModelWindowOf(ambiguous, "opus"); found {
+		t.Errorf("two labels for one model: %+v, true; want none", window)
+	}
+}
+
+func TestWindowsLimiting(t *testing.T) {
+	profile := Profile{Windows: []Window{{Label: "5h"}, {Label: "7d"}, {Label: "7d fable"}, {Label: "7d opus"}}}
+	labelsFor := func(model string) []string {
+		var labels []string
+		for _, window := range WindowsLimiting(profile, model) {
+			labels = append(labels, window.Label)
+		}
+		return labels
+	}
+	for model, want := range map[string][]string{
+		"fable":  {"5h", "7d", "7d fable"},
+		"opus":   {"5h", "7d", "7d opus"},
+		"sonnet": {"5h", "7d"},
+		"":       {"5h", "7d"},
+	} {
+		if got := labelsFor(model); !slices.Equal(got, want) {
+			t.Errorf("WindowsLimiting(%q) = %v, want %v", model, got, want)
 		}
 	}
 }

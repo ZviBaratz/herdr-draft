@@ -4,9 +4,15 @@
 // kind of work it is handing over names the kind and chooses nothing else.
 //
 // The built-in table is the one the spec records; config.toml's `[policy]`
-// re-cuts a class or adds one (policy spec §4). Pure: no I/O, and it imports
-// only agentopts, which imports nothing from this module, so internal/config
-// can validate against it and internal/create can resolve from it.
+// re-cuts a class or adds one (policy spec §4). seat.go is the rule that
+// keeps a class from spending usage credits (§6), and exceptions.go the
+// three things a class does not decide (§7).
+//
+// Pure: no I/O, and it imports only agentopts and clauth, neither of which
+// imports anything from this module, so internal/config can validate against
+// it and internal/create can resolve from it. From clauth it takes two pure
+// things: how a model's name is matched to its family, and the figure a
+// window counts as nearly out at.
 package policy
 
 import (
