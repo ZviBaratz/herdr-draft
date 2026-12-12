@@ -55,6 +55,11 @@ type ModelWindow struct {
 	// IsCurrent is whether the figure describes the window now running. A
 	// window that has reset keeps the figure it ended on.
 	IsCurrent bool
+	// IsStale is whether the reporter no longer trusts the figure: it was
+	// read too long ago, or could not be read again. Usage only grows inside
+	// a window, so a stale figure is a floor: it can show a window used up,
+	// and never one with room.
+	IsStale bool
 }
 
 // Seat is what is known, before launch, about the account a session would
@@ -83,7 +88,8 @@ type Seat struct {
 // when it does not, why, in words for a report. It is true on positive
 // evidence only (policy spec §6): a known account on this machine, a pick
 // the picker called eligible when a picker chose it, and the model's own
-// window, current and below fullyUsedPct.
+// window, current, below fullyUsedPct, and read recently enough that its
+// reporter still trusts the figure.
 func (s Seat) Inside(model string) (bool, string) {
 	switch {
 	case s.OtherMachine != "":
@@ -100,6 +106,10 @@ func (s Seat) Inside(model string) (bool, string) {
 		return false, fmt.Sprintf("%s's %s is not the one now running", s.Account, windowName(s.ModelWindow.Label))
 	case s.ModelWindow.UtilizationPct >= fullyUsedPct:
 		return false, fmt.Sprintf("%s's %s is %s used", s.Account, windowName(s.ModelWindow.Label), wholePercent(s.ModelWindow.UtilizationPct))
+	case s.ModelWindow.IsStale:
+		// Checked after the bound above: a stale figure at or past it still
+		// shows a window used up, which is the stronger thing to say.
+		return false, fmt.Sprintf("the reading of %s's %s is stale, so it does not show room", s.Account, windowName(s.ModelWindow.Label))
 	}
 	return true, ""
 }

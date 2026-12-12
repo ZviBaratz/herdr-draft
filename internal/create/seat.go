@@ -54,6 +54,9 @@ type seatReading struct {
 	reservationReason string
 	// unreadReason says why no usage could be read, "" when some was.
 	unreadReason string
+	// staleReason says why the windows read are the last figures known and
+	// not current ones, "" when whoever reported them still trusts them.
+	staleReason string
 	// pick is the picker's answer when a picker chose the seat, and refusal
 	// its refusal when it would not pick.
 	pick    *picker.Result
@@ -147,6 +150,9 @@ func applyClassPolicy(ctx context.Context, resolved *resolution, req request, de
 	}
 	if reading.unreadReason != "" {
 		fmt.Fprintf(stderr, "herdr-draft create: class %s: usage windows not checked: %s\n", resolved.class.Name, reading.unreadReason)
+	}
+	if reading.staleReason != "" {
+		fmt.Fprintf(stderr, "herdr-draft create: class %s: usage windows may be out of date: %s\n", resolved.class.Name, reading.staleReason)
 	}
 
 	fired := firedExceptions(*resolved, req, in, reading)
@@ -320,7 +326,8 @@ func sharedWindowsOf(pick picker.Result) []policy.UsageWindow {
 // reports. An unpinned session's seat stays unknown to the seat rule, so
 // only the window exception reads the active profile's windows.
 //
-// Every way the status cannot be read leaves a reason and no windows. A
+// Every way the status cannot be read leaves a reason and no windows; a
+// reading clauth marks stale leaves a reason and its windows. A
 // read that failed is marked as said, so dryRunUsage does not print it
 // again; clauth simply not being installed is not an error worth a line of
 // its own, as it is not there (#88).
@@ -350,11 +357,22 @@ func readClauthSeat(ctx context.Context, resolved resolution, in plan.Input, dep
 		return reading
 	}
 	reading.account = profile.Name
+	// A reading clauth no longer trusts still holds its last figures. They
+	// stay, because a figure can only have grown since: the window exception
+	// reads them as floors, and the seat rule takes none as showing room.
+	if profile.Stale {
+		reading.staleReason = fmt.Sprintf("clauth marks its reading of %s as stale", profile.Name)
+	}
 
 	now := deps.now()
 	model := launchModel(in)
 	if window, found := clauth.ModelWindowOf(profile, model); found {
-		reading.seat.ModelWindow = &policy.ModelWindow{Label: window.Label, UtilizationPct: window.UtilizationPct, IsCurrent: window.IsCurrentAt(now)}
+		reading.seat.ModelWindow = &policy.ModelWindow{
+			Label:          window.Label,
+			UtilizationPct: window.UtilizationPct,
+			IsCurrent:      window.IsCurrentAt(now),
+			IsStale:        profile.Stale,
+		}
 	}
 	for _, window := range clauth.WindowsLimiting(profile, model) {
 		if window.IsCurrentAt(now) {

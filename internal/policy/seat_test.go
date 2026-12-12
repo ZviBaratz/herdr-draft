@@ -63,6 +63,9 @@ func TestSeatInside(t *testing.T) {
 		{"a window at 100%", func(s *Seat) { s.ModelWindow.UtilizationPct = 100 }, "alpha-1's 7d fable window is 100% used"},
 		{"a window past 100%", func(s *Seat) { s.ModelWindow.UtilizationPct = 104 }, "alpha-1's 7d fable window is 104% used"},
 		{"an unlabelled window at 100%", func(s *Seat) { s.ModelWindow.Label, s.ModelWindow.UtilizationPct = "", 100 }, "alpha-1's model window is 100% used"},
+		{"a stale reading", func(s *Seat) { s.ModelWindow.IsStale = true }, "the reading of alpha-1's 7d fable window is stale"},
+		// A stale figure is a floor, so one at the bound still shows the window used up.
+		{"a stale reading of a window at 100%", func(s *Seat) { s.ModelWindow.IsStale, s.ModelWindow.UtilizationPct = true, 100 }, "alpha-1's 7d fable window is 100% used"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			seat := insideSeat()
