@@ -216,7 +216,10 @@ A caller that asked a person and got a yes repeats the command with
 `--accept window`. Several exceptions are printed together, and each needs
 naming: `--accept window,extra-args`, or the flag twice. `--json`'s
 `policy.exceptions` lists the ones that fired and were accepted. A scheduler
-never passes `--accept`, so it declines with no flag of its own.
+never passes `--accept`, so it declines with no flag of its own. The
+[`/spawn` skill](spawn-skill.md) is the other kind of caller: an agent
+dry-runs once with the class, creates on exit 0, and asks you only on
+exit 6.
 
 - **`window`** reads the account the picker chose, or clauth's status for a
   pinned or unpinned one. A window whose reset time has passed is not

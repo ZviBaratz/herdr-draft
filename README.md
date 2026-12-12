@@ -206,8 +206,9 @@ and the exit codes.
 
 `herdr-draft skill` prints a Claude Code skill that teaches an agent to hand
 work off by creating a real session with `create`, rather than writing a
-handoff document and stopping. It dry-runs the command and asks you to
-confirm it once. Install it into `~/.claude/skills/spawn/`, and regenerate it
+handoff document and stopping. It names the class of work, dry-runs the
+command once, and asks you only when `create` meets something a class does
+not decide, or when no class fits the task. Install it into `~/.claude/skills/spawn/`, and regenerate it
 after every upgrade: see [The `/spawn` skill](docs/spawn-skill.md).
 
 ## Upgrade and uninstall

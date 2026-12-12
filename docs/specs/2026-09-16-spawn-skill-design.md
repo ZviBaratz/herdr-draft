@@ -408,7 +408,13 @@ observed failure modes.
    table offers neither move, and the mechanical row at `low` is one, the
    confirmation says so instead of inventing a move; `haiku` is in no row
    of the table, so neither move reaches it. A model and effort the user
-   named are not lowered for them.)
+   named are not lowered for them.) (Amended, policy spec §8: the
+   confirmation is no longer every create's. An agent names the class of
+   work, dry-runs `create --class` once and creates with no question. It
+   asks once only when `create` exits 6 on an exception, and repeats the
+   command with `--accept` only after a yes. Everything above in this item
+   stands for a task no class fits, and the skill sends its reader to the
+   `confirm` reference for it.)
 
 8. **Read the result; the exit code is not the whole story.** Exit codes
    0/1/2/3; that under `--json`, exits 2 and 3 print nothing on stdout, so
