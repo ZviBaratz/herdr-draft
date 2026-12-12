@@ -302,7 +302,9 @@ func TestSeat_AnotherMachineAlwaysFallsBack(t *testing.T) {
 	p := &fakePicker{res: fableInsidePick()}
 	h.deps.Picker = p
 
-	if code := h.run("--title", "t", "--class", "critical", "--json"); code != ExitOK {
+	// --no-worktree, as every create on another machine in this package: a
+	// worktree there is cut after a fetch over ssh, which nothing here fakes.
+	if code := h.run("--title", "t", "--no-worktree", "--class", "critical", "--json"); code != ExitOK {
 		t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitOK, h.stderr)
 	}
 	wantFallback(t, decodeJSONReport(t, h), "a session on dev (EC2) uses that machine's own login")
@@ -516,7 +518,7 @@ func TestException_AModelWindowNearlyOut(t *testing.T) {
 func TestException_TheConfiguredMachineIsNoException(t *testing.T) {
 	for _, selector := range []string{"dev", "dev (EC2)", "af09"} {
 		h, _ := machineHarness(t)
-		code := h.run("--title", "t", "--class", "routine", "--machine", selector, "--dry-run")
+		code := h.run("--title", "t", "--no-worktree", "--class", "routine", "--machine", selector, "--dry-run")
 		if code != ExitOK {
 			t.Errorf("--machine %q: exit = %d, want %d\nstderr: %s", selector, code, ExitOK, h.stderr)
 		}
