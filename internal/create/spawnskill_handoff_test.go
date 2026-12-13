@@ -1,0 +1,173 @@
+package create
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+)
+
+// branchThatExists is the branch the two tests below say is already there.
+const branchThatExists = "feature/login"
+
+// TestSkillSaysWhatCreateDoesWithABranchThatExists holds the placement
+// reference to create itself. The skill used to cover a new branch only, and
+// a session asked to rebase one that existed was cut a second branch off
+// origin/main. Its way round rests on two facts about create, so both are
+// run here: a worktree refuses the branch, and without a worktree the flag
+// is dropped in silence, which is the trap the reference warns of.
+func TestSkillSaysWhatCreateDoesWithABranchThatExists(t *testing.T) {
+	const from, to = "### Work on a branch that exists", "So start the session in a checkout"
+	for _, tc := range []struct {
+		worktreeFlag string
+		wantExit     int
+		says         string
+	}{
+		{"--worktree", ExitUsage, fmt.Sprintf("`--worktree --branch NAME` is refused with exit %d when the branch exists, here or on a remote as of the last fetch.", ExitUsage)},
+		{"--no-worktree", ExitOK, "`--no-worktree --branch NAME` is **not** refused. The name is ignored"},
+	} {
+		h := newHarness(t)
+		h.git.branches = map[string]bool{branchThatExists: true}
+		exit := h.run("--title", "rebase the login branch", tc.worktreeFlag, "--branch", branchThatExists, "--dry-run", "--json")
+		if exit != tc.wantExit {
+			t.Errorf("%s --branch on a branch that exists: exit = %d, want %d\nstderr: %s", tc.worktreeFlag, exit, tc.wantExit, h.stderr)
+		}
+		if exit == ExitOK {
+			if branch := decodeReport(t, h.stdout.String()).Branch; branch != "" {
+				t.Errorf("%s --branch reports the branch %q: it is no longer ignored, so the placement reference is wrong", tc.worktreeFlag, branch)
+			}
+		}
+		if !strings.Contains(passageText(t, "placement", from, to), tc.says) {
+			t.Errorf("the placement reference no longer says %q", tc.says)
+		}
+	}
+}
+
+// TestSkillSettlesTheHandoffGaps pins the rules that answer three questions
+// a fresh agent had to guess at (the 2026-12-12 tabletop runs of #431): what
+// to do with a branch that exists, with a file it was handed, and with
+// `--reap` for a worker it leads. Each is an instruction about git, a person
+// or another plugin, with no fact in create to be held to.
+func TestSkillSettlesTheHandoffGaps(t *testing.T) {
+	for _, passage := range []pinnedPassage{
+		{
+			name: "the core's opening", document: coreDocument,
+			from: "# Spawning a herdr session", to: "## 1.",
+			inOrder: []pinnedPhrase{
+				{"a user who asked for a document gets a session", "unless a document is what the user asked for"},
+			},
+		},
+		{
+			name: "the core's `--base`", document: coreDocument,
+			from: "- `--base REF`", to: "- **For work on a branch that exists**",
+			inOrder: []pinnedPhrase{
+				{"the session starts from an old `origin/main`", "Fetch first (`create` does not)."},
+			},
+		},
+		{
+			name: "the core's rule for a branch that exists", document: coreDocument,
+			from: "- **For work on a branch that exists**", to: "- Left off,",
+			inOrder: []pinnedPhrase{
+				{"the agent cuts a new branch and never learns there is another way", "read `skill placement` first"},
+			},
+		},
+		{
+			name: "the placement reference's three flags", document: "placement",
+			from: "### Work on a branch that exists", to: "**1. Find it.**",
+			inOrder: []pinnedPhrase{
+				{"work on the branch itself is put on a second one", "wrong for work on the branch itself"},
+				{"the brief is written before its directory is known", "before you write section 6's brief"},
+			},
+		},
+		{
+			name: "the placement reference's checkout", document: "placement",
+			from: "**1. Find it.**", to: "**3. Create with",
+			inOrder: []pinnedPhrase{
+				{"the agent has no checkout to start in", "When no checkout has the branch, add one"},
+				{"a checkout another agent sits in counts as free", "`herdr agent list` shows no agent but you with its `cwd` there"},
+				{"a second agent starts on top of the first one's uncommitted work", "If it is not free, start nothing"},
+				{"the user is asked about a session that is not there", "when only uncommitted work is there"},
+			},
+		},
+		{
+			name: "the placement reference's create", document: "placement",
+			from: "**3. Create with", to: "**5. Name the checkout",
+			inOrder: []pinnedPhrase{
+				{"the session is cut a branch of its own", "`--no-worktree --project <directory>`"},
+				{"a rebase that edits is started in plan mode", "choose its mode as for a worktree session"},
+				{"the agent pushes a branch nobody said it could", "If neither the user nor the repository's rules say, it may not: it commits and stops"},
+				{"leave to push is taken to cover more", "Leave to push is not leave to force-push or to merge."},
+				{"the agent force-pushes a rebase nobody said it could", "whether the agent may force-push the result, which it may not unless somebody said so"},
+			},
+		},
+		{
+			name: "the placement reference's other machine", document: "placement",
+			from: "**When the dry run's `machine` names another machine**", to: "## 4.",
+			inOrder: []pinnedPhrase{
+				{"the agent removes a checkout the user already had", "If you added it, remove it; leave one that was there before."},
+				{"the session is cut from a branch that machine cannot see", "`--worktree --base origin/<branch>` with a new name for `--branch`"},
+				{"the commits stay on the new branch", "`git push origin HEAD:<branch>`"},
+			},
+		},
+		{
+			name: "the core's section 6", document: coreDocument,
+			from: "## 6. Write the prompt", to: "- `--issue ID`",
+			inOrder: []pinnedPhrase{
+				{"the question offers a file that does not exist", "Before any dry run or question, write the brief to a file where the user keeps handoffs, else in `~/handoffs/`"},
+				{"the agent gives a session leave to push that nobody gave it", "no push unless the user or its rules allow one"},
+				{"the rules for what the brief adds are never read", "read `skill confirm`"},
+				{"a spec goes in as a brief, or somebody else's file is edited", "leave it unedited and write your own brief"},
+			},
+		},
+		{
+			name: "the confirm reference's third thing", document: "confirm",
+			from: "3. **What \"finished\" means here**", to: "4. **What not to touch.**",
+			inOrder: []pinnedPhrase{
+				{"silence is taken as leave to push", "When neither says, it commits and stops"},
+			},
+		},
+		{
+			name: "the confirm reference's handed file", document: "confirm",
+			from: "**A file you were handed may not be a brief.**", to: "`--issue ID`",
+			inOrder: []pinnedPhrase{
+				{"somebody else's file is edited", "do not edit the file"},
+			},
+		},
+		{
+			name: "the core's `--reap`", document: coreDocument,
+			from: "- `--reap`", to: "## 7.",
+			inOrder: []pinnedPhrase{
+				{"the agent cannot find out whether the user runs pane-reaper", "`herdr plugin list` shows `pane-reaper` enabled"},
+				{"a session somebody will answer closes itself", "nobody will write to the session again"},
+				{"a lead that reads a result is taken to be steering", "only read its saved result"},
+				{"a session that leaves the user a push closes before they ask for it", "nor one leaving commits unpushed"},
+				{"a doubtful session closes itself", "If unsure, do not."},
+			},
+		},
+		{
+			name: "the confirm reference's `--reap`", document: "confirm",
+			from: "`--reap` ends the prompt", to: "`--worker` says",
+			inOrder: []pinnedPhrase{
+				{"one condition is taken to be enough", "Pass it when both of these hold"},
+				{"this machine's plugins decide for another one", "For a session on another machine it must be enabled there"},
+				{"a lead that reads a result is taken to be steering", "Reading is not steering."},
+				{"the result closes with the pane", "its brief must say where to save that result"},
+				{"a user who said they would read the branch cannot ask for the push", "Commits left unpushed are always such a step"},
+			},
+		},
+	} {
+		checkPinnedPassage(t, passage)
+	}
+}
+
+// TestSkillLetsTheReportHoldWhatTheSkillAsksFor pins the end of section 8. It
+// once read "That is the whole report", which shut out what other sections
+// and the references tell the agent to say.
+func TestSkillLetsTheReportHoldWhatTheSkillAsksFor(t *testing.T) {
+	checkPinnedPassage(t, pinnedPassage{
+		name: "the core's report", document: coreDocument,
+		from: "**Finish by looking at the pane**", to: "## Precedence",
+		inOrder: []pinnedPhrase{
+			{"the report drops a stale copy, a failed mark or an added checkout", "Add only what this skill asks."},
+		},
+	})
+}

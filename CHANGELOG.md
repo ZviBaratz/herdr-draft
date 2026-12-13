@@ -153,6 +153,13 @@ for why a heading here may read `unreleased`.
   What the question used to show before the create, the agent's report now
   says after it: the class, the account, and any fallback. Regenerate the
   installed skill after upgrading (#431).
+- **The `/spawn` skill settles three things an agent had to guess.** Work on
+  a branch that already exists starts in that branch's own checkout, where
+  it used to be cut a second branch. A file you hand the agent goes in as it
+  is only when it is a whole brief; otherwise the agent leaves it unedited
+  and writes a brief that points to it. And `--reap` goes to a session
+  nobody will write to again, when `herdr plugin list` shows pane-reaper
+  enabled. Regenerate an installed skill after upgrading (#431).
 - **A new space's tab keeps its number again.** A `new space` or worktree
   session no longer renames the space's only tab after its title. herdr's
   sidebar shows a tab's name whenever the tab has one of its own, even when

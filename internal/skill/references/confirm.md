@@ -31,6 +31,14 @@ Two reasons, both practical: the user can read the brief before the
 session exists, and if the create fails the brief is still on disk instead
 of only in a shell history.
 
+**Write it before the first dry run and before any question.** The dry run
+takes the same `--prompt`, and a question can then name a file the user can
+open. If they choose "write the brief to a file and create nothing", it is
+already written: leave it there and say where it is. Put it in the
+directory the user's own instructions name for handoffs, or in
+`~/handoffs/` when they name none. Never in a temporary directory or your
+session's scratchpad, which do not outlive you.
+
 A handoff prompt earns its length by answering four things the next agent
 cannot find out on its own:
 
@@ -38,9 +46,31 @@ cannot find out on its own:
    files.
 2. **Where to start.** One concrete first action, not a goal.
 3. **What "finished" means here** — the repository's own gate. If
-   `CLAUDE.md` or a `justfile` names one, quote it.
+   `CLAUDE.md` or a `justfile` names one, quote it. Say too whether the
+   agent may push and open a pull request: what the user or the repository's
+   rules allow. When neither says, it commits and stops, and the push is the
+   user's to ask for, which is why such a session is not one to `--reap`.
 4. **What not to touch.** Files another session owns, work in flight,
    anything mid-review.
+
+**A file you were handed may not be a brief.** Read it before you pipe it
+in. When it answers all four, it goes in as it is. A spec seldom does: it
+says what to build, not where to start or what is already done. When
+anything is missing, do not edit the file, because somebody else wrote it
+and may be using it. Write a brief of your own that:
+
+- gives the file's absolute path and says to read it first (for a session
+  on another machine, which cannot open that path, copy its text in);
+- adds only what it misses. Most of that you can look up: the gate in
+  `CLAUDE.md` or the `justfile`, the branches in git, the work in flight in
+  `herdr agent list`. Ask the user only for what nobody else knows;
+- says whether the agent may push, as the third thing does. "Run the gate
+  before every push" is a rule about the gate, not leave to push.
+
+When the file names something to build on that the repository does not
+have, that is a doubt about the task: ask before you create. Any other gap
+you notice goes in your brief, not in a question. Say in your report what
+you added and where your brief is.
 
 `--issue ID` seeds the title, branch and prompt from a Linear issue, if
 the user has Linear configured and the work has an issue. It is a
@@ -50,14 +80,27 @@ is not cut.
 
 `--reap` ends the prompt with an instruction to mark the new pane ready
 for **pane-reaper**, which closes it once the agent has saved its work and
-gone idle. Pass it only when the user runs pane-reaper, and only for a
-worker nobody will steer afterwards — never for an orchestrator or a
-`/loop` session, which must not close themselves. It adds nothing to an
-empty prompt or a slash command. `--no-reap` turns it off where the user's
-configuration turned it on. With neither, that configuration decides, and
-the dry run's `mark_ready` says which way it went (section 7; absent means
-off). When that is
-`true` for a session someone will steer, pass `--no-reap`. Every
+gone idle. Pass it when both of these hold, and leave it off otherwise:
+
+- **The user runs pane-reaper.** `herdr plugin list` has a line that starts
+  `- pane-reaper` and says `enabled`. For a session on another machine it
+  must be enabled there: if you cannot tell, leave the flag off.
+- **Nobody will write to the session after its first prompt.** Reading is
+  not steering. A worker whose result you read from a file, a branch or a
+  pull request qualifies, with or without `--worker`, and its brief must
+  say where to save that result, because the pane will be gone. A session
+  whose answer stays in its pane does not qualify, nor does one that waits
+  for a review or a reply, nor one that leaves the user a next step they may
+  ask it for. Commits left unpushed are always such a step, even when the
+  user says they will only read the branch. An orchestrator or a `/loop` session
+  never does: they must not close themselves.
+
+When you are unsure of either, leave it off: a pane left open costs less
+than one closed too early. It adds nothing to an empty prompt or a slash
+command. `--no-reap` turns it off where the user's configuration turned it
+on. With neither, that configuration decides, and the dry run's
+`mark_ready` says which way it went (section 7; absent means off). When
+that is `true` for a session someone will steer, pass `--no-reap`. Every
 `plan`-mode session is one: it stops to wait for the user's approval.
 
 `--worker` says the new session reports to **you**: you will read what it
