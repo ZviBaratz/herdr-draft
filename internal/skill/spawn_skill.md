@@ -5,27 +5,24 @@ description: Use when handing work off to a new agent session - spawning a follo
 
 # Spawning a herdr session for another agent
 
-You are being asked to hand work to another agent. Do not write a handoff
-document and stop. Create the session, put the handoff in it, and tell the
-user where it is. One command does it:
+Do not write a handoff document and stop, unless a document is what the
+user asked for (section 7). Create the session with the handoff in it, and
+tell the user where it is:
 
 ```bash
 "{{HERDR_DRAFT_BIN}}" create [flags]
 ```
 
-`create --help` is the authority on the flags. This file holds every rule
-for using them. The reasons and the rare cases are in five references the
-same binary prints: `"{{HERDR_DRAFT_BIN}}" skill <topic>`, with `setup`,
+`create --help` is the authority on the flags. Reasons and rare cases are
+in five references: `"{{HERDR_DRAFT_BIN}}" skill <topic>`, with `setup`,
 `placement`, `accounts`, `confirm` or `result`. Read one when a line below
 sends you there.
 
 ## 1. Before anything
 
 - **A session is not a subagent.** It is a pane, an agent and usually a
-  worktree that outlive this conversation. Work that only has to report
-  back within this turn is the Agent tool's.
-- **If the user asked for a handoff document**, a file may be all they
-  want: section 7 offers that.
+  worktree that outlive this conversation. Work that only reports back
+  within this turn is the Agent tool's.
 - `test "${HERDR_ENV:-}" = 1` must pass. If not, you are not in herdr: say
   so and stop.
 - Check this copy, at the path you loaded it from:
@@ -46,9 +43,9 @@ export HERDR_PLUGIN_STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/herdr/plugi
 
 **Run the whole block as one command, every time**, dry runs included: your
 shell's variables do not survive between tool calls. Without the exports the
-session is built from built-in defaults, not the user's configuration. A
-stderr line saying `resolving from built-in defaults` or `resolving without
-your config.toml` means that happened: fix it, or say so (`skill setup`).
+user's configuration is not read, and stderr says `resolving from built-in
+defaults` or `resolving without your config.toml`: fix it, or say so
+(`skill setup`).
 
 ## 3. What the session starts from
 
@@ -57,22 +54,24 @@ your config.toml` means that happened: fix it, or say so (`skill setup`).
 - **Uncommitted work does not travel.** If the handoff depends on it, offer
   to commit first.
 - `--title TEXT`: one plain line, cut to 32 characters, so lead with the
-  words a person would look it up by.
-- `--base REF`: decide it. Nothing is fetched, and a bare `main` is the
-  local branch, often old. Pass `--base origin/main`, unless the user means
-  their local branch, or `--base HEAD` to continue from your commit. The
-  new branch then usually tracks nothing: its first push needs `-u`.
-- Left off, `--branch NAME` is derived from the title and `--project DIR`
-  is the working directory.
+  words a person would search for.
+- `--base REF`: decide it. Fetch first (`create` does not). A bare
+  `main` is the local branch, often old. Pass `--base origin/main`, unless
+  the user means their local branch, or `--base HEAD` to continue from your
+  commit. The new branch then usually tracks nothing: its first push needs
+  `-u`.
+- **For work on a branch that exists** (a rebase, fixes to a pull request),
+  read `skill placement` first: `--branch` only makes a new one.
+- Left off, `--branch` comes from the title and `--project` is the working
+  directory.
 
 ## 4. Where the pane goes
 
 - **With a worktree, pass neither `--placement` nor `--workspace`**: both
   are refused.
 - **Without one, leave `--placement` off unless you mean it.** The default
-  is a tab in the repository's open space (`tab-in`), else `new-space`,
-  which the sidebar does not group under the repository. `tab-here` is a
-  tab beside you, `split-here` a split beside your pane, and
+  is a tab in the repository's open space (`tab-in`), else `new-space`.
+  `tab-here` is a tab beside you, `split-here` a split, and
   `--workspace <id>` a tab in that workspace.
 - **Leave `--machine` off** unless the task needs one; the user's
   config maps projects to them. Pass `--machine local` when the session
@@ -90,10 +89,9 @@ your config.toml` means that happened: fix it, or say so (`skill setup`).
   `--account auto` spends a pick from their account picker: never pass it
   speculatively, or where no picker is configured.
 - **Probe a launch you have not seen succeed**, before the first create and
-  before a new account or launcher (not for another machine). An account
-  that resolves can still be refused at launch. Probe the dry run's
-  `account`, or with none pinned its `account_usage` `profile`. Run it
-  bare, with nothing in front of it, then `type clauth`:
+  before a new account or launcher (not for another machine). Probe the dry
+  run's `account`, or with none pinned its `account_usage` `profile`. Run
+  it bare, with nothing in front of it, then `type clauth`:
 
   ```sh
   clauth start <account> -- --version
@@ -141,14 +139,19 @@ that is your mode, pass yours as `--permission-mode` beside it.
 
 ## 6. Write the prompt
 
-Write the brief to a durable file and pipe it in with `--prompt -`, as in
-section 2. A sentence or two can be a quoted heredoc (`<<'EOF'`). It
-answers four things the next agent cannot find out:
+Before any dry run or question, write the brief to a file where the user
+keeps handoffs, else in `~/handoffs/`, and pipe it in as in section 2. A
+sentence or two can be a quoted heredoc (`<<'EOF'`). It answers four things
+the next agent cannot find out:
 
 1. **What has already been done**, and where: branch, commits, files.
 2. **Where to start**: one concrete first action, not a goal.
 3. **What "finished" means here**: the repository's own gate, quoted.
 4. **What not to touch**: files another session owns, work in flight.
+
+**A file you were handed** goes in as it is when it answers all four. If
+not, read `skill confirm`, leave it unedited and write your own brief: its
+path, and what it misses.
 
 - `--issue ID` seeds title, branch and prompt from a Linear issue. It does
   not replace the four things.
@@ -156,14 +159,15 @@ answers four things the next agent cannot find out:
   read its result yourself. Leave it off for a session the user will talk
   to, every `plan`-mode session, and your own successor. Handing over while
   workers run, name their panes and yours in the handoff, and say they are
-  the successor's now. If it is refused
-  for want of a `[worker] mark_cmd`, drop the flag and carry on; if the
-  refusal says config.toml was not read, section 2's exports are missing.
-- `--reap` has the session mark its pane for pane-reaper to close. Only
-  when the user runs pane-reaper, and only for a worker nobody will steer,
-  never an orchestrator or a `/loop` session. Pass `--no-reap` when the dry
-  run's `mark_ready` is true for one of those, or for a session someone will
-  steer, every `plan`-mode one included.
+  the successor's now. If it is refused for want of a `[worker] mark_cmd`,
+  drop the flag and carry on; if the refusal says config.toml was not read,
+  section 2's exports are missing.
+- `--reap` has the session mark its pane for pane-reaper to close. Pass it
+  when `herdr plugin list` shows `pane-reaper` enabled and nobody will write
+  to the session again, only read its saved result; never an orchestrator
+  or a `/loop` session. If unsure, do not. Pass `--no-reap` when the dry
+  run's `mark_ready` is true for a session that fails this, as every
+  `plan`-mode one does.
 
 ## 7. Dry-run once, create, ask only on an exception
 
@@ -247,14 +251,15 @@ dialog, a login chooser, a permission prompt or `You've hit your monthly
 spend limit`. Never press Enter on any of them: it takes the highlighted
 option, which can end the agent or raise the user's spending. Tell the user
 the pane id, the class or options and the account it started with, any
-fallback, and, if it is asking something, what. That is the whole report.
+fallback, and, if it is asking something, what. Add only what a reference
+asks.
 
 ## Precedence over herdr's own skill
 
 When the ask is "hand this work to another agent", this skill wins over
-herdr's default of a sibling pane in the current directory. An explicit
-request for a sibling pane is honoured: `--no-worktree --placement
-split-here`. `herdr agent start` is still right for a pane that exists.
+herdr's default of a sibling pane. An explicit request for a sibling pane
+is honoured: `--no-worktree --placement split-here`. `herdr agent start` is
+still right for an existing pane.
 
 ---
 

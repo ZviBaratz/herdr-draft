@@ -82,6 +82,26 @@ type pinnedPassage struct {
 	inOrder []pinnedPhrase
 }
 
+// checkPinnedPassage fails for each phrase of passage that its text no longer
+// holds, or holds out of order.
+func checkPinnedPassage(t *testing.T, passage pinnedPassage) {
+	t.Helper()
+	text := passageText(t, passage.document, passage.from, passage.to)
+	searchFrom := 0
+	for _, pinned := range passage.inOrder {
+		at := strings.Index(text[searchFrom:], pinned.phrase)
+		if at >= 0 {
+			searchFrom += at + len(pinned.phrase)
+			continue
+		}
+		if strings.Contains(text, pinned.phrase) {
+			t.Errorf("%s says %q out of its order; the steps have swapped", passage.name, pinned.phrase)
+			continue
+		}
+		t.Errorf("%s no longer says %q: without it, %s", passage.name, pinned.phrase, pinned.withoutIt)
+	}
+}
+
 // TestSkillAsksOnlyOnAnException pins the words that make the class flow
 // "create on exit 0 with no question, ask on exit 6 before any `--accept`"
 // (policy spec §8), in the core and in the two references that repeat it.
@@ -168,20 +188,7 @@ func TestSkillAsksOnlyOnAnException(t *testing.T) {
 			},
 		},
 	} {
-		text := passageText(t, passage.document, passage.from, passage.to)
-		searchFrom := 0
-		for _, pinned := range passage.inOrder {
-			at := strings.Index(text[searchFrom:], pinned.phrase)
-			if at >= 0 {
-				searchFrom += at + len(pinned.phrase)
-				continue
-			}
-			if strings.Contains(text, pinned.phrase) {
-				t.Errorf("%s says %q out of its order; the steps have swapped", passage.name, pinned.phrase)
-				continue
-			}
-			t.Errorf("%s no longer says %q: without it, %s", passage.name, pinned.phrase, pinned.withoutIt)
-		}
+		checkPinnedPassage(t, passage)
 	}
 }
 
