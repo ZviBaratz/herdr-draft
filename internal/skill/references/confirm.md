@@ -46,7 +46,10 @@ cannot find out on its own:
    files.
 2. **Where to start.** One concrete first action, not a goal.
 3. **What "finished" means here** — the repository's own gate. If
-   `CLAUDE.md` or a `justfile` names one, quote it.
+   `CLAUDE.md` or a `justfile` names one, quote it. Say too whether the
+   agent may push and open a pull request: what the user or the repository's
+   rules allow. When neither says, it commits and stops, and the push is the
+   user's to ask for, which is why such a session is not one to `--reap`.
 4. **What not to touch.** Files another session owns, work in flight,
    anything mid-review.
 
@@ -61,10 +64,8 @@ and may be using it. Write a brief of your own that:
 - adds only what it misses. Most of that you can look up: the gate in
   `CLAUDE.md` or the `justfile`, the branches in git, the work in flight in
   `herdr agent list`. Ask the user only for what nobody else knows;
-- says whether the agent may push and open a pull request: what the user or
-  the repository's rules allow, and when neither says, it commits and stops.
-  "Run the gate before every push" is a rule about the gate, not leave to
-  push.
+- says whether the agent may push, as the third thing does. "Run the gate
+  before every push" is a rule about the gate, not leave to push.
 
 When the file names something to build on that the repository does not
 have, that is a doubt about the task: ask before you create. Any other gap
@@ -89,8 +90,9 @@ gone idle. Pass it when both of these hold, and leave it off otherwise:
   pull request qualifies, with or without `--worker`, and its brief must
   say where to save that result, because the pane will be gone. A session
   whose answer stays in its pane does not qualify, nor does one that waits
-  for a review or a reply, nor one that leaves the user a next step, such
-  as a push, they may ask it for. An orchestrator or a `/loop` session
+  for a review or a reply, nor one that leaves the user a next step they may
+  ask it for. Commits left unpushed are always such a step, even when the
+  user says they will only read the branch. An orchestrator or a `/loop` session
   never does: they must not close themselves.
 
 When you are unsure of either, leave it off: a pane left open costs less

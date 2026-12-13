@@ -26,9 +26,10 @@ import (
 )
 
 // spawnSkillFile is the shipped document but for classGuidance and
-// modelGuidance: the core an
-// agent carries for the rest of its session once it loads the skill, so it
-// holds every rule and none of the evidence (its size is held by
+// modelGuidance: the core an agent carries for the rest of its session once
+// it loads the skill. It holds the rules every spawn needs and none of the
+// evidence, and it sends the reader to a reference for the steps of a rare
+// case, such as a branch that exists (its size is held by
 // TestCoreStaysSmall). Embedded rather than generated so the prose is
 // reviewed as prose and reads like the rest of this repository's
 // documentation.

@@ -68,13 +68,14 @@ A rebase, the fixes to a pull request: anything whose commits belong on a
 branch that is already there. No flag of `create` checks one out:
 
 - `--worktree --branch NAME` is refused with exit 2 when the branch exists,
-  here or on a remote.
+  here or on a remote as of the last fetch.
 - `--no-worktree --branch NAME` is **not** refused. The name is ignored, and
   the session starts on whatever its checkout has.
 - `--worktree --base NAME` cuts a new branch from it. That is right for work
   stacked on top of the branch, and wrong for work on the branch itself.
 
-So start the session in a checkout that is already on the branch:
+So start the session in a checkout that is already on the branch. Do steps 1
+and 2 before you write section 6's brief, which names the directory:
 
 **1. Find it.** Run `git fetch origin`, then `git worktree list`, which
 names the checkout each branch is in, if any.
@@ -92,9 +93,15 @@ git worktree add ../app-login feature/login
 status` says the working tree is clean, and `herdr agent list` shows no
 agent but you with its `cwd` there. If it is the checkout you are in, touch
 nothing there until the session is done. **If it is not free, start
-nothing**, and write no brief yet. Tell the user what holds it, and ask
-which they want: you send the work to the session that is there, you start
-one when they tell you that one is done, or nothing.
+nothing**, and write no brief yet. Tell the user what holds it (the
+agent's pane, or the files `git diff` shows changed), and ask which they
+want:
+
+- when an agent is there: you send the work to its session, you start one
+  when they tell you that one is done, or nothing;
+- when only uncommitted work is there: you commit it on that branch and
+  start one, you start one when they tell you they have cleared it, or
+  nothing.
 
 **3. Create with `--no-worktree --project <directory>`**, in place of
 `--worktree` and `--base`. Everything else is as section 7 has it, and the
@@ -109,20 +116,23 @@ The session has that checkout to itself, so it may edit, and section 5's
 "every `--no-worktree` session" does not mean this one: choose its mode as
 for a worktree session.
 
-**4. Say in the brief** that the checkout is already on the branch. For a
+**4. Say in the brief** that the checkout is already on the branch, and
+whether the agent may push it. If neither the user nor the repository's
+rules say, it may not: it commits and stops, and your report says the push
+is theirs. Leave to push is not leave to force-push or to merge. For a
 rebase, name the target (`origin/main`, unless the user means their local
-branch) and say whether the agent may force-push the result. If the user
-did not say, it may not: it stops at a rebased branch that passes, and your
-report says the push is theirs.
+branch) and say whether the agent may force-push the result, which it may
+not unless somebody said so.
 
 **5. Name the checkout in your report**: it outlives the session. If nothing
 was created in the end, remove the one you added with `git worktree remove
 <directory>`.
 
 **When the dry run's `machine` names another machine**, that checkout is not
-there: remove it. Push the branch, pass `--worktree --base origin/<branch>`
-with a new name for `--branch`, and have the brief push its commits with
-`git push origin HEAD:<branch>`.
+there. If you added it, remove it; leave one that was there before. Push
+the branch, pass `--worktree --base origin/<branch>` with a new name for
+`--branch`, and have the brief push its commits with `git push origin
+HEAD:<branch>`.
 
 ## 4. Where the pane goes
 

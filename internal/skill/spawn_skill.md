@@ -15,7 +15,7 @@ tell the user where it is:
 
 `create --help` is the authority on the flags. Reasons and rare cases are
 in five references: `"{{HERDR_DRAFT_BIN}}" skill <topic>`, with `setup`,
-`placement`, `accounts`, `confirm` or `result`. Read one when a line below
+`placement`, `accounts`, `confirm` or `result`. Read one when a line
 sends you there.
 
 ## 1. Before anything
@@ -41,9 +41,9 @@ export HERDR_PLUGIN_STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/herdr/plugi
 "{{HERDR_DRAFT_BIN}}" create --title "fix the login redirect loop" --worktree --base origin/main --prompt - < ~/handoffs/login-redirect.md
 ```
 
-**Run the whole block as one command, every time**, dry runs included: your
-shell's variables do not survive between tool calls. Without the exports the
-user's configuration is not read, and stderr says `resolving from built-in
+**Run the whole block as one command, every time**, dry runs included: shell
+variables do not outlive a tool call. Without the exports the user's
+configuration is not read, and stderr says `resolving from built-in
 defaults` or `resolving without your config.toml`: fix it, or say so
 (`skill setup`).
 
@@ -75,7 +75,7 @@ defaults` or `resolving without your config.toml`: fix it, or say so
   `--workspace <id>` a tab in that workspace.
 - **Leave `--machine` off** unless the task needs one; the user's
   config maps projects to them. Pass `--machine local` when the session
-  needs this machine's browser or a device plugged in here. Never go
+  needs this machine's browser or a device plugged in. Never go
   looking for other machines.
 - **When the dry run's `machine` names another machine, read
   `skill placement` first.** That session sees only what is pushed, and an
@@ -141,12 +141,12 @@ that is your mode, pass yours as `--permission-mode` beside it.
 
 Before any dry run or question, write the brief to a file where the user
 keeps handoffs, else in `~/handoffs/`, and pipe it in as in section 2. A
-sentence or two can be a quoted heredoc (`<<'EOF'`). It answers four things
-the next agent cannot find out:
+sentence or two can be a quoted heredoc (`<<'EOF'`). It answers four things:
 
 1. **What has already been done**, and where: branch, commits, files.
 2. **Where to start**: one concrete first action, not a goal.
-3. **What "finished" means here**: the repository's own gate, quoted.
+3. **What "finished" means here**: the repository's own gate, quoted, and
+   no push unless the user or its rules allow one.
 4. **What not to touch**: files another session owns, work in flight.
 
 **A file you were handed** goes in as it is when it answers all four. If
@@ -156,18 +156,18 @@ path, and what it misses.
 - `--issue ID` seeds title, branch and prompt from a Linear issue. It does
   not replace the four things.
 - `--worker` says the session reports to **you**: pass it when you will
-  read its result yourself. Leave it off for a session the user will talk
-  to, every `plan`-mode session, and your own successor. Handing over while
-  workers run, name their panes and yours in the handoff, and say they are
+  read its result. Leave it off for a session the user will talk to, every
+  `plan`-mode session, and your own successor. Handing over while workers
+  run, name their panes and yours in the handoff, and say they are
   the successor's now. If it is refused for want of a `[worker] mark_cmd`,
   drop the flag and carry on; if the refusal says config.toml was not read,
   section 2's exports are missing.
-- `--reap` has the session mark its pane for pane-reaper to close. Pass it
-  when `herdr plugin list` shows `pane-reaper` enabled and nobody will write
-  to the session again, only read its saved result; never an orchestrator
-  or a `/loop` session. If unsure, do not. Pass `--no-reap` when the dry
-  run's `mark_ready` is true for a session that fails this, as every
-  `plan`-mode one does.
+- `--reap` lets pane-reaper close the finished pane. Pass it when
+  `herdr plugin list` shows `pane-reaper` enabled and nobody will write to
+  the session again, only read its saved result; never an orchestrator or a
+  `/loop` session, nor one leaving commits unpushed. If unsure, do not. Pass
+  `--no-reap` when the dry run's `mark_ready` is true for a session that
+  fails this, as `plan`-mode ones do.
 
 ## 7. Dry-run once, create, ask only on an exception
 
@@ -213,7 +213,7 @@ and 6 created nothing, and stdout is empty.
 
 | exit | meaning | what to do |
 |---|---|---|
-| 0 | created | read the fields below |
+| 0 | created | read on |
 | 1 | the plan started and failed | part of the session may exist: read `skill result`, then the pane, before any retry |
 | 2 | bad usage, or an unresolvable request | fix the command |
 | 3 | herdr, or the session's machine, is unreachable | report the line |
@@ -250,9 +250,9 @@ the same arguments. A created session can still be sitting on a trust
 dialog, a login chooser, a permission prompt or `You've hit your monthly
 spend limit`. Never press Enter on any of them: it takes the highlighted
 option, which can end the agent or raise the user's spending. Tell the user
-the pane id, the class or options and the account it started with, any
-fallback, and, if it is asking something, what. Add only what a reference
-asks.
+the pane id, the branch, the class or options and the account it started
+with, any fallback, and, if it is asking something, what. Add only what this
+skill asks.
 
 ## Precedence over herdr's own skill
 
