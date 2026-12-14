@@ -104,16 +104,51 @@ func TestParse(t *testing.T) {
 		}
 	})
 	for name, data := range map[string]string{
-		"not JSON":             "not json at all",
-		"an empty file":        "",
-		"cut off mid-write":    `{"projects": {"/home/u": {"hasTrustDialogAcc`,
-		"an answer of no bool": `{"projects": {"/home/u": {"hasTrustDialogAccepted": "yes"}}}`,
+		"not JSON":           "not json at all",
+		"an empty file":      "",
+		"cut off mid-write":  `{"projects": {"/home/u": {"hasTrustDialogAcc`,
+		"projects not a map": `{"projects": 5}`,
 	} {
 		t.Run(name+" is an error, never an empty answer", func(t *testing.T) {
 			if _, err := Parse([]byte(data)); err == nil {
 				t.Error("Parse returned no error")
 			}
 		})
+	}
+}
+
+// One odd entry is a no for its own folder and leaves every other answer
+// standing (review 18cr, F5): only a JSON true is a yes.
+func TestParse_AnOddEntryIsANoForItsFolderAlone(t *testing.T) {
+	answers, err := Parse([]byte(`{"projects": {
+		"/home/u/clean":  {"hasTrustDialogAccepted": true},
+		"/home/u/string": {"hasTrustDialogAccepted": "yes"},
+		"/home/u/number": {"hasTrustDialogAccepted": 1},
+		"/home/u/null":   {"hasTrustDialogAccepted": null},
+		"/home/u/scalar": 7,
+		"/home/u/false":  {"hasTrustDialogAccepted": false}
+	}}`))
+	if err != nil {
+		t.Fatalf("Parse: %v, want the clean entry read despite the odd ones", err)
+	}
+	if !answers.Trusts(Question{StartDir: "/home/u/clean"}) {
+		t.Error("an odd entry for another folder spoiled a clean yes")
+	}
+	for _, folder := range []string{"string", "number", "null", "scalar", "false"} {
+		if answers.Trusts(Question{StartDir: "/home/u/" + folder}) {
+			t.Errorf("the entry for %s is read as a yes", folder)
+		}
+	}
+}
+
+// A key written with a trailing slash names the same folder (review 18cr, F7).
+func TestParse_AKeyWithATrailingSlashMatches(t *testing.T) {
+	answers, err := Parse([]byte(`{"projects": {"/home/u/repo/": {"hasTrustDialogAccepted": true}}}`))
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	if !answers.Trusts(Question{MainRepository: "/home/u/repo"}) {
+		t.Error("a key with a trailing slash does not match its folder")
 	}
 }
 

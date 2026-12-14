@@ -17,6 +17,12 @@
 //   - A folder is not asked about when its own entry or the entry of a folder
 //     above it says yes. Claude Code's own messages say the same: "no trust
 //     dialog will appear there because a folder above it is already trusted".
+//   - Folders are real paths. Claude Code starts a session in the real
+//     folder and records answers only under real folders: run from a link,
+//     it files the session under the link's target, and no entry in the
+//     fourteen accounts' files runs through a link. A caller resolves links
+//     before asking (internal/create's realStartDir); this package compares
+//     paths and never touches the disk.
 //   - A session in a git worktree is asked about the repository the worktree
 //     belongs to, and its answer is recorded there: no account had an entry
 //     for a worktree's own path. The folders above that repository do not
@@ -27,6 +33,7 @@
 package seattrust
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"path/filepath"
@@ -60,12 +67,20 @@ type Question struct {
 // ReadFile reads a whole file, as os.ReadFile does.
 type ReadFile func(path string) ([]byte, error)
 
-// configFile is the part of `.claude.json` this package reads.
+// configFile is the part of `.claude.json` this package reads. Each
+// project's entry stays raw until projectAccepted reads it, so that one odd
+// entry cannot make the whole file unreadable.
 type configFile struct {
-	Projects map[string]struct {
-		HasTrustDialogAccepted bool `json:"hasTrustDialogAccepted"`
-	} `json:"projects"`
+	Projects map[string]json.RawMessage `json:"projects"`
 }
+
+// projectEntry is the part of one project's entry this package reads.
+type projectEntry struct {
+	HasTrustDialogAccepted json.RawMessage `json:"hasTrustDialogAccepted"`
+}
+
+// jsonTrue is the one value of hasTrustDialogAccepted read as a yes.
+var jsonTrue = []byte("true")
 
 // Read returns the answers of the account whose Claude Code config directory
 // is configDir, reading its file through readFile (os.ReadFile in
@@ -90,18 +105,34 @@ func Read(configDir string, readFile ReadFile) (Answers, error) {
 // Parse returns the answers held in the bytes of a `.claude.json`: empty for
 // a file with no projects, and an error for contents that are not a JSON
 // object of the shape Claude Code writes.
+//
+// Only a JSON `true` is a yes. Claude Code writes booleans (none of 373
+// entries over fourteen real accounts was anything else), so any other
+// value, or an entry that is not an object, is read as no for that folder
+// alone: refusing the whole account over one odd entry for some other folder
+// would refuse folders its record plainly says yes for.
 func Parse(data []byte) (Answers, error) {
 	var file configFile
 	if err := json.Unmarshal(data, &file); err != nil {
 		return Answers{}, fmt.Errorf("not the JSON Claude Code writes: %w", err)
 	}
 	accepted := make(map[string]bool, len(file.Projects))
-	for folder, project := range file.Projects {
-		if project.HasTrustDialogAccepted {
+	for folder, entry := range file.Projects {
+		if projectAccepted(entry) {
 			accepted[filepath.Clean(folder)] = true
 		}
 	}
 	return Answers{acceptedFolders: accepted}, nil
+}
+
+// projectAccepted reports whether one project's raw entry holds a
+// hasTrustDialogAccepted of exactly `true`.
+func projectAccepted(entry json.RawMessage) bool {
+	var project projectEntry
+	if err := json.Unmarshal(entry, &project); err != nil {
+		return false
+	}
+	return bytes.Equal(bytes.TrimSpace(project.HasTrustDialogAccepted), jsonTrue)
 }
 
 // Trusts reports whether the account would start a session for question

@@ -34,6 +34,12 @@ type fakeSeatTrust struct {
 	// commonDirs overrides a directory's git common dir, which is otherwise
 	// its own `.git`: a clone's.
 	commonDirs map[string]string
+	// commonDirErr fails every git question with its error.
+	commonDirErr error
+	// links maps a link's path to the folder it points at; realPathErr
+	// fails every resolve with its error.
+	links       map[string]string
+	realPathErr error
 	// forbidden fails the test on any call: the check is not to run.
 	forbidden bool
 	reads     []string
@@ -62,10 +68,31 @@ func (f *fakeSeatTrust) CommonDir(_ context.Context, dir string) (string, error)
 	if f.forbidden {
 		f.t.Errorf("the folder-trust check asked git about %s, and it was not to run", dir)
 	}
+	if f.commonDirErr != nil {
+		return "", f.commonDirErr
+	}
 	if commonDir, set := f.commonDirs[dir]; set {
 		return commonDir, nil
 	}
 	return filepath.Join(dir, ".git"), nil
+}
+
+// RealPath resolves the first link that path runs through, or returns path
+// cleaned when it runs through none.
+func (f *fakeSeatTrust) RealPath(path string) (string, error) {
+	if f.forbidden {
+		f.t.Errorf("the folder-trust check resolved %s, and it was not to run", path)
+	}
+	if f.realPathErr != nil {
+		return "", f.realPathErr
+	}
+	cleaned := filepath.Clean(path)
+	for link, target := range f.links {
+		if rest, under := strings.CutPrefix(cleaned, link); under && (rest == "" || strings.HasPrefix(rest, "/")) {
+			return target + rest, nil
+		}
+	}
+	return cleaned, nil
 }
 
 // seatFileTrusting is a .claude.json that says yes for each of folders.
@@ -430,5 +457,91 @@ func TestTrust_NoCheckWhereItDoesNotApply(t *testing.T) {
 				t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitOK, h.stderr)
 			}
 		})
+	}
+}
+
+// A project reached through a link is judged on its real path, which is the
+// folder Claude Code starts in and records answers under (review 18cr, F1).
+func TestTrust_AProjectReachedThroughALinkIsJudgedOnItsRealPath(t *testing.T) {
+	const linkedProject = "/linked/thing"
+	trustedBy := map[string][]string{
+		"trusts-the-real-folder-above": {"/projects"},
+		"trusts-only-the-link":         {"/linked"},
+	}
+	run := func(t *testing.T, account string) (*harness, int) {
+		t.Helper()
+		h, seats := trustHarness(t, trustedBy)
+		seats.links = map[string]string{"/linked": "/projects"}
+		return h, h.run("--title", "t", "--account", account, "--no-worktree", "--project", linkedProject)
+	}
+	t.Run("an account that trusts the real folder passes", func(t *testing.T) {
+		h, code := run(t, "trusts-the-real-folder-above")
+		if code != ExitOK {
+			t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitOK, h.stderr)
+		}
+	})
+	t.Run("a yes recorded for the link alone does not, and the refusal names both paths", func(t *testing.T) {
+		h, code := run(t, "trusts-only-the-link")
+		wantTrustRefusal(t, h, code,
+			"account trusts-only-the-link "+trustQuestionText+trustProject+" (the real path of "+linkedProject+")",
+			"Accounts that have: trusts-the-real-folder-above;",
+		)
+	})
+	t.Run("a path that cannot be resolved is judged as given", func(t *testing.T) {
+		h, seats := trustHarness(t, map[string][]string{"alpha-1": {trustProject}})
+		seats.realPathErr = fs.ErrPermission
+		if code := h.run("--title", "t", "--account", "alpha-1", "--no-worktree"); code != ExitOK {
+			t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitOK, h.stderr)
+		}
+	})
+}
+
+// A git question that fails refuses the create: it never switches the check
+// off (review 18cr, F7).
+func TestTrust_AGitErrorRefusesAndDoesNotSwitchTheCheckOff(t *testing.T) {
+	h, seats := trustHarness(t, map[string][]string{"alpha-1": {trustProject}})
+	seats.commonDirErr = errors.New("git exploded")
+	code := h.run("--title", "t", "--account", "alpha-1", "--no-worktree")
+	wantTrustRefusal(t, h, code, "cannot tell which folder Claude Code's folder-trust question is about", "git exploded")
+}
+
+// The accounts a refusal names come out sorted whatever order clauth lists
+// them in (review 18cr, F7).
+func TestTrust_TheAccountsNamedAreSorted(t *testing.T) {
+	h, _ := trustHarness(t, map[string][]string{"alpha-1": nil})
+	h.deps.Clauth = &fakeClauth{status: clauth.Status{Profiles: []clauth.Profile{
+		{Name: "gamma-1"}, {Name: "alpha-1"}, {Name: "beta-1"},
+	}}}
+	seats := h.deps.SeatTrust.(*fakeSeatTrust)
+	seats.files["/seats/gamma-1/.claude.json"] = seatFileTrusting(trustProject)
+	seats.files["/seats/beta-1/.claude.json"] = seatFileTrusting(trustProject)
+	code := h.run("--title", "t", "--account", "alpha-1", "--no-worktree")
+	wantTrustRefusal(t, h, code, "Accounts that have: beta-1, gamma-1;")
+}
+
+// clauth listing no account is not a reading of every account's record, so
+// the refusal does not say "No other account has" (review 18cr, F4).
+func TestTrust_AnEmptyClauthListIsNotNoOtherAccount(t *testing.T) {
+	h, _ := trustHarness(t, map[string][]string{"alpha-1": nil})
+	h.deps.Clauth = &fakeClauth{status: clauth.Status{}}
+	code := h.run("--title", "t", "--account", "alpha-1", "--no-worktree")
+	wantTrustRefusal(t, h, code, "Which accounts have is not known: clauth lists no accounts.")
+	if strings.Contains(h.stderr.String(), "No other account has") {
+		t.Errorf("the refusal speaks for accounts nobody listed:\n%s", h.stderr)
+	}
+}
+
+// With clauth switched off, a refusal lists none of clauth's accounts
+// (review 18cr, F7).
+func TestTrust_WithClauthDisabledARefusalNamesNoAccounts(t *testing.T) {
+	h, _ := trustHarness(t, map[string][]string{"alpha-1": nil, "alpha-2": {trustProject}})
+	writeConfig(t, h.env.ConfigDir, "[clauth]\nenabled = false\naccount_config_dir = \"/seats/{account}\"\n")
+	code := h.run("--title", "t", "--account", "alpha-1", "--no-worktree")
+	wantTrustRefusal(t, h, code,
+		"account alpha-1 "+trustQuestionText+trustProject,
+		"Which accounts have is not known: clauth is not in use.",
+	)
+	if strings.Contains(h.stderr.String(), "alpha-2") {
+		t.Errorf("with clauth disabled the refusal named one of its accounts:\n%s", h.stderr)
 	}
 }

@@ -191,7 +191,8 @@ with nobody to answer. Nothing was created. Repeat the command with one of
 the accounts the message names, if the project may bill it. To give the
 account the folder, start a session there from the popup and answer the
 question, or open Claude Code in the folder once on that account. For a
-worktree session the folder is the repository itself, not the worktree. See
+worktree session the folder is the repository itself, not the worktree; a
+project given through a link is the folder the link points at. See
 [the folder-trust check](create.md#the-folder-trust-check).
 
 ### "prompt not sent" after a submit

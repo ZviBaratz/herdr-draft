@@ -438,7 +438,15 @@ account's files: trust stays an answer a person gives in Claude Code.
   run is checked first, with nothing spent, and then the real pick. Without a
   class only the real pick names the account, so the refusal says that pick
   is spent. When no account at all trusts the folder, `create` refuses before
-  any pick.
+  any pick; that needs every account's record read, so with one unreadable it
+  goes on to the pick.
+- **Retrying `--account auto --class` gets the same account.** A dry run
+  writes nothing to the picker's ledger, so a class refused on its dry pick
+  is offered the same account on the next try, until a real pick elsewhere
+  or a change in usage moves the ledger. Retry with one of the accounts the
+  refusal names, through `--account NAME`, where the project may bill it.
+  Without a class every refusal spends a real pick, so a retry most likely
+  lands elsewhere.
 - **`--dry-run`** makes the same check, so a dry run that passes is a create
   that will not stop at the question.
 - **A record that cannot be read** (no file, no permission, not the JSON
@@ -451,6 +459,10 @@ on version 2.1.346, and not from a document of its own:
 
 - A folder is not asked about when the account's record says yes for it or
   for a folder above it.
+- Folders are compared by their real paths. Claude Code starts in the real
+  folder and records answers under real folders, so a project given through
+  a link (`~/handoffs` for `~/Projects/handoffs`) is judged on the folder the
+  link points at, and the refusal names both.
 - A session in a git worktree is asked about the repository the worktree
   belongs to, and the folders above that repository do not count. So an
   account that trusts `~/src` and has never opened `~/src/thing` is asked in

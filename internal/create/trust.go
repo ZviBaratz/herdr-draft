@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -42,6 +43,9 @@ type SeatTrustSource interface {
 	// CommonDir is gitx.CommonDir: the git directory every checkout of
 	// dir's repository shares, "" outside a repository.
 	CommonDir(ctx context.Context, dir string) (string, error)
+	// RealPath is filepath.EvalSymlinks: path with every link in it
+	// resolved.
+	RealPath(path string) (string, error)
 }
 
 // hostSeatTrust is the production SeatTrustSource.
@@ -52,6 +56,8 @@ func (hostSeatTrust) ReadFile(path string) ([]byte, error) { return os.ReadFile(
 func (hostSeatTrust) CommonDir(ctx context.Context, dir string) (string, error) {
 	return gitx.CommonDir(ctx, dir)
 }
+
+func (hostSeatTrust) RealPath(path string) (string, error) { return filepath.EvalSymlinks(path) }
 
 func (d Deps) seatTrust() SeatTrustSource {
 	if d.SeatTrust != nil {
@@ -66,6 +72,9 @@ func (d Deps) seatTrust() SeatTrustSource {
 // is safe to call on one.
 type trustCheck struct {
 	question seattrust.Question
+	// typedStartDir is the start folder as the create was given it, when
+	// that path runs through a link and so differs from question.StartDir.
+	typedStartDir string
 	// configDirTemplate is `[clauth] account_config_dir`, already validated.
 	configDirTemplate string
 	home              string
@@ -118,9 +127,39 @@ func newTrustCheck(ctx context.Context, resolved resolution, deps Deps, cl *clau
 	// A new worktree's own path is herdr's to choose, and is not known
 	// until it is made: the question is then about the repository alone.
 	if !in.UseWorktree {
-		check.question.StartDir = in.ProjectDir
+		realDir, err := check.realStartDir(ctx, in.ProjectDir)
+		if err != nil {
+			return nil, err
+		}
+		check.question.StartDir = realDir
+		if realDir != filepath.Clean(in.ProjectDir) {
+			check.typedStartDir = in.ProjectDir
+		}
 	}
 	return check, nil
+}
+
+// realStartDir is the folder a session given projectDir starts in, as
+// Claude Code sees it: with every link resolved. Claude Code starts in the
+// real folder and files its answers under real folders only, so a path
+// through a link (`~/handoffs` for `~/Projects/handoffs`) would be judged on
+// records that are never written, and the account's real answer missed. The
+// project folder reaches here as typed, or as $PWD, which keeps the link.
+//
+// A path that cannot be resolved is judged as typed. Pre-flight has already
+// found the folder, so that is a race with its removal or a permission on
+// the way to it, and the session itself would fail at the same place. A
+// resolve that never answers is a timeout, like every other bounded check.
+func (c *trustCheck) realStartDir(ctx context.Context, projectDir string) (string, error) {
+	realDir, err := boundedErr(ctx, c.deadline, "resolving the links in "+projectDir,
+		func(context.Context) (string, error) { return c.source.RealPath(projectDir) })
+	switch {
+	case errors.Is(err, errCheckTimedOut):
+		return "", err
+	case err != nil:
+		return filepath.Clean(projectDir), nil
+	}
+	return realDir, nil
 }
 
 // accountsClauthReports is the name of every account clauth's status lists,
@@ -137,6 +176,11 @@ func accountsClauthReports(ctx context.Context, resolved resolution, deps Deps, 
 	case err != nil:
 		return nil, fmt.Sprintf("clauth's status could not be read: %v", err)
 	}
+	if len(status.Profiles) == 0 {
+		// An empty list is no more a reading of every account's record
+		// than a status that could not be read.
+		return nil, "clauth lists no accounts"
+	}
 	names := make([]string, 0, len(status.Profiles))
 	for _, profile := range status.Profiles {
 		names = append(names, profile.Name)
@@ -146,12 +190,17 @@ func accountsClauthReports(ctx context.Context, resolved resolution, deps Deps, 
 }
 
 // folder is the folder a refusal names: where the session starts, or for a
-// worktree still to be made, the repository it is made from.
+// worktree still to be made, the repository it is made from. A start folder
+// reached through a link is named by its real path, which is the one an
+// account's record must hold, and then by the path the create was given.
 func (c *trustCheck) folder() string {
-	if c.question.StartDir != "" {
-		return c.question.StartDir
+	if c.question.StartDir == "" {
+		return c.question.MainRepository
 	}
-	return c.question.MainRepository
+	if c.typedStartDir != "" {
+		return c.question.StartDir + " (the real path of " + c.typedStartDir + ")"
+	}
+	return c.question.StartDir
 }
 
 // trusts reports whether account would start the session without being
@@ -195,7 +244,7 @@ func (c *trustCheck) beforePick(ctx context.Context, accountPin string) error {
 		return c.refusalFor(ctx, accountPin, false)
 	}
 	accounts, whyUnknown := c.knownAccounts(ctx)
-	if whyUnknown != "" || len(accounts) == 0 {
+	if whyUnknown != "" {
 		return nil
 	}
 	trusting, unread := c.survey(ctx, accounts)
