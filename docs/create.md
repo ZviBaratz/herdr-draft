@@ -105,6 +105,7 @@ export.
 | `--permission-mode MODE` | `manual`, `plan`, `acceptEdits` or `auto` |
 | `--class NAME` | a class of work from the [policy's table](configuration.md#policy): it supplies the three options above, and any of them given as a flag still wins. See [Classes](#classes) for the seat rule and the exceptions |
 | `--accept NAMES` | with `--class`: go ahead on the [exceptions](#exceptions) named (`window`, `machine`, `extra-args`), comma-separated or the flag repeated |
+| `--settings FILE` | a Claude Code settings file this session alone starts with, passed as `claude --settings FILE` after everything else. Claude only, not on another machine; see [A settings file](#a-settings-file) |
 | `--account NAME` | clauth account to pin (claude only); `auto` asks your [account picker](account-picker.md). Not on another machine |
 | `--machine NAME` | the herdr machine the session runs on: `local`, or one `config.toml`'s [`[machine]`](configuration.md#machine) names. Unset, `[machine.paths]` decides |
 | `--issue ID` | seed the title, branch and prompt from a Linear issue |
@@ -112,10 +113,37 @@ export.
 | `--dry-run` | check everything a create would, report what it would make, and stop |
 | `--on-failure WHAT` | `keep` or `clean`: what to do with a session that failed partway (default: `keep`) |
 
-`--worker` is the one flag about the session itself with no control in the
-form behind it. A session made in the popup was asked for by a person, and
+`--worker` is one of two flags about the session itself with no control in
+the form behind it; [`--settings`](#a-settings-file) is the other. A session made in the popup was asked for by a person, and
 a person is who a session reports to unless something says otherwise; only
 a command an agent runs can hand its questions to that agent.
+
+### A settings file
+
+`--settings FILE` starts this one session with an extra Claude Code
+settings file, the way `claude --settings FILE` does: what it turns off or
+on applies to that session and to no other. A caller that starts many
+sessions uses it to hand each a lean profile (fewer plugins, servers and
+skills loaded before the first turn), where `[agents.extra_args]` would
+reach every session `create` starts, and `--class` refuses it there.
+
+```bash
+herdr-draft create --title "fix the flaky test" --worktree --class routine \
+  --settings ~/handoffs/board/row-settings.json --prompt - < brief.md
+```
+
+The file is checked before anything is made: one that does not exist, is a
+directory, or is not a JSON object is refused with exit 2, and so is
+`--settings` for an agent other than `claude`, for a session on another
+machine (the file is on this one), and beside an `[agents.extra_args]` that
+already passes `--settings`. A relative path is this command's, made
+absolute before the agent's shell, which starts in the session's own
+directory, sees it. `--json` names the file in `agent_settings`, and
+`agent_args` ends with the two arguments the agent receives.
+
+Like `--worker`, it has no control in the form. The popup starts a session
+in your repository's own settings, and a settings file per session is a
+choice made by a command that starts many.
 
 `--model`, `--effort` and `--permission-mode` are the form's `options` row.
 They apply only to an agent kind that declares them, which today is
@@ -378,6 +406,7 @@ presence.
 | `launch_options` | what the agent's command line carries for each option, including values `[agents.extra_args]` passes |
 | `policy` | with `--class` only: the `class`, and the `source` of its values, `built-in` or `config.toml`. `fallback` when the [seat rule](#the-seat-rule) changed the model: `from`, `model`, `effort` and `reason`. `exceptions` when `--accept` let one through: each `name` and `reason` |
 | `agent_args` | the whole argument list passed after the agent's command |
+| `agent_settings` | with `--settings` only: the settings file, as an absolute path |
 | `account_usage` | dry run only: the billed account's `profile` and its usage `windows` (`label`, `utilization_pct`, `resets_at`); absent for a session on another machine, which bills its own login |
 | `account_pick` | with `--account auto` only: the `class` and `reason` an account picker gave a pick it made with a reservation; absent for an ordinary pick. stderr carries the same on an `account picker:` line |
 | `on_failure`, `cleaned`, `clean_refused` | what happened to a failed session, and why a clean was refused |

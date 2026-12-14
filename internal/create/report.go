@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
@@ -32,6 +33,9 @@ type report struct {
 	fallback *policyFallback
 	accepted []policy.Exception
 	result   plan.ExecResult
+	// agentSettings is --settings's file, "" for none: --json's
+	// agent_settings, and the end of its agent_args.
+	agentSettings string
 
 	// failedLabel/err are the failing op's own label and error, captured
 	// from plan.Execute's progress callback: ExecResult carries the failed
@@ -401,8 +405,9 @@ type jsonReport struct {
 	// Policy is the class --class named and where its values came from
 	// (policy spec §5), absent when the flag was not given.
 	Policy *jsonPolicy `json:"policy,omitempty"`
-	// AgentArgs is the agent's whole argument list (#219), plan.AgentArgs:
-	// the list both launch paths hand the agent's command, so the three
+	// AgentArgs is the agent's whole argument list (#219), plan.AgentArgs
+	// and then plan.SettingsArgs for --settings: the list both launch paths
+	// hand the agent's command, so the three
 	// option flags and their values are in it, and so is every other
 	// argument [agents.extra_args] passes. Before it, such an argument --
 	// one that skips the agent's permission prompts, say -- reached the
@@ -421,6 +426,10 @@ type jsonReport struct {
 	// and one of the form `sh -c "..."` drops every argument after it
 	// (agent-options spec §5.1). Nothing in this report can see either.
 	AgentArgs []string `json:"agent_args,omitempty"`
+	// AgentSettings is the settings file --settings hands the agent, as an
+	// absolute path, and the last two elements of AgentArgs carry it as
+	// the agent receives it. Absent without the flag.
+	AgentSettings string `json:"agent_settings,omitempty"`
 
 	OnFailure    string `json:"on_failure,omitempty"`
 	Cleaned      bool   `json:"cleaned,omitempty"`
@@ -553,7 +562,8 @@ func (r report) writeJSON(w io.Writer) {
 		AgentOptions:  r.input.AgentOptions,
 		LaunchOptions: launchOptions(r.input),
 		Policy:        jsonPolicyFor(r.class, r.fallback, r.accepted),
-		AgentArgs:     plan.AgentArgs(r.input),
+		AgentArgs:     slices.Concat(plan.AgentArgs(r.input), plan.SettingsArgs(r.agentSettings)),
+		AgentSettings: r.agentSettings,
 		AccountUsage:  r.usage,
 		AccountPick:   r.pick,
 		Worker:        jsonWorkerFor(r.worker),

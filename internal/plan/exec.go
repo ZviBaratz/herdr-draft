@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -113,11 +114,50 @@ type ExecOpts struct {
 	// holds their Inputs identical. Zero is the popup's behaviour, which is
 	// what every caller before this field got.
 	NoFocus bool
+
+	// AgentSettingsFile is a Claude Code settings file the agent is started
+	// with, as `--settings FILE` after everything Build put on its command
+	// line, on both launch paths (SettingsArgs). Empty passes nothing.
+	//
+	// `create --settings` sets it, for that one session: a caller starting
+	// many sessions picks a lean settings profile per session, where a
+	// person at the popup starts one in their repository's own settings.
+	// It is the third difference between the two front ends, and lives here
+	// rather than on Input for TrustWait's reason; Build's ops and the plan
+	// the form builds stay exactly what they were. internal/create has
+	// checked the path is absolute and names a JSON object, and refused it
+	// for any agent but claude and for a session on another machine.
+	AgentSettingsFile string
 }
 
 // focus is what one topology request asks herdr for: what Build set,
 // unless the caller asked for no focus at all.
 func (o ExecOpts) focus(built bool) bool { return built && !o.NoFocus }
+
+// agentSettingsFlag is Claude Code's own flag for an additional settings
+// file (`claude --settings <file-or-json>`).
+const agentSettingsFlag = "--settings"
+
+// SettingsArgs is what ExecOpts.AgentSettingsFile adds to the agent's
+// command line: the flag and the file, or nothing for no file. Execute
+// appends it on both launch paths and `create --json` reports it from
+// here, so the report cannot describe a list the launch did not use.
+func SettingsArgs(file string) []string {
+	if file == "" {
+		return nil
+	}
+	return []string{agentSettingsFlag, file}
+}
+
+// withAgentSettings is args with the settings file appended, in a new
+// slice: the op Build returned stays the plan, so a reported or retried op
+// never carries what this run added.
+func (o ExecOpts) withAgentSettings(args []string) []string {
+	if o.AgentSettingsFile == "" {
+		return args
+	}
+	return slices.Concat(args, SettingsArgs(o.AgentSettingsFile))
+}
 
 // Progress reports one op's state transition to Execute's caller. Index is
 // the op's position among Total ops, Label is that op's Op.Label, and Err
@@ -1782,6 +1822,7 @@ func Execute(ctx context.Context, r herdrc.Runner, ops []Op, opts ExecOpts, onPr
 					return malformedOpError(op.Kind)
 				}
 				req := *op.Agent
+				req.ExtraArgs = opts.withAgentSettings(req.ExtraArgs)
 				if req.PaneID == "" && haveAgentPane {
 					req.PaneID = agentPane
 				}
@@ -1832,7 +1873,9 @@ func Execute(ctx context.Context, r herdrc.Runner, ops []Op, opts ExecOpts, onPr
 				if haveAgentPane {
 					paneID = agentPane
 				}
-				err = r.PaneRun(ctx, paneID, op.RunEnv, op.RunArgv)
+				// The agent's arguments end the typed line on both of
+				// clauthLaunchCommand's spellings, so the file goes last.
+				err = r.PaneRun(ctx, paneID, op.RunEnv, opts.withAgentSettings(op.RunArgv))
 			case OpAwaitDetection:
 				paneID := ""
 				if haveAgentPane {

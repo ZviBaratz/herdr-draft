@@ -118,6 +118,9 @@ type resolution struct {
 	// project, read only for a class given beside --machine: what the
 	// machine exception compares the flag against.
 	configuredMachine policy.MachineRef
+	// agentSettings is --settings resolved and checked (settings.go): the
+	// absolute path plan.ExecOpts hands the agent, "" for no flag.
+	agentSettings string
 	// pick is what the account picker said about a pick it made with a
 	// reservation (#384), nil for an ordinary pick and until run() has
 	// asked: --json's account_pick.
