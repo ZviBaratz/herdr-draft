@@ -49,7 +49,7 @@ for why a heading here may read `unreleased`.
   untrusted pick, and `--dry-run` makes the same check. An account whose
   record cannot be read refuses and says why. `create` grants no trust and
   writes to no account's files. Without the key nothing changes, and the
-  popup is unchanged.
+  popup is unchanged (#438).
 - **`⌃G` fills in the form from your prompt.** With a `[suggest]` table in
   `config.toml`, the popup opens on the prompt. Type what you want done and
   press `⌃G`: a quick model reads the prompt and your projects, and fills in
