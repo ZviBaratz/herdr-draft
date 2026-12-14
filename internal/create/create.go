@@ -255,6 +255,11 @@ type Deps struct {
 	// the configuration, never on this (refuseUnmarkableWorker).
 	WorkerMark workermark.Source
 
+	// SeatTrust is what the folder-trust check reads (trust.go): an
+	// account's Claude Code file, and the git directory behind a checkout.
+	// nil means the disk and git; a test that reaches the check replaces it.
+	SeatTrust SeatTrustSource
+
 	Stdin  io.Reader
 	Stdout io.Writer
 	Stderr io.Writer
@@ -429,6 +434,17 @@ func run(ctx context.Context, req request, env Env, deps Deps) int {
 		return refuse(deps.stderr(), err)
 	}
 
+	// An account Claude Code would ask its folder-trust question of stops
+	// the create here, before a pick is spent on it and before anything is
+	// made (trust.go). The popup makes no such check: its person answers.
+	trust, err := newTrustCheck(ctx, resolved, deps, cl)
+	if err != nil {
+		return refuse(deps.stderr(), err)
+	}
+	if err := trust.beforePick(ctx, resolved.input.AccountPin); err != nil {
+		return refuse(deps.stderr(), err)
+	}
+
 	// The pick is the LAST pre-flight step, as it is in the form's
 	// handleSubmit: it writes the picker's ledger, so it happens only for a
 	// request nothing is left to refuse. The picker's own refusal is still
@@ -439,10 +455,11 @@ func run(ctx context.Context, req request, env Env, deps Deps) int {
 	// run, and may stop on an exception before any pick is spent (policy
 	// spec §6 and §7).
 	if resolved.class != nil {
-		if code, ok := applyClassPolicy(ctx, &resolved, req, deps, cl); !ok {
+		if code, ok := applyClassPolicy(ctx, &resolved, req, deps, cl, trust); !ok {
 			return code
 		}
 	} else {
+		isPicked := resolved.input.AccountPin == clauthAuto
 		in, picked, err := resolveAccount(ctx, resolved.input, accountPicker(resolved.tiers.cfg, deps), req.dryRun)
 		if err != nil {
 			return refuse(deps.stderr(), err)
@@ -450,6 +467,14 @@ func run(ctx context.Context, req request, env Env, deps Deps) int {
 		for _, line := range picked.stderrLines {
 			// One prefixed line each, however the picker wrapped it.
 			fmt.Fprintf(deps.stderr(), "herdr-draft create: account picker: %s\n", onOneLine(line))
+		}
+		// The account the picker chose is known only now. A real pick is
+		// already in its ledger; a dry run's is not.
+		if isPicked {
+			isPickSpent := !req.dryRun
+			if err := trust.refusalFor(ctx, in.AccountPin, isPickSpent); err != nil {
+				return refuse(deps.stderr(), err)
+			}
 		}
 		resolved.input = in
 		resolved.pick = picked.reservation

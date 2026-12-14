@@ -39,6 +39,17 @@ for why a heading here may read `unreleased`.
   one) and `extra-args` (an `[agents.extra_args]` argument reaching the
   agent beside the session's options). `--accept NAME` goes ahead once a
   person has said yes; a dry run exits the same way (#431).
+- **`create` refuses an account that has not trusted the folder.** A session
+  `create` starts has nobody to answer Claude Code's folder-trust question,
+  so it stopped there with an empty pane, after the worktree and the pane
+  were made. With the new `[clauth] account_config_dir` in `config.toml`
+  saying where each account keeps its Claude Code files, `create` reads the
+  account's own record first and exits 2 with nothing made, naming the
+  accounts that have trusted the folder. `--account auto` refuses on an
+  untrusted pick, and `--dry-run` makes the same check. An account whose
+  record cannot be read refuses and says why. `create` grants no trust and
+  writes to no account's files. Without the key nothing changes, and the
+  popup is unchanged.
 - **`⌃G` fills in the form from your prompt.** With a `[suggest]` table in
   `config.toml`, the popup opens on the prompt. Type what you want done and
   press `⌃G`: a quick model reads the prompt and your projects, and fills in
