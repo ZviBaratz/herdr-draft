@@ -982,6 +982,40 @@ func TestRepoRoot_LinkedWorktreeSharesTheOriginRoot(t *testing.T) {
 // separate-git-dir repository from one of its linked worktrees, and a bare
 // repository has none, so both answer "" -- no substitution, and herdr's own
 // refusal stands.
+// TestCommonDir: a clone and a worktree made of it share one git directory,
+// which is what names the repository for a session in either; a directory
+// outside any repository has none.
+func TestCommonDir(t *testing.T) {
+	ctx := context.Background()
+	origin := mkRepo(t)
+	linked := filepath.Join(t.TempDir(), "feature")
+	gitRun(t, origin, "worktree", "add", "-q", "-b", "feature", linked)
+	resolvedOrigin, err := filepath.EvalSymlinks(origin)
+	if err != nil {
+		t.Fatalf("EvalSymlinks(%s): %v", origin, err)
+	}
+	want := filepath.Join(resolvedOrigin, ".git")
+
+	for name, dir := range map[string]string{"the clone": origin, "its linked worktree": linked} {
+		got, err := CommonDir(ctx, dir)
+		if err != nil {
+			t.Fatalf("CommonDir(%s): %v", name, err)
+		}
+		resolvedGot, err := filepath.EvalSymlinks(got)
+		if err != nil {
+			t.Fatalf("EvalSymlinks(%s): %v", got, err)
+		}
+		if resolvedGot != want {
+			t.Errorf("CommonDir(%s) = %q, want %q", name, resolvedGot, want)
+		}
+	}
+
+	got, err := CommonDir(ctx, t.TempDir())
+	if err != nil || got != "" {
+		t.Errorf("CommonDir outside a repository = %q, %v; want \"\", nil", got, err)
+	}
+}
+
 func TestPrimaryCheckout(t *testing.T) {
 	ctx := context.Background()
 	origin := mkRepo(t)

@@ -358,6 +358,27 @@ func PrimaryCheckout(ctx context.Context, dir string) (string, error) {
 	return candidate, nil
 }
 
+// CommonDir is the git directory every checkout of dir's repository shares
+// (`git rev-parse --git-common-dir`), as an absolute cleaned path: the
+// repository's own `.git` for a clone and for each worktree `git worktree
+// add` made of it, and a submodule's directory under its superproject's
+// `.git/modules`. It is "" with no error when dir is not inside a git
+// working tree.
+//
+// It names the repository, which a linked worktree's own path does not:
+// what Claude Code records about a worktree session, it records under the
+// repository (internal/seattrust).
+func CommonDir(ctx context.Context, dir string) (string, error) {
+	out, err := runGit(ctx, dir, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	if err != nil {
+		if !IsGitRepo(dir) {
+			return "", nil
+		}
+		return "", fmt.Errorf("git common dir: %w", err)
+	}
+	return filepath.Clean(out), nil
+}
+
 // gitDirs is what `git rev-parse` says about one checkout: its own git
 // directory, the common one, and the top of its work tree.
 type gitDirs struct{ gitDir, commonDir, top string }
