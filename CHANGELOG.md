@@ -21,8 +21,8 @@ for why a heading here may read `unreleased`.
   lean profile without `[agents.extra_args]`, which reaches every session
   and which `--class` refuses. It works with `--class`, shows in
   `--dry-run`, and `--json` names the file in `agent_settings`. A file that
-  does not exist or is not a JSON object is refused before anything is
-  made. The popup is unchanged.
+  does not exist, is not a regular file or is not a JSON object is refused
+  before anything is made. The popup is unchanged.
 - **`create --class` names the kind of work in place of three options.**
   `coordinator`, `design`, `critical`, `routine`, `reviewer` and
   `mechanical` each stand for a model, an effort and a permission mode, so

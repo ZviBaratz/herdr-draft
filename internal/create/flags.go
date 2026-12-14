@@ -228,9 +228,10 @@ flags:
                      everything else on its command line. A relative FILE
                      is this command's, not the session's. --json's
                      agent_settings names it. Claude only, and not on
-                     another machine; a FILE that does not exist or is not
-                     a JSON object is refused, as is one beside an
-                     [agents.extra_args] that already passes --settings
+                     another machine; a FILE that does not exist, is not
+                     a regular file or is not a JSON object is refused,
+                     as is one beside an [agents.extra_args] that
+                     already passes --settings
   --account NAME     clauth account to pin (claude only); "auto" asks the
                      configured [clauth] picker to choose. Not on another
                      machine, which uses its own login. With [clauth]

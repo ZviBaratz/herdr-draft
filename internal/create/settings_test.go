@@ -5,7 +5,11 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
+
+	"github.com/ZviBaratz/herdr-draft/internal/picker"
 )
 
 // workerRowSettings is a settings file of the shape a board hands a row:
@@ -148,7 +152,7 @@ func TestSettings_Refusals(t *testing.T) {
 		{name: "null", args: []string{"--settings", null},
 			want: []string{"--settings", null, "JSON object"}},
 		{name: "a directory", args: []string{"--settings", aDirectory},
-			want: []string{"--settings", aDirectory, "directory"}},
+			want: []string{"--settings", aDirectory, "not a regular file", "a directory"}},
 		{name: "blank", args: []string{"--settings", " "},
 			want: []string{"--settings needs a settings file"}},
 		{name: "another agent kind", config: "[agents]\nfavorites = [\"claude\", \"codex\"]\n",
@@ -193,5 +197,73 @@ func TestSettings_RefusedOnAnotherMachine(t *testing.T) {
 	}
 	if h.createdAnything() {
 		t.Errorf("a refused request created something: %v", h.runner.calls)
+	}
+}
+
+// pipeRefusalDeadline bounds TestSettings_RefusesANamedPipe: a check that
+// reads the pipe instead of refusing it blocks until a writer comes, and the
+// test would otherwise hang rather than fail.
+const pipeRefusalDeadline = 10 * time.Second
+
+// A pipe is not a settings file. `--settings <(jq ...)` hands create a
+// /dev/fd path that names nothing in the agent's own process, and a named
+// pipe with no writer would hold create in its read for good. Both stat as
+// a pipe, so a named one stands in for the two here: it is the one that
+// exists on every platform this runs on.
+func TestSettings_RefusesANamedPipe(t *testing.T) {
+	pipePath := filepath.Join(t.TempDir(), "row-settings.fifo")
+	if err := syscall.Mkfifo(pipePath, 0o600); err != nil {
+		t.Fatalf("mkfifo: %v", err)
+	}
+	h := newHarness(t)
+	exitCode := make(chan int, 1)
+	go func() { exitCode <- h.run("--title", "t", "--no-worktree", "--settings", pipePath) }()
+
+	select {
+	case code := <-exitCode:
+		if code != ExitUsage {
+			t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitUsage, h.stderr)
+		}
+	case <-time.After(pipeRefusalDeadline):
+		// Free the blocked read before failing: opening the write end and
+		// closing it gives the reader its EOF.
+		if writer, err := os.OpenFile(pipePath, os.O_WRONLY, 0); err == nil {
+			writer.Close()
+		}
+		<-exitCode
+		t.Fatalf("create read the pipe instead of refusing it")
+	}
+	for _, want := range []string{"--settings", pipePath, "not a regular file", "a pipe"} {
+		if !strings.Contains(h.stderr.String(), want) {
+			t.Errorf("stderr does not contain %q:\n%s", want, h.stderr)
+		}
+	}
+	if h.createdAnything() {
+		t.Errorf("a refused request created something: %v", h.runner.calls)
+	}
+}
+
+// The file is checked before the account pick: a pick that is not a dry
+// run writes the picker's ledger (#211), so a request refused after it
+// would leave an account recorded for a session that never existed.
+func TestSettings_RefusedBeforeTheAccountPick(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "absent.json")
+	notJSON := writeSettingsFile(t, "enabledPlugins = {}\n")
+	for _, settingsPath := range []string{missing, notJSON, t.TempDir()} {
+		h := newHarness(t)
+		writeConfig(t, h.env.ConfigDir, "[clauth]\npicker = \"stub\"\n")
+		accountPicker := &fakePicker{res: picker.Result{Profile: "alpha-1", ConfigDir: "/dirs/alpha-1"}}
+		h.deps.Picker = accountPicker
+
+		code := h.run("--title", "t", "--worktree", "--base", "main", "--account", "auto", "--settings", settingsPath)
+		if code != ExitUsage {
+			t.Fatalf("--settings %s: exit = %d, want %d\nstderr: %s", settingsPath, code, ExitUsage, h.stderr)
+		}
+		if len(accountPicker.calls) != 0 {
+			t.Errorf("--settings %s: the picker was called %d times before the refusal", settingsPath, len(accountPicker.calls))
+		}
+		if h.createdAnything() {
+			t.Errorf("--settings %s: a refused request created something: %v", settingsPath, h.runner.calls)
+		}
 	}
 }

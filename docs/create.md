@@ -132,8 +132,9 @@ herdr-draft create --title "fix the flaky test" --worktree --class routine \
   --settings ~/handoffs/board/row-settings.json --prompt - < brief.md
 ```
 
-The file is checked before anything is made: one that does not exist, is a
-directory, or is not a JSON object is refused with exit 2, and so is
+The file is checked before anything is made: one that does not exist, is not a
+regular file (a directory, a pipe such as `<(jq …)`), or is not a JSON
+object is refused with exit 2, and so is
 `--settings` for an agent other than `claude`, for a session on another
 machine (the file is on this one), and beside an `[agents.extra_args]` that
 already passes `--settings`. A relative path is this command's, made

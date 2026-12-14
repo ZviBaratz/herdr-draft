@@ -30,6 +30,13 @@
 //     directories, not the project's, so a stalled project never reaches
 //     them. config.Load is nonetheless the very first read the pre-flight
 //     makes.
+//   - The --settings file (checkSettingsFile's os.Stat and os.ReadFile)
+//     is wherever the caller keeps it, and is read in run() after
+//     resolveRequest, so a stalled project has already met loadTiers'
+//     bounded git questions. It is on the project's mount only if the
+//     caller put it there; settings.go says why the read is not bounded.
+//     A path that is not a regular file is refused before the read, so a
+//     pipe cannot hold it open waiting for a writer.
 //
 // Not file reads, and no longer unbounded. The two subprocesses this
 // enumeration used to name -- `clauth status --json`, and the api_key_cmd

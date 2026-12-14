@@ -84,8 +84,11 @@ func checkSettingsFile(path string) error {
 		}
 		return err
 	}
-	if info.IsDir() {
-		return errors.New("is a directory, not a settings file")
+	if !info.Mode().IsRegular() {
+		// A directory, and a pipe too: `--settings <(jq ...)` hands this a
+		// /proc/self/fd path that names nothing in the agent's own process,
+		// and a named pipe with no writer would block the read below.
+		return fmt.Errorf("is not a regular file (%s), which a settings file is", describeFileType(info.Mode()))
 	}
 	body, err := os.ReadFile(path)
 	if err != nil {
@@ -104,4 +107,21 @@ func checkSettingsFile(path string) error {
 		return errors.New("is JSON but not a JSON object, which a settings file is")
 	}
 	return nil
+}
+
+// describeFileType names what a path that is not a regular file is
+// instead, for the refusal's message.
+func describeFileType(mode fs.FileMode) string {
+	switch {
+	case mode.IsDir():
+		return "a directory"
+	case mode&fs.ModeNamedPipe != 0:
+		return "a pipe"
+	case mode&fs.ModeSocket != 0:
+		return "a socket"
+	case mode&fs.ModeDevice != 0:
+		return "a device"
+	default:
+		return mode.Type().String()
+	}
 }
