@@ -244,9 +244,13 @@ func (c *trustCheck) othersSentence(ctx context.Context) string {
 	}
 	trusting, unread := c.survey(ctx, accounts)
 	sentence := "No other account has."
-	if len(trusting) > 0 {
+	switch {
+	case len(trusting) > 0:
 		sentence = "Accounts that have: " + strings.Join(trusting, ", ") +
 			"; pass one this project may bill with --account."
+	case len(unread) > 0:
+		// "No other" would be a claim about records nobody read.
+		sentence = "No account that could be read has."
 	}
 	if len(unread) > 0 {
 		sentence += " Could not read: " + strings.Join(unread, ", ") + "."

@@ -186,6 +186,18 @@ func TestTrust_AnotherAccountThatCannotBeReadIsLeftOutAndSaid(t *testing.T) {
 	wantTrustRefusal(t, h, code, "Accounts that have: alpha-2; pass one", "Could not read: alpha-3.")
 }
 
+// With no account left that both could be read and trusts the folder, the
+// refusal does not claim that no other account does.
+func TestTrust_ARefusalDoesNotSpeakForAccountsItCouldNotRead(t *testing.T) {
+	h, seats := trustHarness(t, map[string][]string{"alpha-1": nil, "alpha-2": {trustProject}})
+	seats.errs = map[string]error{"/seats/alpha-2/.claude.json": fs.ErrPermission}
+	code := h.run("--title", "t", "--account", "alpha-1", "--no-worktree")
+	wantTrustRefusal(t, h, code, "No account that could be read has. Could not read: alpha-2.")
+	if strings.Contains(h.stderr.String(), "No other account has") {
+		t.Errorf("the refusal speaks for an account it could not read:\n%s", h.stderr)
+	}
+}
+
 // A read that never answers is the check running out of time, exit 5, and
 // not a verdict about the account.
 func TestTrust_AnAccountFileThatNeverAnswersIsATimeout(t *testing.T) {
