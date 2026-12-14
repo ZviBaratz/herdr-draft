@@ -390,6 +390,9 @@ func run(ctx context.Context, req request, env Env, deps Deps) int {
 	if err := refuseUnmarkableWorker(req, resolved); err != nil {
 		return refuse(deps.stderr(), err)
 	}
+	if resolved.agentSettings, err = agentSettingsFile(req, resolved); err != nil {
+		return refuse(deps.stderr(), err)
+	}
 
 	// Built once as a CHECK, with an `auto` account still unpicked: every
 	// refusal plan.Build can make is a refusal the pick below must not be
@@ -493,6 +496,7 @@ func run(ctx context.Context, req request, env Env, deps Deps) int {
 		rep := report{
 			input: resolved.input, provenance: resolved.provenance, class: resolved.class, json: req.json, dryRun: true,
 			machine: resolved.machine, pick: resolved.pick, fallback: resolved.fallback, accepted: resolved.accepted,
+			agentSettings: resolved.agentSettings,
 		}
 		if req.worker {
 			// Who the lead would be, and no mark: the mark writes whatever
@@ -757,6 +761,8 @@ func execute(ctx context.Context, resolved resolution, req request, deps Deps, o
 		json:       req.json,
 		machine:    resolved.machine,
 		pick:       resolved.pick,
+
+		agentSettings: resolved.agentSettings,
 	}
 
 	// plan.Execute reports through this callback synchronously, so the
@@ -800,7 +806,11 @@ func execute(ctx context.Context, resolved resolution, req request, deps Deps, o
 	// not in front of it (ExecOpts.NoFocus says why). Nor is that a flag,
 	// for the same reason; the popup, the one front end a person is
 	// watching, keeps herdr's focus move.
-	rep.result = plan.Execute(ctx, deps.Runner, ops, plan.ExecOpts{NoFocus: true}, onProgress)
+	//
+	// The settings file is the one runtime difference a flag here chooses
+	// (settings.go says why that is not a precedent).
+	opts := plan.ExecOpts{NoFocus: true, AgentSettingsFile: resolved.agentSettings}
+	rep.result = plan.Execute(ctx, deps.Runner, ops, opts, onProgress)
 
 	if rep.result.FailedIndex == -1 {
 		// v2 spec §10's per-project memory and spec §12's state dir are

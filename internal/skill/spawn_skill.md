@@ -41,11 +41,10 @@ export HERDR_PLUGIN_STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/herdr/plugi
 "{{HERDR_DRAFT_BIN}}" create --title "fix the login redirect loop" --worktree --base origin/main --prompt - < ~/handoffs/login-redirect.md
 ```
 
-**Run the whole block as one command, every time**, dry runs included: shell
-variables do not outlive a tool call. Without the exports the user's
-configuration is not read, and stderr says `resolving from built-in
-defaults` or `resolving without your config.toml`: fix it, or say so
-(`skill setup`).
+**Run the whole block as one command, every time**, dry runs included.
+Without the exports the user's configuration is not read, and stderr says
+`resolving from built-in defaults` or `resolving without your config.toml`:
+fix it, or say so (`skill setup`).
 
 ## 3. What the session starts from
 
@@ -81,7 +80,7 @@ defaults` or `resolving without your config.toml`: fix it, or say so
   `skill placement` first.** That session sees only what is pushed, and an
   unset `--base`, or `HEAD`, is origin's default branch there, not your
   current commit: push, then pass `--base origin/<your-branch>`. It uses
-  that machine's login and takes no `--account`, `--worker`, or placement but a new space.
+  that machine's login and takes no `--account`, `--worker`, `--settings`, or placement but a new space.
 
 ## 5. Agent, account and session options
 

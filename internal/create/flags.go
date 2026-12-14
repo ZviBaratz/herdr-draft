@@ -85,6 +85,11 @@ type request struct {
 	// says why it has no form control behind it.
 	class string
 
+	// settings is --settings: a Claude Code settings file this session's
+	// agent is started with. settings.go says why it has no form control
+	// behind it.
+	settings string
+
 	// accept is --accept (policy spec §7): the exceptions a person said yes
 	// to, which `create --class` would otherwise refuse on.
 	accept exceptionNames
@@ -218,6 +223,15 @@ flags:
                      the flag repeated, after a person said yes: window,
                      machine, extra-args. Only with --class. A caller with
                      nobody to ask never passes it
+  --settings FILE    a Claude Code settings file this session alone is
+                     started with, as claude's own --settings FILE after
+                     everything else on its command line. A relative FILE
+                     is this command's, not the session's. --json's
+                     agent_settings names it. Claude only, and not on
+                     another machine; a FILE that does not exist, is not
+                     a regular file or is not a JSON object is refused,
+                     as is one beside an [agents.extra_args] that
+                     already passes --settings
   --account NAME     clauth account to pin (claude only); "auto" asks the
                      configured [clauth] picker to choose. Not on another
                      machine, which uses its own login. With [clauth]
@@ -305,6 +319,7 @@ func registerFlags(fs *flag.FlagSet, req *request, worktreeOn, worktreeOff *bool
 	}
 	fs.StringVar(&req.class, "class", "", "")
 	fs.Var(&req.accept, "accept", "")
+	fs.StringVar(&req.settings, settingsFlagName, "", "")
 	fs.StringVar(&req.account, "account", "", "")
 	fs.StringVar(&req.machine, "machine", "", "")
 	fs.StringVar(&req.issue, "issue", "", "")
@@ -407,6 +422,9 @@ func (r request) validate() error {
 		if !r.set["class"] {
 			return fmt.Errorf("--accept goes with --class: only a class refuses on an exception (%s)", knownExceptions)
 		}
+	}
+	if r.set[settingsFlagName] && strings.TrimSpace(r.settings) == "" {
+		return fmt.Errorf("--settings needs a settings file, a JSON object such as a .claude/settings.json")
 	}
 	if r.set["machine"] && strings.TrimSpace(r.machine) == "" {
 		return fmt.Errorf("--machine needs a machine: local, or one config.toml's [machine] names")

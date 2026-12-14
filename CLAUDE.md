@@ -410,6 +410,12 @@ Layering, outermost to innermost:
   is the second, and the other way round: `create` sets it, so nothing it
   opens pulls the person's view away from what they are doing, while the
   popup, whose person just asked for the session, keeps herdr's `--focus`.
+  `AgentSettingsFile` is the third, and the first a flag chooses:
+  `create --settings FILE` hands one session `claude --settings FILE`, which
+  `Execute` appends to the launch on both paths. Build's ops stay what the
+  form would build, and `create --json`'s `agent_args` adds the same two
+  arguments through `plan.SettingsArgs`, so the report still names the list
+  the launch used (`internal/create/settings.go`).
 - **A prompt has four fates, and "it failed" is only one of them.**
   `herdr agent prompt` can succeed; time out its confirmation
   (`ErrPromptWaitTimeout`, herdr's `timeout`); stall
@@ -538,11 +544,14 @@ Layering, outermost to innermost:
   `--trust-repository` flag on `create` either: every flag there has a form
   control behind it — a row, or a control in a row's panel like the prompt's
   `keep · reap` (reap spec) — and `equivalence_test.go` is what would break
-  first. `--worker` is the one flag about the session itself that has
-  none, and it is not a precedent: a session made in the popup reports to
+  first. `--worker` is a flag about the session itself that has none,
+  and it is not a precedent: a session made in the popup reports to
   the person who made it, so the form has nothing to offer, and the flag
-  adds nothing to `plan.Input` (`internal/create/worker.go`). A flag that
-  changes what the plan builds still needs its control.
+  adds nothing to `plan.Input` (`internal/create/worker.go`). `--settings`
+  is the second, and it is not one either: it changes how the agent is
+  launched but not what the plan builds, travelling in `plan.ExecOpts`
+  (above). A flag that changes what the plan builds still needs its
+  control.
   (Until 2026-09-08 this convention said the opposite — leave the key
   unwired, because the 0.8.2 floor predated the flag. herdr 0.9.0 and the
   floor bump retired that.)

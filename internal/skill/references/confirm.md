@@ -258,10 +258,11 @@ run is the cheapest place to catch either. The report is section 8's
   settings. These are the defaults your choice replaces.
 - `agent_args`: the whole argument list this command would pass after the
   agent's command. Any of the three option flags that will be passed is in
-  it with its value, whether you chose it or a default did. Anything else
-  came from `[agents.extra_args]` and reaches the agent whatever the
-  options say, and one of those arguments can override the permission
-  mode. Absent means no arguments. A pinned account's `[clauth] launcher`,
+  it with its value, whether you chose it or a default did. With
+  `--settings FILE`, the list ends with `--settings` and the file: those
+  two are the flag's own. Anything else came from `[agents.extra_args]`
+  and reaches the agent whatever the options say, and one of those
+  arguments can override the permission mode. Absent means no arguments. A pinned account's `[clauth] launcher`,
   or a shell function standing in for the agent's command, can still add
   arguments of its own or drop these, and nothing here shows that.
 - `account`, `agent_kind`, `mark_ready` (absent means off), and either
@@ -342,6 +343,7 @@ it ("split it beside me, no worktree, sonnet in plan mode"), they have
 answered, and there is no question to ask. The dry run is still yours to
 make, with `--dry-run --json`. Once is enough: they chose every option, so
 there is no default of theirs to show. If its `agent_args` holds anything
-besides the three option flags and their values, they have not seen it,
-and it can override what they asked for. Tell them what it is and ask
+besides the three option flags and their values, and the `--settings FILE`
+you passed (the list's last two elements), they have not seen it, and it
+can override what they asked for. Tell them what it is and ask
 before you create, with the two choices above.
