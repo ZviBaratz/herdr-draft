@@ -220,7 +220,10 @@ flags:
                      nobody to ask never passes it
   --account NAME     clauth account to pin (claude only); "auto" asks the
                      configured [clauth] picker to choose. Not on another
-                     machine, which uses its own login
+                     machine, which uses its own login. With [clauth]
+                     account_config_dir set, an account that Claude Code
+                     would ask its folder-trust question is refused, and
+                     stderr names the accounts that would not be asked
   --machine NAME     the herdr machine the session runs on: local, or one
                      config.toml's [machine] names (by its label, profile
                      id or ssh target). Unset, [machine.paths] decides by

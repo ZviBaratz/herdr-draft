@@ -40,6 +40,7 @@ default_placement = "new-space"    # new-space | tab-here | split-here | tab-in
 # picker = "my-picker"             # an account picker, named explicitly
 launch = "start"                   # "start" or "wrapper"
 launcher = ["clauth", "start", "{account}", "--"]
+# account_config_dir = "~/seats/{account}"   # default: unset, no trust check
 
 [agents]
 favorites = ["claude"]             # chips at the top of the agent row
@@ -260,6 +261,36 @@ default, and an unrecognised `launch` value falls back to `"start"`. Each
 produces a warning naming the key, the reason and what was used instead:
 whole on stderr from `create`, and one line each on the `account` row's panel
 in the popup.
+
+### `account_config_dir`
+
+**`account_config_dir`** (default: unset). Where each account keeps its
+Claude Code config directory, the one holding its `.claude.json`, with
+`{account}` standing for the account's name:
+
+```toml
+[clauth]
+launcher = ["claude-as", "{account}"]
+account_config_dir = "~/.local/state/claude-account-dirs/{account}"
+```
+
+Set it when your launcher gives every account a directory of its own
+(`CLAUDE_CONFIG_DIR`). herdr-draft cannot work that out from the launcher,
+which is your own command.
+
+With it set, `herdr-draft create` reads the account's record before it makes
+anything, and refuses an account that Claude Code would ask its folder-trust
+question: see [the folder-trust check](create.md#the-folder-trust-check).
+Without it there is no check, and `create` behaves as it always has. The
+popup makes no check either way, since you are there to answer.
+
+- It is a path under `~/` or an absolute one, with `{account}` at most once.
+  A template without `{account}` is one directory every account shares.
+- A value that is not one of those is ignored with a warning, and the check
+  stays off: a check reading the wrong file would answer from some other
+  account's record.
+- herdr-draft only reads the file. It never writes to an account's
+  directory, and it grants no trust.
 
 ## `[agents]`
 

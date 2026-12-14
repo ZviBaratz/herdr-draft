@@ -1,0 +1,178 @@
+// Package seattrust reads whether a Claude Code account -- a seat -- has
+// accepted Claude Code's folder-trust question for the folder a session
+// would start in. `herdr-draft create` asks before it makes anything: a
+// headless session that meets the question stops at it, with nobody there
+// to answer.
+//
+// It reads and never writes. Trust is a person's answer, given in Claude
+// Code itself, and nothing here grants one.
+//
+// The rule is read from Claude Code's behaviour and not from a document of
+// its own, on Claude Code 2.1.346 in December 2026: thirteen accounts' files,
+// and six creates that stopped at the question, each compared with the file
+// as it stood before and after the answer.
+//
+//   - Each account keeps its answers in `.claude.json` in its config
+//     directory, under `projects["<folder>"].hasTrustDialogAccepted`.
+//   - A folder is not asked about when its own entry or the entry of a folder
+//     above it says yes. Claude Code's own messages say the same: "no trust
+//     dialog will appear there because a folder above it is already trusted".
+//   - Folders are real paths. Claude Code starts a session in the real
+//     folder and records answers only under real folders: run from a link,
+//     it files the session under the link's target, and no entry in the
+//     fourteen accounts' files runs through a link. A caller resolves links
+//     before asking (internal/create's realStartDir); this package compares
+//     paths and never touches the disk.
+//   - A session in a git worktree is asked about the repository the worktree
+//     belongs to, and its answer is recorded there: no account had an entry
+//     for a worktree's own path. The folders above that repository do not
+//     count. Three of the six stops had the repository's parent trusted and
+//     the repository itself never opened.
+//
+// It imports nothing else from this module.
+package seattrust
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"path/filepath"
+)
+
+// ConfigFileName is the file, in an account's Claude Code config directory,
+// that holds its folder-trust answers.
+const ConfigFileName = ".claude.json"
+
+// gitDirName is the directory a repository's own checkout keeps its git
+// data in, which RecordFolder strips to name the repository.
+const gitDirName = ".git"
+
+// Answers is one account's recorded folder-trust answers: the folders it
+// said yes for.
+type Answers struct {
+	acceptedFolders map[string]bool
+}
+
+// Question names the folders whose entries settle whether Claude Code asks
+// its folder-trust question of a session.
+type Question struct {
+	// StartDir is the folder the session starts in. Empty when it is not
+	// known yet: a worktree that has still to be made.
+	StartDir string
+	// MainRepository is the folder Claude Code records a git checkout's
+	// answer under (RecordFolder). Empty outside a repository.
+	MainRepository string
+}
+
+// ReadFile reads a whole file, as os.ReadFile does.
+type ReadFile func(path string) ([]byte, error)
+
+// configFile is the part of `.claude.json` this package reads. Each
+// project's entry stays raw until projectAccepted reads it, so that one odd
+// entry cannot make the whole file unreadable.
+type configFile struct {
+	Projects map[string]json.RawMessage `json:"projects"`
+}
+
+// projectEntry is the part of one project's entry this package reads.
+type projectEntry struct {
+	HasTrustDialogAccepted json.RawMessage `json:"hasTrustDialogAccepted"`
+}
+
+// jsonTrue is the one value of hasTrustDialogAccepted read as a yes.
+var jsonTrue = []byte("true")
+
+// Read returns the answers of the account whose Claude Code config directory
+// is configDir, reading its file through readFile (os.ReadFile in
+// production).
+//
+// A file that cannot be read, or is not the JSON Claude Code writes, is an
+// error naming the file and never an empty answer: a caller that cannot read
+// a seat cannot say the seat trusts nothing.
+func Read(configDir string, readFile ReadFile) (Answers, error) {
+	path := filepath.Join(configDir, ConfigFileName)
+	data, err := readFile(path)
+	if err != nil {
+		return Answers{}, fmt.Errorf("reading %s: %w", path, err)
+	}
+	answers, err := Parse(data)
+	if err != nil {
+		return Answers{}, fmt.Errorf("reading %s: %w", path, err)
+	}
+	return answers, nil
+}
+
+// Parse returns the answers held in the bytes of a `.claude.json`: empty for
+// a file with no projects, and an error for contents that are not a JSON
+// object of the shape Claude Code writes.
+//
+// Only a JSON `true` is a yes. Claude Code writes booleans (none of 373
+// entries over fourteen real accounts was anything else), so any other
+// value, or an entry that is not an object, is read as no for that folder
+// alone: refusing the whole account over one odd entry for some other folder
+// would refuse folders its record plainly says yes for.
+func Parse(data []byte) (Answers, error) {
+	var file configFile
+	if err := json.Unmarshal(data, &file); err != nil {
+		return Answers{}, fmt.Errorf("not the JSON Claude Code writes: %w", err)
+	}
+	accepted := make(map[string]bool, len(file.Projects))
+	for folder, entry := range file.Projects {
+		if projectAccepted(entry) {
+			accepted[filepath.Clean(folder)] = true
+		}
+	}
+	return Answers{acceptedFolders: accepted}, nil
+}
+
+// projectAccepted reports whether one project's raw entry holds a
+// hasTrustDialogAccepted of exactly `true`.
+func projectAccepted(entry json.RawMessage) bool {
+	var project projectEntry
+	if err := json.Unmarshal(entry, &project); err != nil {
+		return false
+	}
+	return bytes.Equal(bytes.TrimSpace(project.HasTrustDialogAccepted), jsonTrue)
+}
+
+// Trusts reports whether the account would start a session for question
+// without being asked: the main repository's own entry says yes, or the
+// entry of the start folder or of a folder above it does.
+func (a Answers) Trusts(question Question) bool {
+	if question.MainRepository != "" && a.acceptedFolders[filepath.Clean(question.MainRepository)] {
+		return true
+	}
+	return question.StartDir != "" && a.acceptedAtOrAbove(question.StartDir)
+}
+
+// acceptedAtOrAbove reports whether folder's entry, or that of any folder
+// above it, says yes.
+func (a Answers) acceptedAtOrAbove(folder string) bool {
+	current := filepath.Clean(folder)
+	for {
+		if a.acceptedFolders[current] {
+			return true
+		}
+		parent := filepath.Dir(current)
+		if parent == current {
+			return false
+		}
+		current = parent
+	}
+}
+
+// RecordFolder is the folder Claude Code records a git checkout's answer
+// under, from the git directory every checkout of the repository shares
+// (`git rev-parse --git-common-dir`): the repository's own folder when that
+// is its `.git`, and the directory itself otherwise, which is how a
+// submodule's answers were seen recorded. Empty for an empty commonDir.
+func RecordFolder(commonDir string) string {
+	if commonDir == "" {
+		return ""
+	}
+	cleaned := filepath.Clean(commonDir)
+	if filepath.Base(cleaned) == gitDirName {
+		return filepath.Dir(cleaned)
+	}
+	return cleaned
+}

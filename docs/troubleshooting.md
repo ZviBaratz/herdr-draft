@@ -183,6 +183,18 @@ git refuses to work in a repository owned by another user. Set
 trust the repository for each worktree request, rather than adding it to
 `safe.directory` for the whole machine.
 
+### `create` says an account "has not accepted Claude Code's folder-trust question"
+
+That account has never said yes to Claude Code's "do you trust this folder"
+question for the project, so a session started by `create` would stop at it
+with nobody to answer. Nothing was created. Repeat the command with one of
+the accounts the message names, if the project may bill it. To give the
+account the folder, start a session there from the popup and answer the
+question, or open Claude Code in the folder once on that account. For a
+worktree session the folder is the repository itself, not the worktree; a
+project given through a link is the folder the link points at. See
+[the folder-trust check](create.md#the-folder-trust-check).
+
 ### "prompt not sent" after a submit
 
 The session was created and the agent started, but the prompt was never

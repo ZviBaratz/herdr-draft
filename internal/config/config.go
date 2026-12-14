@@ -153,6 +153,28 @@ type ClauthConfig struct {
 	// template is fine and this mechanism does not take one, pick one of the
 	// two". Both are Load's own output, never decoded from the file.
 	LauncherIgnoredWarning string `toml:"-"`
+
+	// AccountConfigDir says where each account keeps its Claude Code config
+	// directory, the one holding its `.claude.json`, with `{account}`
+	// standing for the account's name: for a launcher that gives every
+	// account a directory of its own. Empty, the default, means herdr-draft
+	// does not know, and `create` then makes no folder-trust check
+	// (internal/seattrust).
+	//
+	// It is a key rather than something worked out because nothing here can
+	// work it out: the launcher is the user's own command, and which
+	// directory it points Claude Code at is that command's business. A
+	// template with no `{account}` is one file every account shares.
+	//
+	// It names a path to READ, so it is `config.toml`'s alone: repo.go's
+	// deny-list refuses the whole `[clauth]` table from a repository.
+	AccountConfigDir string `toml:"account_config_dir"`
+
+	// AccountConfigDirWarning is non-empty when the file's own
+	// account_config_dir was rejected and AccountConfigDir is therefore
+	// empty: the reason, then the rejected value. Load's own output, never
+	// decoded from the file.
+	AccountConfigDirWarning string `toml:"-"`
 }
 
 // sameArgv reports whether two launcher argvs are element-for-element equal.
@@ -211,6 +233,44 @@ func validateClauthLauncher(argv []string) string {
 		return fmt.Sprintf("it contains %s %d times, want exactly 1", AccountPlaceholder, n)
 	}
 	return ""
+}
+
+// validateAccountConfigDir checks a `[clauth] account_config_dir` template
+// and returns "" when it is usable, or the short reason it is not. A usable
+// one is a path under the home directory (`~/...`) or an absolute one, with
+// AccountPlaceholder at most once: twice names no one directory, and a
+// relative path would be read against whatever directory `create` ran in.
+func validateAccountConfigDir(template string) string {
+	if strings.TrimSpace(template) != template {
+		return "it has spaces around it"
+	}
+	isUnderHome := template == homeShorthand || strings.HasPrefix(template, homeShorthand+"/")
+	if !isUnderHome && !filepath.IsAbs(template) {
+		return "it is not an absolute path or one under ~/"
+	}
+	if n := strings.Count(template, AccountPlaceholder); n > 1 {
+		return fmt.Sprintf("it contains %s %d times, want at most 1", AccountPlaceholder, n)
+	}
+	return ""
+}
+
+// homeShorthand is the leading path element that stands for the user's home
+// directory in a configured path.
+const homeShorthand = "~"
+
+// AccountConfigDirFor is the Claude Code config directory of account under a
+// validated `[clauth] account_config_dir` template: AccountPlaceholder
+// replaced by the account's name, and a leading `~` by home. Pure, so the
+// caller says what home is.
+func AccountConfigDirFor(template, account, home string) string {
+	dir := strings.ReplaceAll(template, AccountPlaceholder, account)
+	if dir == homeShorthand {
+		return home
+	}
+	if rest, isUnderHome := strings.CutPrefix(dir, homeShorthand+"/"); isUnderHome {
+		return filepath.Join(home, rest)
+	}
+	return filepath.Clean(dir)
 }
 
 // AgentsConfig is the optional `[agents]` table (spec §12).
@@ -412,7 +472,10 @@ type Config struct {
 // about what is wrong with it, and a panel short of rows keeps its first note.
 func (c Config) ClauthWarnings() []string {
 	var out []string
-	for _, w := range []string{c.ClauthLaunchWarning, c.Clauth.LauncherIgnoredWarning, c.Clauth.LauncherWarning} {
+	clauthWarnings := []string{
+		c.ClauthLaunchWarning, c.Clauth.LauncherIgnoredWarning, c.Clauth.LauncherWarning, c.Clauth.AccountConfigDirWarning,
+	}
+	for _, w := range clauthWarnings {
 		if w != "" {
 			out = append(out, w)
 		}
@@ -647,6 +710,18 @@ func Load(configDir string) (Config, error) {
 		cfg.Clauth.LauncherWarning = fmt.Sprintf("ignoring [clauth] launcher: %s; using %v instead of %v",
 			verr, def, launcher)
 		cfg.Clauth.Launcher = def
+	}
+
+	// A path herdr-draft will read from, checked where it is first trusted
+	// like the launcher above. A bad one switches the folder-trust check off
+	// and says so: a check reading the wrong file would refuse, or pass, on
+	// some other account's answers.
+	if template := cfg.Clauth.AccountConfigDir; template != "" {
+		if verr := validateAccountConfigDir(template); verr != "" {
+			cfg.Clauth.AccountConfigDirWarning = fmt.Sprintf(
+				"ignoring [clauth] account_config_dir: %s; create will not check folder trust: %q", verr, template)
+			cfg.Clauth.AccountConfigDir = ""
+		}
 	}
 
 	// The two keys are ONE decision, and this is where that is enforced --

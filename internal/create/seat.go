@@ -123,11 +123,14 @@ func configuredMachineRef(ctx context.Context, cfg config.Config, t tiers, deps 
 // question to a person covers them. Only a create nothing is left to refuse
 // makes the real pick, which writes the picker's ledger.
 //
+// An `auto` account is also checked for folder trust on each of the two
+// picks, since only a pick names it (trust.go).
+//
 // The real pick is judged again, because the picker may answer differently
 // the second time. A marked model falls back on the seat it picked, with no
 // second pick. A window exception that appears only then still refuses, and
 // says the pick is spent: the protocol has no verb for handing one back.
-func applyClassPolicy(ctx context.Context, resolved *resolution, req request, deps Deps, cl *clauthOnce) (int, bool) {
+func applyClassPolicy(ctx context.Context, resolved *resolution, req request, deps Deps, cl *clauthOnce, trust *trustCheck) (int, bool) {
 	stderr := deps.stderr()
 	in := resolved.input
 	accountSource := accountPicker(resolved.tiers.cfg, deps)
@@ -148,6 +151,13 @@ func applyClassPolicy(ctx context.Context, resolved *resolution, req request, de
 	if reading.refusal != nil {
 		return refuse(stderr, reading.refusal), false
 	}
+	// The account the dry run named is checked for folder trust while
+	// nothing is spent (trust.go). A named account was checked before this.
+	if reading.pick != nil {
+		if err := trust.refusalFor(ctx, reading.pick.Profile, false); err != nil {
+			return refuse(stderr, err), false
+		}
+	}
 	if reading.unreadReason != "" {
 		fmt.Fprintf(stderr, "herdr-draft create: class %s: usage windows not checked: %s\n", resolved.class.Name, reading.unreadReason)
 	}
@@ -167,6 +177,10 @@ func applyClassPolicy(ctx context.Context, resolved *resolution, req request, de
 		if !req.dryRun {
 			pick, err = pickAccount(ctx, in, accountSource, false)
 			if err != nil {
+				return refuse(stderr, err), false
+			}
+			// The real pick may name another account than the dry run did.
+			if err := trust.refusalFor(ctx, pick.Profile, true); err != nil {
 				return refuse(stderr, err), false
 			}
 			spentReading := readingOfPick(pick)

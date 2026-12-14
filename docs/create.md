@@ -407,6 +407,72 @@ Absent means unknown, not "has room".
 stderr, as it is without `--json`. A caller piping into `jq` gets empty input
 for those exits, so check the exit code first.
 
+## The folder-trust check
+
+Claude Code asks, once for each account and folder, whether it may trust the
+folder. In the popup you answer it. A session `create` starts has nobody
+there: it stops at the question with an empty pane and its prompt unsent,
+after the worktree and the pane were made.
+
+With [`[clauth] account_config_dir`](configuration.md#account_config_dir) set,
+`create` reads the account's own record first and refuses, with exit 2 and
+nothing made, when the question would be asked:
+
+```text
+herdr-draft create: account work-2 has not accepted Claude Code's folder-trust
+question for /home/you/src/thing, so the session would stop at it with nobody
+to answer; nothing was created. Accounts that have: work-1, home-1; pass one
+this project may bill with --account. To give work-2 the folder, start a
+session there from the popup, which waits for the answer, or open Claude Code
+in it once on that account
+```
+
+(One line on stderr; wrapped here.) `create` grants no trust and writes to no
+account's files: trust stays an answer a person gives in Claude Code.
+
+- **Which accounts it names.** Every account clauth reports whose record
+  says yes for the folder. They are not filtered by what a project may bill:
+  that is the caller's to know.
+- **`--account auto`.** The picker cannot be told to leave an account out, so
+  an untrusted pick refuses like a named one. With `--class` the picker's dry
+  run is checked first, with nothing spent, and then the real pick. Without a
+  class only the real pick names the account, so the refusal says that pick
+  is spent. When no account at all trusts the folder, `create` refuses before
+  any pick; that needs every account's record read, so with one unreadable it
+  goes on to the pick.
+- **Retrying `--account auto --class` gets the same account.** A dry run
+  writes nothing to the picker's ledger, so a class refused on its dry pick
+  is offered the same account on the next try, until a real pick elsewhere
+  or a change in usage moves the ledger. Retry with one of the accounts the
+  refusal names, through `--account NAME`, where the project may bill it.
+  Without a class every refusal spends a real pick, so a retry most likely
+  lands elsewhere.
+- **`--dry-run`** makes the same check, so a dry run that passes is a create
+  that will not stop at the question.
+- **A record that cannot be read** (no file, no permission, not the JSON
+  Claude Code writes) refuses and says why. It is never taken for a yes.
+- **No check** for a session that names no account, which includes every
+  agent other than Claude and every session on another machine.
+
+**The rule, and where it came from.** It is read from what Claude Code does,
+on version 2.1.346, and not from a document of its own:
+
+- A folder is not asked about when the account's record says yes for it or
+  for a folder above it.
+- Folders are compared by their real paths. Claude Code starts in the real
+  folder and records answers under real folders, so a project given through
+  a link (`~/handoffs` for `~/Projects/handoffs`) is judged on the folder the
+  link points at, and the refusal names both.
+- A session in a git worktree is asked about the repository the worktree
+  belongs to, and the folders above that repository do not count. So an
+  account that trusts `~/src` and has never opened `~/src/thing` is asked in
+  a worktree of `thing`, and is not asked in `~/src/thing` itself.
+- For a worktree `create` is about to make, only the repository's own record
+  is read: the worktree's path is herdr's to choose, and is not known yet.
+
+If a later Claude Code changes the rule and this check refuses a create that
+would have gone through, remove `account_config_dir` to switch it off.
+
 ## Exit codes
 
 | Code | Meaning |

@@ -1,0 +1,547 @@
+package create
+
+import (
+	"context"
+	"errors"
+	"io/fs"
+	"path/filepath"
+	"sort"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/ZviBaratz/herdr-draft/internal/clauth"
+	"github.com/ZviBaratz/herdr-draft/internal/picker"
+)
+
+// The project every trust test creates in, and the config key that points
+// the check at the fake accounts' directories.
+const (
+	trustProject      = "/projects/thing"
+	trustConfigKey    = "[clauth]\naccount_config_dir = \"/seats/{account}\"\n"
+	trustQuestionText = "has not accepted Claude Code's folder-trust question for "
+)
+
+// fakeSeatTrust implements SeatTrustSource from maps: files holds each
+// account's .claude.json by path, and a path with no entry does not exist.
+type fakeSeatTrust struct {
+	t     *testing.T
+	files map[string]string
+	// errs fails the read of a path with its error; hang makes every read
+	// block until the test ends.
+	errs map[string]error
+	hang bool
+	// commonDirs overrides a directory's git common dir, which is otherwise
+	// its own `.git`: a clone's.
+	commonDirs map[string]string
+	// commonDirErr fails every git question with its error.
+	commonDirErr error
+	// links maps a link's path to the folder it points at; realPathErr
+	// fails every resolve with its error.
+	links       map[string]string
+	realPathErr error
+	// forbidden fails the test on any call: the check is not to run.
+	forbidden bool
+	reads     []string
+}
+
+func (f *fakeSeatTrust) ReadFile(path string) ([]byte, error) {
+	if f.forbidden {
+		f.t.Errorf("the folder-trust check read %s, and it was not to run", path)
+	}
+	f.reads = append(f.reads, path)
+	if f.hang {
+		<-f.t.Context().Done()
+		return nil, f.t.Context().Err()
+	}
+	if err, fails := f.errs[path]; fails {
+		return nil, err
+	}
+	file, exists := f.files[path]
+	if !exists {
+		return nil, fs.ErrNotExist
+	}
+	return []byte(file), nil
+}
+
+func (f *fakeSeatTrust) CommonDir(_ context.Context, dir string) (string, error) {
+	if f.forbidden {
+		f.t.Errorf("the folder-trust check asked git about %s, and it was not to run", dir)
+	}
+	if f.commonDirErr != nil {
+		return "", f.commonDirErr
+	}
+	if commonDir, set := f.commonDirs[dir]; set {
+		return commonDir, nil
+	}
+	return filepath.Join(dir, ".git"), nil
+}
+
+// RealPath resolves the first link that path runs through, or returns path
+// cleaned when it runs through none.
+func (f *fakeSeatTrust) RealPath(path string) (string, error) {
+	if f.forbidden {
+		f.t.Errorf("the folder-trust check resolved %s, and it was not to run", path)
+	}
+	if f.realPathErr != nil {
+		return "", f.realPathErr
+	}
+	cleaned := filepath.Clean(path)
+	for link, target := range f.links {
+		if rest, under := strings.CutPrefix(cleaned, link); under && (rest == "" || strings.HasPrefix(rest, "/")) {
+			return target + rest, nil
+		}
+	}
+	return cleaned, nil
+}
+
+// seatFileTrusting is a .claude.json that says yes for each of folders.
+func seatFileTrusting(folders ...string) string {
+	entries := make([]string, 0, len(folders))
+	for _, folder := range folders {
+		entries = append(entries, `"`+folder+`": {"hasTrustDialogAccepted": true}`)
+	}
+	return `{"projects": {` + strings.Join(entries, ", ") + `}}`
+}
+
+// trustHarness is a create with the folder-trust check switched on, and
+// trustedBy naming the folders each account has said yes for. clauth reports
+// exactly those accounts.
+func trustHarness(t *testing.T, trustedBy map[string][]string) (*harness, *fakeSeatTrust) {
+	t.Helper()
+	h := newHarness(t)
+	writeConfig(t, h.env.ConfigDir, trustConfigKey)
+	seats := &fakeSeatTrust{t: t, files: map[string]string{}}
+	var profiles []clauth.Profile
+	for account, folders := range trustedBy {
+		seats.files["/seats/"+account+"/.claude.json"] = seatFileTrusting(folders...)
+		profiles = append(profiles, clauth.Profile{Name: account})
+	}
+	sort.Slice(profiles, func(i, j int) bool { return profiles[i].Name < profiles[j].Name })
+	h.deps.SeatTrust = seats
+	h.deps.Clauth = &fakeClauth{status: clauth.Status{Profiles: profiles}}
+	return h, seats
+}
+
+// wantTrustRefusal fails unless the create refused before making anything,
+// with exit 2 and each of wantParts on stderr.
+func wantTrustRefusal(t *testing.T, h *harness, code int, wantParts ...string) {
+	t.Helper()
+	if code != ExitUsage {
+		t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitUsage, h.stderr)
+	}
+	for _, want := range wantParts {
+		if !strings.Contains(h.stderr.String(), want) {
+			t.Errorf("stderr does not say %q:\n%s", want, h.stderr)
+		}
+	}
+	if h.createdAnything() {
+		t.Errorf("a refused create reached herdr: %v", h.runner.calls)
+	}
+	if h.stdout.Len() != 0 {
+		t.Errorf("a refusal printed on stdout: %q", h.stdout)
+	}
+}
+
+func TestTrust_AnAccountThatTrustsTheFolderCreates(t *testing.T) {
+	h, _ := trustHarness(t, map[string][]string{"alpha-1": {trustProject}, "alpha-2": nil})
+	if code := h.run("--title", "t", "--account", "alpha-1", "--no-worktree"); code != ExitOK {
+		t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitOK, h.stderr)
+	}
+	if strings.Contains(h.stderr.String(), "folder-trust") {
+		t.Errorf("a create that passed the check talked about it:\n%s", h.stderr)
+	}
+}
+
+func TestTrust_AnAccountThatDoesNotIsRefusedAndTheOthersAreNamed(t *testing.T) {
+	h, _ := trustHarness(t, map[string][]string{
+		"alpha-1": {"/projects/other"},
+		"alpha-2": {trustProject},
+		"alpha-3": nil,
+		"beta-1":  {"/projects"},
+	})
+	code := h.run("--title", "t", "--account", "alpha-1", "--no-worktree")
+	wantTrustRefusal(t, h, code,
+		"account alpha-1 "+trustQuestionText+trustProject,
+		"nothing was created.",
+		"Accounts that have: alpha-2, beta-1; pass one this project may bill with --account.",
+		"To give alpha-1 the folder, start a session there from the popup",
+	)
+	if strings.Contains(h.stderr.String(), "is spent") {
+		t.Errorf("a named account spends no pick, and the refusal says one is spent:\n%s", h.stderr)
+	}
+}
+
+func TestTrust_AFolderNoAccountHasSeen(t *testing.T) {
+	h, _ := trustHarness(t, map[string][]string{"alpha-1": {"/projects/other"}, "alpha-2": nil})
+	code := h.run("--title", "t", "--account", "alpha-1", "--no-worktree")
+	wantTrustRefusal(t, h, code, "account alpha-1 "+trustQuestionText+trustProject, "No other account has.")
+}
+
+// An account whose file cannot be read is refused with the reason and is
+// never taken for one that trusts the folder -- nor for one that does not.
+func TestTrust_AnAccountFileThatCannotBeReadRefusesAndSaysWhy(t *testing.T) {
+	const accountFile = "/seats/alpha-1/.claude.json"
+	for name, tc := range map[string]struct {
+		break_     func(seats *fakeSeatTrust)
+		wantReason string
+	}{
+		"no permission": {func(s *fakeSeatTrust) { s.errs = map[string]error{accountFile: fs.ErrPermission} }, "permission denied"},
+		"not JSON":      {func(s *fakeSeatTrust) { s.files[accountFile] = "{" }, "not the JSON Claude Code writes"},
+		"no file":       {func(s *fakeSeatTrust) { delete(s.files, accountFile) }, "file does not exist"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, seats := trustHarness(t, map[string][]string{"alpha-1": {trustProject}, "alpha-2": {trustProject}})
+			tc.break_(seats)
+			code := h.run("--title", "t", "--account", "alpha-1", "--no-worktree")
+			wantTrustRefusal(t, h, code,
+				"cannot tell whether account alpha-1 has accepted Claude Code's folder-trust question for "+trustProject,
+				accountFile, tc.wantReason, "nothing was created.", "account_config_dir",
+			)
+			if strings.Contains(h.stderr.String(), "alpha-1 "+trustQuestionText) {
+				t.Errorf("an unread account was reported as one that does not trust the folder:\n%s", h.stderr)
+			}
+		})
+	}
+}
+
+// Another account that cannot be read is left out of the names and said.
+func TestTrust_AnotherAccountThatCannotBeReadIsLeftOutAndSaid(t *testing.T) {
+	h, seats := trustHarness(t, map[string][]string{"alpha-1": nil, "alpha-2": {trustProject}, "alpha-3": {trustProject}})
+	seats.errs = map[string]error{"/seats/alpha-3/.claude.json": fs.ErrPermission}
+	code := h.run("--title", "t", "--account", "alpha-1", "--no-worktree")
+	wantTrustRefusal(t, h, code, "Accounts that have: alpha-2; pass one", "Could not read: alpha-3.")
+}
+
+// With no account left that both could be read and trusts the folder, the
+// refusal does not claim that no other account does.
+func TestTrust_ARefusalDoesNotSpeakForAccountsItCouldNotRead(t *testing.T) {
+	h, seats := trustHarness(t, map[string][]string{"alpha-1": nil, "alpha-2": {trustProject}})
+	seats.errs = map[string]error{"/seats/alpha-2/.claude.json": fs.ErrPermission}
+	code := h.run("--title", "t", "--account", "alpha-1", "--no-worktree")
+	wantTrustRefusal(t, h, code, "No account that could be read has. Could not read: alpha-2.")
+	if strings.Contains(h.stderr.String(), "No other account has") {
+		t.Errorf("the refusal speaks for an account it could not read:\n%s", h.stderr)
+	}
+}
+
+// A read that never answers is the check running out of time, exit 5, and
+// not a verdict about the account.
+func TestTrust_AnAccountFileThatNeverAnswersIsATimeout(t *testing.T) {
+	h, seats := trustHarness(t, map[string][]string{"alpha-1": {trustProject}})
+	seats.hang = true
+	h.deps.CheckDeadline = 20 * time.Millisecond
+	code := h.run("--title", "t", "--account", "alpha-1", "--no-worktree")
+	if code != ExitCheckTimedOut {
+		t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitCheckTimedOut, h.stderr)
+	}
+	if h.createdAnything() {
+		t.Errorf("a create whose check timed out reached herdr: %v", h.runner.calls)
+	}
+}
+
+// A worktree still to be made is asked about the repository it is made
+// from, and the folder above that repository does not count: the shape of
+// three of the six stops this check exists for.
+func TestTrust_ANewWorktreeIsAskedAboutItsRepository(t *testing.T) {
+	trustedBy := map[string][]string{
+		"trusts-the-repository": {trustProject},
+		"trusts-only-above-it":  {"/projects"},
+	}
+	t.Run("the repository's own yes passes", func(t *testing.T) {
+		h, _ := trustHarness(t, trustedBy)
+		if code := h.run("--title", "t", "--account", "trusts-the-repository", "--worktree"); code != ExitOK {
+			t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitOK, h.stderr)
+		}
+	})
+	t.Run("a yes for the folder above it does not", func(t *testing.T) {
+		h, _ := trustHarness(t, trustedBy)
+		code := h.run("--title", "t", "--account", "trusts-only-above-it", "--worktree")
+		wantTrustRefusal(t, h, code,
+			"account trusts-only-above-it "+trustQuestionText+trustProject,
+			"Accounts that have: trusts-the-repository;",
+		)
+	})
+	t.Run("without a worktree the folder above it is enough", func(t *testing.T) {
+		h, _ := trustHarness(t, trustedBy)
+		if code := h.run("--title", "t", "--account", "trusts-only-above-it", "--no-worktree"); code != ExitOK {
+			t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitOK, h.stderr)
+		}
+	})
+}
+
+// A session started in a checkout `git worktree add` made is asked about
+// the repository behind it, wherever the checkout sits.
+func TestTrust_ASessionInALinkedCheckoutIsAskedAboutItsRepository(t *testing.T) {
+	trustedBy := map[string][]string{"trusts-the-repository": {laneRoot}, "trusts-nothing": nil}
+	inLaneWithGitDir := func(h *harness, seats *fakeSeatTrust) {
+		inLane(h)
+		seats.commonDirs = map[string]string{laneDir: filepath.Join(laneRoot, ".git")}
+	}
+	t.Run("the repository's yes passes", func(t *testing.T) {
+		h, seats := trustHarness(t, trustedBy)
+		inLaneWithGitDir(h, seats)
+		if code := h.run("--title", "t", "--account", "trusts-the-repository", "--no-worktree"); code != ExitOK {
+			t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitOK, h.stderr)
+		}
+	})
+	t.Run("no yes refuses, naming the checkout the session starts in", func(t *testing.T) {
+		h, seats := trustHarness(t, trustedBy)
+		inLaneWithGitDir(h, seats)
+		code := h.run("--title", "t", "--account", "trusts-nothing", "--no-worktree")
+		wantTrustRefusal(t, h, code,
+			"account trusts-nothing "+trustQuestionText+laneDir,
+			"Accounts that have: trusts-the-repository;",
+		)
+	})
+}
+
+// A dry run that passes is a create that will not stop at the question, so
+// a dry run refuses what the create would.
+func TestTrust_ADryRunRefusesTheSame(t *testing.T) {
+	h, _ := trustHarness(t, map[string][]string{"alpha-1": nil, "alpha-2": {trustProject}})
+	code := h.run("--title", "t", "--account", "alpha-1", "--no-worktree", "--dry-run", "--json")
+	wantTrustRefusal(t, h, code, "account alpha-1 "+trustQuestionText+trustProject, "Accounts that have: alpha-2;")
+}
+
+// pickerNaming is a picker whose dry run names one account and whose real
+// pick names another.
+func pickerNaming(onDryRun, onRealPick string) *fakePicker {
+	return &fakePicker{answer: func(opts picker.Options) (picker.Result, error) {
+		account := onRealPick
+		if opts.DryRun {
+			account = onDryRun
+		}
+		return picker.Result{
+			Profile: account, ConfigDir: "/dirs/" + account, Class: picker.ClassEligible,
+			Usage: picker.Usage{FiveHour: fptr(10), Weekly: fptr(20)},
+		}, nil
+	}}
+}
+
+func TestTrust_AutoRefusesBeforeAnyPickWhenNoAccountTrustsTheFolder(t *testing.T) {
+	h, _ := trustHarness(t, map[string][]string{"alpha-1": nil, "alpha-2": {"/projects/other"}})
+	p := pickerNaming("alpha-1", "alpha-1")
+	h.deps.Picker = p
+	code := h.run("--title", "t", "--account", "auto", "--no-worktree")
+	wantTrustRefusal(t, h, code,
+		"no account has accepted Claude Code's folder-trust question for "+trustProject,
+		"nothing was created, and no pick was made.",
+	)
+	if len(p.calls) != 0 {
+		t.Errorf("the picker was asked %d times for a create no pick could fix", len(p.calls))
+	}
+}
+
+// The refusal before the pick is only for what no pick could fix. An
+// account that could not be read may yet trust the folder, and so may one
+// clauth could not list: both go on to the pick, whose own check settles it.
+func TestTrust_AutoGoesOnToThePickWhenItCannotRuleEveryAccountOut(t *testing.T) {
+	t.Run("an account that cannot be read", func(t *testing.T) {
+		h, seats := trustHarness(t, map[string][]string{"alpha-1": nil, "alpha-2": nil})
+		seats.errs = map[string]error{"/seats/alpha-2/.claude.json": fs.ErrPermission}
+		p := pickerNaming("alpha-2", "alpha-2")
+		h.deps.Picker = p
+		code := h.run("--title", "t", "--account", "auto", "--no-worktree")
+		wantTrustRefusal(t, h, code, "cannot tell whether account alpha-2 has accepted", "pick of alpha-2 is spent.")
+		if len(p.calls) != 1 {
+			t.Errorf("picker calls = %d, want the one pick", len(p.calls))
+		}
+	})
+	t.Run("accounts clauth cannot list", func(t *testing.T) {
+		h, _ := trustHarness(t, map[string][]string{"alpha-1": {trustProject}})
+		h.deps.Clauth = &fakeClauth{err: errors.New("status file is gone")}
+		h.deps.Picker = pickerNaming("alpha-1", "alpha-1")
+		if code := h.run("--title", "t", "--account", "auto", "--no-worktree"); code != ExitOK {
+			t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitOK, h.stderr)
+		}
+	})
+}
+
+// With no class the account is known only from the real pick, so the
+// refusal owns up to the pick it spent.
+func TestTrust_AutoWithoutAClassChecksTheRealPick(t *testing.T) {
+	trustedBy := map[string][]string{"alpha-1": nil, "alpha-2": {trustProject}}
+	t.Run("an untrusted pick refuses and says the pick is spent", func(t *testing.T) {
+		h, _ := trustHarness(t, trustedBy)
+		h.deps.Picker = pickerNaming("alpha-1", "alpha-1")
+		code := h.run("--title", "t", "--account", "auto", "--no-worktree")
+		wantTrustRefusal(t, h, code,
+			"account alpha-1 "+trustQuestionText+trustProject,
+			"nothing was created, and the account picker's pick of alpha-1 is spent.",
+			"Accounts that have: alpha-2;",
+		)
+	})
+	t.Run("a trusted pick creates", func(t *testing.T) {
+		h, _ := trustHarness(t, trustedBy)
+		h.deps.Picker = pickerNaming("alpha-2", "alpha-2")
+		if code := h.run("--title", "t", "--account", "auto", "--no-worktree"); code != ExitOK {
+			t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitOK, h.stderr)
+		}
+	})
+	t.Run("a dry run's pick is not spent", func(t *testing.T) {
+		h, _ := trustHarness(t, trustedBy)
+		h.deps.Picker = pickerNaming("alpha-1", "alpha-1")
+		code := h.run("--title", "t", "--account", "auto", "--no-worktree", "--dry-run")
+		wantTrustRefusal(t, h, code, "account alpha-1 "+trustQuestionText+trustProject, "nothing was created.")
+		if strings.Contains(h.stderr.String(), "is spent") {
+			t.Errorf("a dry run spends no pick, and the refusal says one is spent:\n%s", h.stderr)
+		}
+	})
+}
+
+// With a class the picker's dry run names the account first, so an
+// untrusted one is refused with nothing spent; the real pick is then
+// checked again, because it may name another.
+func TestTrust_AutoWithAClassChecksBothPicks(t *testing.T) {
+	trustedBy := map[string][]string{"alpha-1": nil, "alpha-2": {trustProject}}
+	t.Run("the dry run's account is refused with no pick spent", func(t *testing.T) {
+		h, _ := trustHarness(t, trustedBy)
+		p := pickerNaming("alpha-1", "alpha-2")
+		h.deps.Picker = p
+		code := h.run("--title", "t", "--class", "mechanical", "--account", "auto", "--no-worktree")
+		wantTrustRefusal(t, h, code, "account alpha-1 "+trustQuestionText+trustProject, "nothing was created.")
+		if spent := realPicks(p); len(spent) != 0 {
+			t.Errorf("%d real picks were made for a create the dry run already refused", len(spent))
+		}
+		if strings.Contains(h.stderr.String(), "is spent") {
+			t.Errorf("nothing was spent, and the refusal says a pick is:\n%s", h.stderr)
+		}
+	})
+	t.Run("a real pick naming another account is refused as spent", func(t *testing.T) {
+		h, _ := trustHarness(t, trustedBy)
+		h.deps.Picker = pickerNaming("alpha-2", "alpha-1")
+		code := h.run("--title", "t", "--class", "mechanical", "--account", "auto", "--no-worktree")
+		wantTrustRefusal(t, h, code,
+			"account alpha-1 "+trustQuestionText+trustProject,
+			"the account picker's pick of alpha-1 is spent.",
+		)
+	})
+	t.Run("two trusted picks create", func(t *testing.T) {
+		h, _ := trustHarness(t, trustedBy)
+		h.deps.Picker = pickerNaming("alpha-2", "alpha-2")
+		if code := h.run("--title", "t", "--class", "mechanical", "--account", "auto", "--no-worktree"); code != ExitOK {
+			t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitOK, h.stderr)
+		}
+	})
+}
+
+// When clauth cannot list the accounts, a refusal still refuses, and says
+// why it names nobody.
+func TestTrust_ARefusalSaysWhyItNamesNoAccounts(t *testing.T) {
+	h, _ := trustHarness(t, map[string][]string{"alpha-1": nil})
+	h.deps.Clauth = &fakeClauth{err: errors.New("status file is gone")}
+	code := h.run("--title", "t", "--account", "alpha-1", "--no-worktree")
+	wantTrustRefusal(t, h, code,
+		"account alpha-1 "+trustQuestionText+trustProject,
+		"Which accounts have is not known: clauth's status could not be read: status file is gone.",
+	)
+}
+
+// The creates the check is not for read no account's file at all.
+func TestTrust_NoCheckWhereItDoesNotApply(t *testing.T) {
+	for name, tc := range map[string]struct {
+		config string
+		args   []string
+	}{
+		"the key is not set":          {"", []string{"--account", "alpha-1"}},
+		"an agent that is not Claude": {trustConfigKey + "[agents]\nfavorites = [\"claude\", \"codex\"]\n", []string{"--agent", "codex"}},
+		"no account is named":         {trustConfigKey, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, seats := trustHarness(t, map[string][]string{"alpha-1": nil})
+			writeConfig(t, h.env.ConfigDir, tc.config)
+			seats.forbidden = true
+			args := append([]string{"--title", "t", "--no-worktree"}, tc.args...)
+			if code := h.run(args...); code != ExitOK {
+				t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitOK, h.stderr)
+			}
+		})
+	}
+}
+
+// A project reached through a link is judged on its real path, which is the
+// folder Claude Code starts in and records answers under (review 18cr, F1).
+func TestTrust_AProjectReachedThroughALinkIsJudgedOnItsRealPath(t *testing.T) {
+	const linkedProject = "/linked/thing"
+	trustedBy := map[string][]string{
+		"trusts-the-real-folder-above": {"/projects"},
+		"trusts-only-the-link":         {"/linked"},
+	}
+	run := func(t *testing.T, account string) (*harness, int) {
+		t.Helper()
+		h, seats := trustHarness(t, trustedBy)
+		seats.links = map[string]string{"/linked": "/projects"}
+		return h, h.run("--title", "t", "--account", account, "--no-worktree", "--project", linkedProject)
+	}
+	t.Run("an account that trusts the real folder passes", func(t *testing.T) {
+		h, code := run(t, "trusts-the-real-folder-above")
+		if code != ExitOK {
+			t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitOK, h.stderr)
+		}
+	})
+	t.Run("a yes recorded for the link alone does not, and the refusal names both paths", func(t *testing.T) {
+		h, code := run(t, "trusts-only-the-link")
+		wantTrustRefusal(t, h, code,
+			"account trusts-only-the-link "+trustQuestionText+trustProject+" (the real path of "+linkedProject+")",
+			"Accounts that have: trusts-the-real-folder-above;",
+		)
+	})
+	t.Run("a path that cannot be resolved is judged as given", func(t *testing.T) {
+		h, seats := trustHarness(t, map[string][]string{"alpha-1": {trustProject}})
+		seats.realPathErr = fs.ErrPermission
+		if code := h.run("--title", "t", "--account", "alpha-1", "--no-worktree"); code != ExitOK {
+			t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitOK, h.stderr)
+		}
+	})
+}
+
+// A git question that fails refuses the create: it never switches the check
+// off (review 18cr, F7).
+func TestTrust_AGitErrorRefusesAndDoesNotSwitchTheCheckOff(t *testing.T) {
+	h, seats := trustHarness(t, map[string][]string{"alpha-1": {trustProject}})
+	seats.commonDirErr = errors.New("git exploded")
+	code := h.run("--title", "t", "--account", "alpha-1", "--no-worktree")
+	wantTrustRefusal(t, h, code, "cannot tell which folder Claude Code's folder-trust question is about", "git exploded")
+}
+
+// The accounts a refusal names come out sorted whatever order clauth lists
+// them in (review 18cr, F7).
+func TestTrust_TheAccountsNamedAreSorted(t *testing.T) {
+	h, _ := trustHarness(t, map[string][]string{"alpha-1": nil})
+	h.deps.Clauth = &fakeClauth{status: clauth.Status{Profiles: []clauth.Profile{
+		{Name: "gamma-1"}, {Name: "alpha-1"}, {Name: "beta-1"},
+	}}}
+	seats := h.deps.SeatTrust.(*fakeSeatTrust)
+	seats.files["/seats/gamma-1/.claude.json"] = seatFileTrusting(trustProject)
+	seats.files["/seats/beta-1/.claude.json"] = seatFileTrusting(trustProject)
+	code := h.run("--title", "t", "--account", "alpha-1", "--no-worktree")
+	wantTrustRefusal(t, h, code, "Accounts that have: beta-1, gamma-1;")
+}
+
+// clauth listing no account is not a reading of every account's record, so
+// the refusal does not say "No other account has" (review 18cr, F4).
+func TestTrust_AnEmptyClauthListIsNotNoOtherAccount(t *testing.T) {
+	h, _ := trustHarness(t, map[string][]string{"alpha-1": nil})
+	h.deps.Clauth = &fakeClauth{status: clauth.Status{}}
+	code := h.run("--title", "t", "--account", "alpha-1", "--no-worktree")
+	wantTrustRefusal(t, h, code, "Which accounts have is not known: clauth lists no accounts.")
+	if strings.Contains(h.stderr.String(), "No other account has") {
+		t.Errorf("the refusal speaks for accounts nobody listed:\n%s", h.stderr)
+	}
+}
+
+// With clauth switched off, a refusal lists none of clauth's accounts
+// (review 18cr, F7).
+func TestTrust_WithClauthDisabledARefusalNamesNoAccounts(t *testing.T) {
+	h, _ := trustHarness(t, map[string][]string{"alpha-1": nil, "alpha-2": {trustProject}})
+	writeConfig(t, h.env.ConfigDir, "[clauth]\nenabled = false\naccount_config_dir = \"/seats/{account}\"\n")
+	code := h.run("--title", "t", "--account", "alpha-1", "--no-worktree")
+	wantTrustRefusal(t, h, code,
+		"account alpha-1 "+trustQuestionText+trustProject,
+		"Which accounts have is not known: clauth is not in use.",
+	)
+	if strings.Contains(h.stderr.String(), "alpha-2") {
+		t.Errorf("with clauth disabled the refusal named one of its accounts:\n%s", h.stderr)
+	}
+}
