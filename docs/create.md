@@ -285,8 +285,10 @@ beside `window` alone; anything else is exit 2.
 `--permission-mode` more permissive than the class's own is refused with
 exit 2: a class your `[policy]` holds to `plan` does not start in
 `acceptEdits` because the caller ran under it. `plan` and `manual` rank the
-same, below `acceptEdits`, below `auto`. To start above a class, name the
-three options without it.
+same, below `acceptEdits`, below `auto`. `--permission-mode inherit` is
+refused too, beside any class that holds a mode: it leaves the mode to the
+agent's own settings, which `create` cannot show to be within the class's.
+To start above a class, name the three options without it.
 
 ## How unset values resolve
 

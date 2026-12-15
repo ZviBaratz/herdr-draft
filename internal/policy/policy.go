@@ -82,13 +82,15 @@ var permissivenessOf = map[string]int{
 	classAutoMode: 2,
 }
 
-// IsMorePermissive reports whether the permission mode `mode` lets an agent
-// do more unasked than `thanMode`. A mode this package does not rank is
-// never more permissive and never less: nothing is claimed about it.
-func IsMorePermissive(mode, thanMode string) bool {
+// IsWithinCeiling reports whether the permission mode `mode` is shown to let
+// an agent do no more unasked than `ceilingMode`. It is true on positive
+// evidence only: a mode this package does not rank, and no mode at all, are
+// not shown to be within anything, so a caller holding a ceiling refuses
+// them.
+func IsWithinCeiling(mode, ceilingMode string) bool {
 	modeRank, isModeRanked := permissivenessOf[mode]
-	thanRank, isThanRanked := permissivenessOf[thanMode]
-	return isModeRanked && isThanRanked && modeRank > thanRank
+	ceilingRank, isCeilingRanked := permissivenessOf[ceilingMode]
+	return isModeRanked && isCeilingRanked && modeRank <= ceilingRank
 }
 
 // classNamePattern is what a class may be called. A name reaches a command

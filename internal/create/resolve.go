@@ -1067,23 +1067,38 @@ func agentOptions(req request, cfg config.Config, kind string, prov map[string]s
 }
 
 // refuseModeAboveTheClass refuses a --permission-mode given beside --class
-// that is more permissive than the class's own mode (policy spec §5). A flag
-// beside a class is how a caller keeps its permission ceiling, so it lowers
-// the class's mode and never raises it: a class the user's [policy] set to
-// `plan` stays there whatever mode the caller runs under. class is nil with
-// no --class, and resolvedOptions the options after every flag was applied.
+// that is not shown to be within the class's own mode (policy spec §5). A
+// flag beside a class is how a caller keeps its permission ceiling, so it
+// lowers the class's mode and never raises it: a class the user's [policy]
+// set to `plan` stays there whatever mode the caller runs under. class is
+// nil with no --class, and resolvedOptions the options after every flag was
+// applied.
+//
+// It fails closed. `--permission-mode inherit` sends no flag, which leaves
+// the mode to [agents.extra_args] or the agent's own settings: this command
+// cannot show that to be within the class's mode, so it is refused beside
+// every class that holds one, `auto` included. A class whose mode the
+// user's [policy] dropped holds no ceiling, and any flag stands.
 func refuseModeAboveTheClass(req request, class *policy.Class, resolvedOptions agentopts.Values) error {
 	modeFlag := agentopts.FlagName(policy.PermissionModeOption)
 	if class == nil || !req.set[modeFlag] {
 		return nil
 	}
-	classMode := class.Options[policy.PermissionModeOption]
-	askedMode := resolvedOptions[policy.PermissionModeOption]
-	if !policy.IsMorePermissive(askedMode, classMode) {
+	classMode, classHoldsMode := class.Options[policy.PermissionModeOption]
+	if !classHoldsMode {
 		return nil
 	}
-	return fmt.Errorf("--%s %s is more permissive than class %s's %s: a flag beside a class lowers its mode and never raises it; "+
-		"leave the flag off, or name the session's options without the class", modeFlag, askedMode, class.Name, classMode)
+	askedMode := resolvedOptions[policy.PermissionModeOption]
+	if policy.IsWithinCeiling(askedMode, classMode) {
+		return nil
+	}
+	const whatToDo = "leave the flag off, or name the session's options without the class"
+	if askedMode == "" {
+		return fmt.Errorf("--%s inherit beside class %s leaves the mode to the agent's own settings, which may be more permissive than the class's %s: "+
+			"a flag beside a class lowers its mode and never raises it; name a mode, %s", modeFlag, class.Name, classMode, whatToDo)
+	}
+	return fmt.Errorf("--%s %s is more permissive than class %s's %s: a flag beside a class lowers its mode and never raises it; %s",
+		modeFlag, askedMode, class.Name, classMode, whatToDo)
 }
 
 // accountPin resolves the clauth pin the same way Model.accountPin does:

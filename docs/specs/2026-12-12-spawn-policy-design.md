@@ -60,7 +60,9 @@ decide a session's model, effort or permission mode: `policy` is on `repo.go`'s 
   passes `--permission-mode plan`. The binary cannot know the caller's mode, so the rule stays the skill's.
   As built since 2026-12-15: the ceiling's other half is the binary's. A `--permission-mode` more permissive
   than the class's own mode is refused (exit 2), so the flag lowers a class and never raises one the user's
-  `[policy]` set below `auto`. `plan` and `manual` rank the same, below `acceptEdits`, below `auto`.
+  `[policy]` set below `auto`. `plan` and `manual` rank the same, below `acceptEdits`, below `auto`. It fails
+  closed: `--permission-mode inherit` leaves the mode to the agent's own settings, which the binary cannot
+  read, so it is refused beside every class that holds a mode.
 - **Report.** `--json` gains `policy: {class, source}`, with `source` `built-in` or `config.toml`.
   `provenance` reads `policy` for each option the class set, and `flag` for one a flag overrode.
 - **Refusals**, both exit 2: an unknown class, with the list of classes the table holds; and a class beside an

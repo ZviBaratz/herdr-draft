@@ -247,6 +247,29 @@ func TestClass_AModeFlagNeverRaisesTheClass(t *testing.T) {
 	}
 }
 
+// `--permission-mode inherit` sends no flag, so the mode would be whatever
+// the agent's own settings or [agents.extra_args] say, which this command
+// cannot show to be within the class's. It is refused beside every class
+// that holds a mode: the ceiling fails closed.
+func TestClass_AnInheritedModeIsNotShownToBeWithinTheClass(t *testing.T) {
+	for _, tc := range []struct{ name, config, classMode string }{
+		{"a class [policy] holds to plan", designAtPlan, "plan"},
+		{"a built-in class", "", "auto"},
+	} {
+		h := newHarness(t)
+		if tc.config != "" {
+			writeConfig(t, h.env.ConfigDir, tc.config)
+		}
+
+		code := h.run("--title", "t", "--no-worktree", "--class", "design", "--permission-mode", "inherit", "--dry-run", "--json")
+
+		want := "--permission-mode inherit beside class design leaves the mode to the agent's own settings, which may be more permissive than the class's " + tc.classMode
+		if code != ExitUsage || !strings.Contains(h.stderr.String(), want) || h.stdout.Len() != 0 {
+			t.Errorf("%s: exit = %d, want %d with %q and nothing on stdout\nstderr: %s", tc.name, code, ExitUsage, want, h.stderr)
+		}
+	}
+}
+
 // What the ceiling leaves alone: a flag at or below the class's mode still
 // wins, and a class with no mode of its own has nothing to raise.
 func TestClass_AModeFlagStillLowersTheClass(t *testing.T) {
@@ -271,6 +294,11 @@ func TestClass_AModeFlagStillLowersTheClass(t *testing.T) {
 		out := classReport(t, h, "--class", "design", "--permission-mode", "auto", "--dry-run")
 		if got := out.LaunchOptions["permission_mode"]; got != "auto" {
 			t.Errorf("permission_mode = %q, want auto: the class holds no mode to raise", got)
+		}
+		h = newHarness(t)
+		writeConfig(t, h.env.ConfigDir, "[policy.class.design]\npermission_mode = \"inherit\"\n")
+		if code := h.run("--title", "t", "--no-worktree", "--class", "design", "--permission-mode", "inherit", "--dry-run", "--json"); code != ExitOK {
+			t.Errorf("--permission-mode inherit beside a class with no mode: exit = %d, want %d\nstderr: %s", code, ExitOK, h.stderr)
 		}
 	})
 }
