@@ -51,7 +51,7 @@ for why a heading here may read `unreleased`.
   account's full window is refused again, and where the account picker
   chooses, a bare `--accept window` is refused. A `--permission-mode` beside
   a class lowers its mode and never raises it: one more permissive than the
-  class's own is exit 2. A window below 100% no longer prints as "100%
+  class's own, or `inherit`, is exit 2. A window below 100% no longer prints as "100%
   used" (#431).
 - **`create` refuses an account that has not trusted the folder.** A session
   `create` starts has nobody to answer Claude Code's folder-trust question,
@@ -184,7 +184,20 @@ for why a heading here may read `unreleased`.
   is only when it is a whole brief; otherwise the agent leaves it unedited
   and writes a brief that points to it. And `--reap` goes to a session
   nobody will write to again, when `herdr plugin list` shows pane-reaper
-  enabled. Regenerate an installed skill after upgrading (#431).
+  enabled. A brief now also says that nothing is pushed unless you or the
+  repository's rules allow it, and the agent's report names the branch.
+  Regenerate an installed skill after upgrading (#431).
+- **The `/spawn` skill closes what a class left open.** It says that a
+  class with no `--account` asks your account picker, so the account a dry
+  run names is a dry pick and the create can bill another. After a yes to a
+  `window` exception it passes the `--accept window=ACCOUNT` that `create`
+  printed, so the yes covers the account you were asked about. A class
+  beside `--no-worktree` starts in `plan` or `manual` unless the session has
+  that checkout to itself, in the same words in the skill and its
+  reference, which used to disagree. A coordinator is never given `--reap`,
+  a stale copy no longer stops a spawn, and a session that has to report to
+  the agent starts on this machine though the project is routed elsewhere.
+  Regenerate an installed skill after upgrading (#431).
 - **A new space's tab keeps its number again.** A `new space` or worktree
   session no longer renames the space's only tab after its title. herdr's
   sidebar shows a tab's name whenever the tab has one of its own, even when

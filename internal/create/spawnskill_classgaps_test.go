@@ -1,0 +1,166 @@
+package create
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// The one rule for a class beside `--no-worktree`, in the words both
+// documents hold it in. It is one constant so the two cannot drift: the
+// review of #435 found the core and the confirm reference telling a reader
+// opposite things about this session's mode.
+const noWorktreeBesideAClassRule = "With `--no-worktree`, pass `plan` or `manual` beside it, unless the session has that checkout to itself (`skill placement`)."
+
+// onOneLineOfWords is a document with every run of whitespace made one
+// space, so a rule is found however its paragraph wraps.
+func onOneLineOfWords(document string) string {
+	return strings.Join(strings.Fields(document), " ")
+}
+
+// TestSkillHoldsTheRulesAClassLeaves pins what the review of #435 found a
+// class left open (its findings 1 to 4 and 7), each where an agent reads
+// it. Two of them are create's own now, a yes that names its account and a
+// flag that never raises a class; the prose says what create does, and
+// seat_test.go and class_test.go hold create to it.
+func TestSkillHoldsTheRulesAClassLeaves(t *testing.T) {
+	core := onOneLineOfWords(renderedCore())
+	confirmReference := onOneLineOfWords(renderedReference("confirm"))
+	accountsReference := onOneLineOfWords(renderedReference("accounts"))
+	placementReference := onOneLineOfWords(renderedReference("placement"))
+
+	for _, rule := range []struct{ name, document, text, want string }{
+		// Finding 1: both dry runs named one account and both creates
+		// billed another, and only two references said why.
+		{"a class asks the picker", "the core", core, "With no `--account` a class asks the user's account picker"},
+		{"the dry run's account is a dry pick", "the core", core, "`account` is then a dry pick, and the create can bill another"},
+		{"the dry pick is probed, the create's account reported", "the accounts reference", accountsReference, "probe the dry pick, and report the account the create names"},
+		{"an account a refusal names is probed", "the confirm reference", confirmReference, "probe it (section 5) before you repeat the command"},
+
+		// Finding 2: a yes about one account's window let any account's
+		// through.
+		{"the yes is copied from stderr", "the core", core, "NAME is as stderr prints it: `window=ACCOUNT` covers that account alone."},
+		{"a yes is about one account", "the confirm reference", confirmReference, "**A yes to `window` is about one account.**"},
+		{"a second account is asked about", "the confirm reference", confirmReference, "ask about it, and on a yes add it beside the first"},
+		// The fix that was not taken, and why: a pinned account skips the
+		// picker's judgement, and fable starts where the picker said no.
+		{"the account is not pinned to get past the picker", "the confirm reference", confirmReference, "Do not pin `--account` to hold the session to the account you asked about"},
+
+		// Finding 3: one rule, the same in both documents.
+		{"a class beside --no-worktree", "the core", core, noWorktreeBesideAClassRule},
+		{"a class beside --no-worktree", "the confirm reference", confirmReference, noWorktreeBesideAClassRule},
+		{"a class beside --no-worktree", "the accounts reference", accountsReference, "with a class or without one, unless the session has that checkout to itself"},
+		{"a checkout of its own keeps the class's mode", "the placement reference", placementReference, "a class keeps its own mode there"},
+
+		// Finding 4: the ceiling's other half is create's.
+		{"a flag never raises a class", "the confirm reference", confirmReference, "A flag beside a class lowers its mode and never raises it."},
+		{"a refused flag is left off", "the confirm reference", confirmReference, "leave the flag off, and the class's own mode stands"},
+		{"a session below auto is reported as one that asks", "the confirm reference", confirmReference, "nobody answers a permission prompt for it"},
+
+		// Finding 7: a reserved pick's reason names no window.
+		{"a reserved pick names no window", "the accounts reference", accountsReference, "That second kind names no window."},
+
+		// From the reviews of #437 and of the reaper: what the readers
+		// guessed at, and what a routed repository needs.
+		{"a stale copy does not stop the spawn", "the core", core, "When it says `stale`, carry on too"},
+		{"a coordinator is not reaped", "the core", core, "never an orchestrator, a coordinator or a `/loop` session"},
+		{"the account reported is the report's", "the core", core, "the report's `account` (if any)"},
+		{"a branch follows the repository's rule", "the placement reference", placementReference, "pass a name that follows it"},
+		{"a session that reports to you starts here", "the placement reference", placementReference, "pass `--machine local`, and `--account` where the user pins accounts"},
+		{"the machine exception is still asked about", "the placement reference", placementReference, "asked about (section 7) and never accepted unasked"},
+	} {
+		if !strings.Contains(rule.text, rule.want) {
+			t.Errorf("%s no longer holds the rule %q: want %q", rule.document, rule.name, rule.want)
+		}
+	}
+
+	// The sentence the two documents disagreed through is gone from where it
+	// said a flag beside a class always wins.
+	if strings.Contains(confirmReference, "A flag beside a class wins.") {
+		t.Error("the confirm reference still says a flag beside a class wins, with no word that it never raises the class's mode")
+	}
+}
+
+// TestCoreQuotesTheWarningsCreatePrints holds the two stderr warnings
+// section 2 of the core quotes to usablePluginEnv, which prints them. An
+// agent recognises a create that did not read the user's configuration by
+// these words, so a reworded warning is one it reads past.
+func TestCoreQuotesTheWarningsCreatePrints(t *testing.T) {
+	const (
+		quotedWhenTheIDIsMissing   = "resolving from built-in defaults"
+		quotedWhenTheDirsAreUnset  = "resolving without your config.toml"
+		someConfigDir, someStateDr = "/cfg", "/state"
+	)
+	core := renderedCore()
+
+	for _, warning := range []struct {
+		name   string
+		env    Env
+		quoted string
+	}{
+		{"the plugin environment names no plugin", Env{ConfigDir: someConfigDir, StateDir: someStateDr}, quotedWhenTheIDIsMissing},
+		{"the plugin directories are not exported", Env{}, quotedWhenTheDirsAreUnset},
+	} {
+		var stderr bytes.Buffer
+		usablePluginEnv(warning.env, &stderr)
+		if !strings.Contains(stderr.String(), warning.quoted) {
+			t.Errorf("%s: create no longer prints %q, which the core quotes:\n%s", warning.name, warning.quoted, stderr.String())
+		}
+		if !strings.Contains(core, "`"+warning.quoted+"`") {
+			t.Errorf("%s: the core no longer quotes create's warning `%s`", warning.name, warning.quoted)
+		}
+	}
+}
+
+// The class table docs/configuration.md prints for a person editing
+// [policy], which nothing held to the spec's (the review of #436).
+const (
+	configurationDocFile          = "configuration.md"
+	configurationClassTableHeader = "| class | for | model | effort | mode |"
+)
+
+// TestConfigurationDocClassTableMatchesTheSpec holds docs/configuration.md's
+// class table to the policy spec's §3 table, row for row and cell for cell.
+// The spec's table is the record, and TestSkillClassTableMatchesThePolicy
+// with TestSkillDescribesEachClassAsTheSpecDoes hold the skill to it and to
+// the code; this is the third copy, the one a person reads before changing a
+// class.
+func TestConfigurationDocClassTableMatchesTheSpec(t *testing.T) {
+	docsDir := filepath.Join("..", "..", "docs")
+	policySpec, err := os.ReadFile(filepath.Join(docsDir, "specs", policySpecFile))
+	if err != nil {
+		t.Fatalf("cannot read the policy spec: %v", err)
+	}
+	configurationDoc, err := os.ReadFile(filepath.Join(docsDir, configurationDocFile))
+	if err != nil {
+		t.Fatalf("cannot read docs/%s: %v", configurationDocFile, err)
+	}
+
+	rowsByClass := func(document, header string) map[string]string {
+		rows := map[string]string{}
+		for _, cells := range markdownTableRows(t, document, header) {
+			rows[cells[policySpecClassCell]] = strings.Join(cells, " | ")
+		}
+		return rows
+	}
+	recorded := rowsByClass(string(policySpec), policySpecClassTableHeader)
+	documented := rowsByClass(string(configurationDoc), configurationClassTableHeader)
+
+	for class, documentedRow := range documented {
+		recordedRow, isRecorded := recorded[class]
+		if !isRecorded {
+			t.Errorf("docs/%s lists class %s, which the policy spec's §3 table does not hold", configurationDocFile, class)
+			continue
+		}
+		if documentedRow != recordedRow {
+			t.Errorf("docs/%s and the policy spec's §3 table disagree about %s:\n  the document: %s\n  the spec:     %s", configurationDocFile, class, documentedRow, recordedRow)
+		}
+	}
+	for class := range recorded {
+		if _, isDocumented := documented[class]; !isDocumented {
+			t.Errorf("the policy spec's §3 table holds class %s and docs/%s never lists it", class, configurationDocFile)
+		}
+	}
+}

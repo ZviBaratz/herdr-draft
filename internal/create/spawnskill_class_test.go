@@ -153,7 +153,7 @@ func TestSkillSaysWhenAClassAsks(t *testing.T) {
 			want: []string{
 				"`policy.exceptions`",
 				// Several exceptions print together and each is named.
-				"`--accept window,extra-args`",
+				"`--accept window=alpha-1,extra-args`",
 				// What the no-class flow keeps, which left the core.
 				"No flag drops one of those arguments",
 			},
