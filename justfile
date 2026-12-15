@@ -354,3 +354,21 @@ _frames-python:
         echo "just screenshots and just frames-selftest need python3 3.11 or later; this one is $(python3 -V 2>&1)" >&2
         exit 1
     }
+
+# claude-md holds CLAUDE.md, which every agent session here loads in full,
+# under a size ceiling derived from its own git history: the smallest size
+# ever merged with the guard present, plus a fixed slack. Nothing writes the
+# number down, so nothing can raise it but a smaller CLAUDE.md. The guard's
+# header has the why; docs/conventions.md is where a rule's reasons go.
+#
+# It needs full history (a shallow clone exits 2, never 0), which is why CI
+# runs it as a job of its own with fetch-depth: 0 rather than inside
+# `just check`, whose checkout is shallow. Bash and git only, no Python.
+
+# CLAUDE.md against its derived size ceiling, its links and anchors. Needs full git history.
+claude-md:
+    @hack/check-claude-md.sh
+
+# The guard's own tests, against scratch repositories. Bash and git only.
+claude-md-selftest:
+    @hack/check-claude-md-selftest.sh

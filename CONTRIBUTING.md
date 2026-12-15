@@ -79,6 +79,14 @@ CI runs exactly this recipe on every push and pull request
 macOS, so a green run locally is a green run there. `go test ./...` covers
 the unit tests and the golden-frame tests below, with no real I/O.
 
+The same workflow runs one more job, `just claude-md`: `CLAUDE.md` is loaded
+into every agent session in this repository, so `hack/check-claude-md.sh`
+holds it under a ceiling derived from its own history (the smallest size
+merged since the guard landed, plus a fixed slack), and checks that its links
+and anchors resolve. Add a rule's operative line to `CLAUDE.md` and its
+reasons to [`docs/conventions.md`](docs/conventions.md). It needs full
+history, so in a shallow clone it refuses to run rather than pass.
+
 **A green `go test ./...` is not enough.** The step that will reject a
 patch unexpectedly is `just unused`, because `go vet` does not detect
 unused unexported code *at all*. That blind spot has shipped two defects
@@ -192,8 +200,8 @@ header says which: a citation of any other section names a plan, not the
 shipped code.
 
 **A bare `spec §N` means v1, and the check that keeps it honest is opening
-v1 §N** — not avoiding numbers that v2 reused. See CLAUDE.md's version of
-this section for why (#287): §10, §11 and §13 each name a different subject
+v1 §N** — not avoiding numbers that v2 reused. See the spec citations
+section of [`docs/conventions.md`](docs/conventions.md) for why (#287): §10, §11 and §13 each name a different subject
 in v1 and in v2, and those three are where every wrong citation was.
 
 Most non-trivial doc comments cite a spec section or a live-checkpoint

@@ -75,3 +75,24 @@ jobs:
 
       - name: just check
         run: just check
+
+  # claude-md holds CLAUDE.md under the ceiling hack/check-claude-md.sh
+  # derives from history. A job of its own because it needs every commit:
+  # with actions/checkout's default single commit the historical minimum is
+  # today's size, so the guard refuses to run (exit 2) rather than pass
+  # while enforcing nothing. One platform is enough -- it is bash and git,
+  # and the self-test exercises it on every rule.
+  claude-md:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
+
+      - name: just claude-md-selftest
+        run: just claude-md-selftest
+
+      - name: just claude-md
+        run: just claude-md

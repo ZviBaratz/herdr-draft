@@ -30,6 +30,8 @@ each release contains.
 
 - [CONTRIBUTING.md](../CONTRIBUTING.md): building, the `just check` gate,
   golden frames, conventions, and cutting a release.
+- [conventions.md](conventions.md): the evidence and history behind each
+  rule in [`CLAUDE.md`](../CLAUDE.md), which keeps only the rules.
 - [manual-smoke.md](manual-smoke.md): the pre-release matrix, run by hand
   against a real herdr. Read its warning before running `herdr-draft create`
   anywhere.
