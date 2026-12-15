@@ -12,7 +12,7 @@ account — and drives herdr exclusively through its public CLI
 (`$HERDR_BIN_PATH`), never the raw socket API. The same binary also carries
 a headless `create` verb that produces the same session without the popup.
 
-Thirteen documents in `docs/specs/`, and the citation convention distinguishes
+Fourteen documents in `docs/specs/`, and the citation convention distinguishes
 them. A bare "spec §N" in a code comment means v1, the 2026-08-31 design;
 every other document that code cites by section carries a prefix:
 
@@ -29,6 +29,7 @@ every other document that code cites by section carries a prefix:
 | `host-colours spec §N` | `2026-09-23-host-colours-design.md` | amends v3's §5.3a (the `terminal` exemption becomes conditional) and §5.4 (the focused row's fill returns); implemented 2026-09-23 (#347); its §13 itemises |
 | `machine spec §N` | `2026-10-13-machine-design.md` | amends v2's §10, §11 and §13, the placement spec's §14 and v3's §7.2, and adds the `v0.9.1` citation exception below; its §15 itemises |
 | `suggest spec §N` | `2026-12-08-suggest-design.md` | reverses part of v2's §16, and amends v1's §12, v2's §3, §8, §10 and §11, v3's §5.4, the agent-options spec's §7.2 and the spawn-skill spec's §3; implemented but for §17's step 6, the trial before a release (its header says which issue built which sections); its §18 itemises |
+| `policy spec §N` | `2026-12-12-spawn-policy-design.md` | amends v2's §11 and §13, the agent-options spec's §8.1 and §8.2 and the spawn-skill spec's §4 item 7; built in three parts, the skill's live acceptance run not yet done (its header says); its §10 itemises |
 
 Two more carry no section prefix because nothing cites them by section, so
 name them by filename: `2026-09-07-herdr-membership-assessment.md` is the
@@ -288,6 +289,8 @@ Layering, outermost to innermost:
   stamps the binary path, version and content digest into it, and `--check`
   (#311). `model_guidance.md` is the core's passage on model and effort, in a
   file of its own because `internal/suggest` sends the same text.
+  `class_guidance.md` is the class table's passage, in a file of its own
+  because only the spawning agent may have it (policy spec §3, §8).
   `map_projects_skill.md` is a second installable skill, `skill
   map-projects` (suggest spec §12): it writes the map of projects, and
   improves it from the record of corrections that
