@@ -43,7 +43,8 @@ new_repo() { # new_repo <name> -> path of an empty repository on branch main
 
 commit_with_guard() { # commit_with_guard <repo> <bytes>
     write_claude "$1" "$2"
-    cp "$GUARD" "$1/hack/check-claude-md.sh"
+    # mkdir again: `git rm` of the guard takes an emptied hack/ with it.
+    mkdir -p "$1/hack" && cp "$GUARD" "$1/hack/check-claude-md.sh" || exit 2
     git -C "$1" add -A && git -C "$1" commit -qm "size $2" || exit 2
 }
 
