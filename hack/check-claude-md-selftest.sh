@@ -87,8 +87,11 @@ git -C "$r" rm -q hack/check-claude-md.sh && git -C "$r" commit -qm "drop guard"
 commit_with_guard "$r" 30000; write_claude "$r" 31500
 expect "the scan stops at a commit without the guard" "$r" 0 "min=30000"
 
-r=$(new_repo branch-not-main); commit_with_guard "$r" 20000
-git -C "$r" switch -q -c topic; commit_with_guard "$r" 24000; write_claude "$r" 23000
+# topic is cut from main's 30000 commit, so its own first-parent line never
+# saw main's 20000: a scan of HEAD would set min 24000 (ceiling 25500) and
+# let 23000 through, while main's line refuses it.
+r=$(new_repo branch-not-main); commit_with_guard "$r" 30000; commit_with_guard "$r" 20000
+git -C "$r" switch -q -c topic main~1; commit_with_guard "$r" 24000; write_claude "$r" 23000
 expect "the base branch, not the checked-out one, sets min" "$r" 1 "over the 21500 ceiling"
 
 # --- cannot run ----------------------------------------------------------
@@ -121,6 +124,9 @@ expect "a link to a missing file fails" "$r" 1 "LINK: CLAUDE.md -> docs/gone.md 
 r=$(links_repo links-anchor "[s](docs/notes.md#no-such-section)$nl")
 expect "a link to a missing heading fails" "$r" 1 "has no heading #no-such-section"
 
+r=$(links_repo links-anchor-prefix "[s](docs/notes.md#a-section)$nl")
+expect "an anchor must match a whole heading, not a prefix of one" "$r" 1 "has no heading #a-section"
+
 r=$(links_repo links-fenced-heading "[s](docs/notes.md#fenced-heading)$nl")
 expect "a heading inside a fence is not an anchor" "$r" 1 "has no heading #fenced-heading"
 
@@ -130,6 +136,25 @@ expect "a link inside a fence is not checked" "$r" 0 "LINK: every relative link"
 # --- other always-loaded files -------------------------------------------
 r=$(links_repo import "@docs/notes.md$nl")
 expect "an @-import fails" "$r" 1 "NOLOAD: CLAUDE.md imports @docs/notes.md"
+
+r=$(links_repo import-midline "The reasons are in @docs/notes.md, read them.$nl")
+expect "an @-import mid-sentence fails" "$r" 1 "NOLOAD: CLAUDE.md imports The reasons are in @docs/notes.md"
+
+r=$(links_repo import-bullet "- @docs/notes.md$nl")
+expect "an @-import in a bullet fails" "$r" 1 "NOLOAD: CLAUDE.md imports - @docs/notes.md"
+
+r=$(links_repo not-imports "Write \`@docs/notes.md\` or mail a@b.example.$nl\`\`\`$nl@docs/notes.md$nl\`\`\`$nl")
+expect "an @ in a code span, a fence or an address is not an import" "$r" 0 "NOLOAD: no @-import"
+
+r=$(new_repo dot-claude-md); commit_with_guard "$r" 20000
+mkdir -p "$r/.claude"; printf 'more prose\n' > "$r/.claude/CLAUDE.md"
+expect "a .claude/CLAUDE.md fails" "$r" 1 "NOLOAD: .claude/CLAUDE.md exists"
+
+r=$(new_repo local-committed); commit_with_guard "$r" 20000
+printf 'more prose\n' > "$r/CLAUDE.local.md"
+expect "an uncommitted CLAUDE.local.md is the user's own" "$r" 0 "NOLOAD: no @-import"
+git -C "$r" add -f CLAUDE.local.md && git -C "$r" commit -qm local || exit 2
+expect "a committed CLAUDE.local.md fails" "$r" 1 "NOLOAD: CLAUDE.local.md is committed"
 
 r=$(new_repo rule-card); commit_with_guard "$r" 20000
 mkdir -p "$r/.claude/rules"; printf 'a card\n' > "$r/.claude/rules/x.md"

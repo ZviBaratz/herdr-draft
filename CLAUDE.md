@@ -34,8 +34,7 @@ every other document that code cites by section carries a prefix:
 Two more carry no section prefix, so name them by filename:
 `2026-09-07-herdr-membership-assessment.md` is the evidence base for
 `2026-09-08-herdr-8.1-8.2-correction.md`, which retracts the placement
-spec's §2.4 and §8.1. The supersession chain is v1 → v2 → v3 → placement →
-correction.
+spec's §2.4 and §8.1. The chain is v1 → v2 → v3 → placement → correction.
 
 Everything each document did not replace stays authoritative, which is why
 plenty of live code still cites v2 §7 and v2 §9 correctly. Most non-trivial
@@ -113,30 +112,30 @@ Layering, outermost to innermost
   `dispatch` takes the popup and the verbs as injected funcs.
 - **`internal/app`** — the real `tea.Model`, and the *only* package that
   performs I/O orchestration and routes values between fields. It declares
-  the **row order** in one place: the `sections` slice in `New`.
-  `Bootstrap` refuses only an unparseable plugin context, an unreachable
-  herdr or a broken `config.toml` (spec §9); a broken Linear key or clauth
-  load degrades that one field. **Before the first frame it runs no subprocess but `herdr
-  workspace list`** (draw-first spec §3.1): the Linear key command, `clauth
-  status --json` and the picker probe run from `Init`, and the **row set is
-  fixed before the first frame** from local reads alone
+  the **row order** in one place: the `sections` slice in `New`. `Bootstrap`
+  refuses only an unparseable plugin context, an unreachable herdr or a
+  broken `config.toml` (spec §9); a broken Linear key or clauth load
+  degrades that one field. **Before the first frame it runs no subprocess
+  but `herdr workspace list`** (draw-first spec §3.1): the Linear key
+  command, `clauth status --json` and the picker probe run from `Init`, and
+  the **row set is fixed before the first frame** from local reads alone
   (`linear.KeySourceConfigured`, `linear.LoadCache`, `clauth.Peek`).
 - **`internal/create`** — the headless verb (v2 spec §13). `Run` resolves
   everything unset through `internal/defaults`, builds and executes the
   same `plan.Op` list the form does, and returns the exit code
-  `docs/create.md` documents.
-  It owns **no precedence of its own**: `equivalence_test.go` asserts the
-  form's and `create`'s `plan.Input`s are identical field for field.
-  Progress goes to stderr; stdout carries a created session and nothing
-  else. `--dry-run` stops before `plan.Execute`, spends no pick, writes no
-  memory and adds nothing to `plan.Input`.
+  `docs/create.md` documents. It owns **no precedence of its own**:
+  `equivalence_test.go` asserts the form's and `create`'s `plan.Input`s are
+  identical field for field.
+  Progress goes to stderr, and only a created session to stdout.
+  `--dry-run` stops before `plan.Execute`, spends no pick, writes no memory
+  and adds nothing to `plan.Input`.
 - **`internal/form`** — "the form is a dumb view" (spec §4): no I/O, no
   knowledge of herdr, git or Linear. **Read the `Section` shape first**
   (`form.go`): `Label()`, `Row(w)` — exactly one line, always — and
   `Panel(w, h)`/`PanelRows()`, rendered only for the focused section.
   Verdicts and candidates are pushed in from `internal/app` through
   setters on each field's *concrete* type (`field_*.go`); the `Section`
-  interface deliberately does not expose them.
+  interface does not expose them.
 - **`internal/plan`** — `build.go` maps `plan.Input` to an ordered `[]Op`
   with **no I/O at all**; `exec.go`'s `Execute` runs them against a
   `herdrc.Runner` and implements the keep-or-clean gate; `dialog.go` holds
@@ -251,15 +250,16 @@ Each bullet's evidence and history is behind its "Why" link, in
 - **A prompt has four fates, and "it failed" is only one of them.** `herdr
   agent prompt` succeeds, times out (`ErrPromptWaitTimeout`), stalls
   (`ErrPromptStalled`) or fails, each a typed sentinel. A **timeout** leaves
-  delivery unknown: never call it "unsent" or resend it (#108); `AgentPrompt`
-  waits `--until working --until blocked` (`promptLandedStatuses`). A
-  **stall** is sent again exactly once, behind the same guard, on both paths
-  — never gate that retry on `trust_wait_ms` (#132). `retryStalledPrompt`
-  reads the box first: Enter on a prompt it finds there (unless herdr says
-  blocked), a retype only into an empty box on screen with the agent not
-  working, and nothing into a scrolled box (`↑ N more`) it cannot match
-  (#371, #373, #380). The posture is **sticky**: once herdr may have typed
-  the text (`promptIfReady`'s `typed`, `promptTextMayBeTyped`, which counts
+  delivery unknown: never call it "unsent" or resend it (#108);
+  `AgentPrompt` waits `--until working --until blocked`
+  (`promptLandedStatuses`). A **stall** is sent again exactly once, behind
+  the same guard, on both paths — never gate that retry on `trust_wait_ms`
+  (#132). `retryStalledPrompt` reads the box first: Enter on a prompt it
+  finds there (unless herdr says blocked), a retype only into a box shown
+  from its start that does not hold the prompt, with the agent not working,
+  and nothing into a scrolled box (`↑ N more`) it cannot match (#371, #373,
+  #380). The posture is **sticky**: once herdr may have typed the text
+  (`promptIfReady`'s `typed`, `promptTextMayBeTyped`, which counts
   `agent_prompt_failed` (#228) whatever its message), nothing takes it back
   to "unsent", and `CleanCheck` refuses the clean.
   [Why](docs/conventions.md#four-fates-of-a-prompt).

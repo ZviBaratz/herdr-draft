@@ -15,14 +15,20 @@
 #                   branch that ALSO carry this script)
 #     ceiling = max(FLOOR, min + SLACK)
 #
-# so there is no number a pull request can raise in the same diff that
-# breaks it. The only way to raise the ceiling is to shrink CLAUDE.md and
-# merge that. SLACK is a one-time buffer above the smallest size ever
+# so the ceiling is not a number CLAUDE.md's own diff can raise. What can
+# raise it is a change to this script in the same pull request: a larger
+# SLACK or FLOOR (the self-test turns red, but a pull request that edits
+# both gets through), or a rename of the script, or a delete and re-add,
+# which restarts the ratchet from that commit's size. Each shows in the
+# diff under hack/, and the review of that diff is what holds it. SLACK is a one-time buffer above the smallest size ever
 # merged, not a per-change allowance. FLOOR stops the ratchet tightening
 # for ever: one accidental truncation would otherwise pin min near zero and
 # turn this permanently red, and a permanently red check gets deleted. Both
 # are pinned by behaviour in hack/check-claude-md-selftest.sh, not by
-# grepping these literals.
+# grepping these literals. If a truncated CLAUDE.md is ever merged, FLOOR
+# holds the ceiling at 15000 and the ways back are a CLAUDE.md cut to that
+# size, or a deliberate restart of the guard (see above) argued in its own
+# pull request -- not a quiet edit of FLOOR.
 #
 # The scan stops at the first base-branch commit without this script, so
 # the ratchet starts the moment the script lands and needs no date, tag or
@@ -202,12 +208,27 @@ fi
 
 # --- NOLOAD --------------------------------------------------------------
 # The cheap way past SIZE is to move prose into another file that loads
-# into every session just the same: an @-import in CLAUDE.md, or a rule
-# card under .claude/rules/. This repository has neither, so either one
-# appearing is refused here; a change that really wants one must extend
-# SIZE to count it, deliberately.
+# into every session just the same. Claude Code loads an @-import anywhere
+# in CLAUDE.md's text (at a line's start, mid-sentence, in a bullet: all
+# measured with /context), a rule card under .claude/rules/, a
+# .claude/CLAUDE.md, and a CLAUDE.local.md. This repository has none of
+# them, so any one appearing is refused here; a change that really wants
+# one must extend SIZE to count it, deliberately.
+#
+# An import is `@` at a line's start or after whitespace, followed by a
+# non-space, outside fences and code spans: so `@zvi` in backticks and an
+# address like a@b.example are not imports. A CLAUDE.local.md counts only
+# when committed, since the convention is a personal, ignored file.
 noloadfail=0
-imports=$(awk '/^[[:space:]]*```/ { fence = !fence; next } !fence && /^@[^[:space:]]/' "$CLAUDE_MD")
+imports=$(awk '
+    /^[[:space:]]*```/ { fence = !fence; next }
+    fence { next }
+    {
+        line = $0
+        gsub(/`[^`]*`/, "", line)
+        if (line ~ /(^|[[:space:]])@[^[:space:]]/) print $0
+    }
+' "$CLAUDE_MD")
 if [ -n "$imports" ]; then
     noloadfail=1
     printf '%s  ..%s   NOLOAD: CLAUDE.md imports %s\n' "$RED" "$RST" "$(printf '%s' "$imports" | head -1)"
@@ -216,8 +237,16 @@ if [ -d "$root/.claude/rules" ] && [ -n "$(find "$root/.claude/rules" -name '*.m
     noloadfail=1
     printf '%s  ..%s   NOLOAD: .claude/rules/ holds a rule card\n' "$RED" "$RST"
 fi
+if [ -e "$root/.claude/CLAUDE.md" ]; then
+    noloadfail=1
+    printf '%s  ..%s   NOLOAD: .claude/CLAUDE.md exists\n' "$RED" "$RST"
+fi
+if git -C "$root" ls-files --error-unmatch CLAUDE.local.md >/dev/null 2>&1; then
+    noloadfail=1
+    printf '%s  ..%s   NOLOAD: CLAUDE.local.md is committed\n' "$RED" "$RST"
+fi
 if [ "$noloadfail" -eq 0 ]; then
-    ok "NOLOAD: no @-import and no rule card loads beside CLAUDE.md"
+    ok "NOLOAD: no @-import, rule card, .claude/CLAUDE.md or committed CLAUDE.local.md loads beside CLAUDE.md"
 else
     bad "NOLOAD: another always-loaded file would carry prose past SIZE; count it in SIZE first"
 fi

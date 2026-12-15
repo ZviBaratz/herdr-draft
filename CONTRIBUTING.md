@@ -82,8 +82,10 @@ the unit tests and the golden-frame tests below, with no real I/O.
 The same workflow runs one more job, `just claude-md`: `CLAUDE.md` is loaded
 into every agent session in this repository, so `hack/check-claude-md.sh`
 holds it under a ceiling derived from its own history (the smallest size
-merged since the guard landed, plus a fixed slack), and checks that its links
-and anchors resolve. Add a rule's operative line to `CLAUDE.md` and its
+merged since the guard landed, plus a fixed slack), checks that its links
+and anchors resolve, and refuses any other file that would load beside it
+(an `@`-import anywhere in its text, a `.claude/rules/` card, a
+`.claude/CLAUDE.md`, a committed `CLAUDE.local.md`). Add a rule's operative line to `CLAUDE.md` and its
 reasons to [`docs/conventions.md`](docs/conventions.md). It needs full
 history, so in a shallow clone it refuses to run rather than pass.
 
