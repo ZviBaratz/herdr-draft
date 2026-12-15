@@ -217,7 +217,10 @@ flags:
                      coordinator, design, critical, routine, reviewer or
                      mechanical, or one config.toml's [policy.class.<name>]
                      adds or changes. It supplies the three session options
-                     above, and any of them given as a flag still wins.
+                     above, and any of them given as a flag still wins,
+                     but for one: a --permission-mode beside a class lowers
+                     its mode and never raises it. One more permissive than
+                     the class's own, or inherit, is refused (exit 2).
                      --json's policy names the class and where its values
                      came from, and provenance reads "policy" for each
                      option it set. Claude only; an unknown class is refused.

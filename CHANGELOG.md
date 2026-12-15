@@ -53,7 +53,8 @@ for why a heading here may read `unreleased`.
   the whole value to repeat with, each yes already given and then the new
   one. A `--permission-mode` beside a class lowers its mode and never
   raises it: one more permissive than the class's own, or `inherit`, is
-  exit 2. A window below 100% no longer prints as "100% used" (#431).
+  exit 2, and `create --help` says so. A window below 100% no longer prints
+  as "100% used" (#431).
 - **`create` refuses an account that has not trusted the folder.** A session
   `create` starts has nobody to answer Claude Code's folder-trust question,
   so it stopped there with an empty pane, after the worktree and the pane
@@ -196,8 +197,10 @@ for why a heading here may read `unreleased`.
   beside `--no-worktree` starts in `plan`, or in `manual` when it reports
   to the agent that started it, unless the session has that checkout to
   itself, in the same words in the skill and its reference, which used to
-  disagree. A `--permission-mode` that `create` refuses beside a class is
-  left off, and a refusal after a yes is a new question. A coordinator is
+  disagree. A `--permission-mode` that `create` refuses as more permissive
+  than the class's is left off, a mode `create` does not take is passed as
+  `manual`, and a refusal after a yes is a new question. A brief is a file
+  however short it is. A coordinator is
   never given `--reap`, a stale copy no longer stops a spawn, and a session
   that has to report to the agent starts on this machine though the project
   is routed elsewhere.

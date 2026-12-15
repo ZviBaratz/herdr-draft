@@ -229,20 +229,27 @@ const designAtPlan = "[policy.class.design]\npermission_mode = \"plan\"\n"
 // A flag beside a class lowers the class's mode and never raises it (policy
 // spec §5, row 3cr's finding 4). The skill tells a caller to pass its own
 // mode beside a class, so a caller in acceptEdits would otherwise start a
-// session above a class the user set to plan.
+// session above a class the user set to plan. The create refuses as its
+// dry run does: a ceiling only the dry run held would start the session.
 func TestClass_AModeFlagNeverRaisesTheClass(t *testing.T) {
 	for _, moreThanPlan := range []string{"acceptEdits", "auto"} {
-		h := newHarness(t)
-		writeConfig(t, h.env.ConfigDir, designAtPlan)
+		for _, extraArgs := range [][]string{{"--dry-run"}, nil} {
+			h := newHarness(t)
+			writeConfig(t, h.env.ConfigDir, designAtPlan)
+			args := append([]string{"--title", "t", "--no-worktree", "--class", "design", "--permission-mode", moreThanPlan, "--json"}, extraArgs...)
 
-		code := h.run("--title", "t", "--no-worktree", "--class", "design", "--permission-mode", moreThanPlan, "--dry-run", "--json")
+			code := h.run(args...)
 
-		if code != ExitUsage {
-			t.Errorf("--permission-mode %s over a plan class: exit = %d, want %d\nstderr: %s", moreThanPlan, code, ExitUsage, h.stderr)
-		}
-		want := "--permission-mode " + moreThanPlan + " is more permissive than class design's plan"
-		if !strings.Contains(h.stderr.String(), want) || h.stdout.Len() != 0 {
-			t.Errorf("--permission-mode %s: stderr lacks %q, or stdout is not empty:\n%s", moreThanPlan, want, h.stderr)
+			if code != ExitUsage {
+				t.Errorf("--permission-mode %s over a plan class %v: exit = %d, want %d\nstderr: %s", moreThanPlan, extraArgs, code, ExitUsage, h.stderr)
+			}
+			want := "--permission-mode " + moreThanPlan + " is more permissive than class design's plan"
+			if !strings.Contains(h.stderr.String(), want) || h.stdout.Len() != 0 {
+				t.Errorf("--permission-mode %s %v: stderr lacks %q, or stdout is not empty:\n%s", moreThanPlan, extraArgs, want, h.stderr)
+			}
+			if h.createdAnything() {
+				t.Errorf("--permission-mode %s %v: a refused create made something: %v", moreThanPlan, extraArgs, h.runner.calls)
+			}
 		}
 	}
 }

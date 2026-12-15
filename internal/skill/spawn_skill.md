@@ -131,11 +131,12 @@ for read-only work and every `--no-worktree` session.
 
 **Never pass a more permissive `--permission-mode` than the one you are
 running under.** `plan` and `manual` are always allowed, `acceptEdits` only
-from `acceptEdits` or `auto`, `auto` only from `auto`. If you do not know
-your mode, assume `manual`. With a class, unless `auto` is your mode, pass
-yours as `--permission-mode` beside it. If exit 2 refuses it, leave it off.
-With `--no-worktree`, pass `plan` beside it, or `manual` with `--worker`,
-unless the session has that checkout to itself (`skill placement`).
+from `acceptEdits` or `auto`, `auto` only from `auto`. If your mode is
+unknown, or not one `create` takes, assume `manual`. With a class, unless
+`auto` is your mode, pass yours as `--permission-mode` beside it. If exit 2
+calls it more permissive than the class's, leave it off.
+With `--no-worktree`, pass `plan` beside it, or `manual` if it reports to
+you, unless the session has that checkout to itself (`skill placement`).
 
 ## 6. Write the prompt
 
@@ -174,7 +175,7 @@ path, and what it misses.
 **With a class:**
 
 **1. Dry-run it with `--class NAME`.** Add `--dry-run --json` to the
-command you will run, with the same `--prompt`. Read
+command you will run. Read
 its stderr for section 2's warning and a base that is behind, and what
 would start: `launch_options`, `account`, `machine`, and `mark_ready`
 (absent is off). `account_usage` is how full its windows are; absent is
@@ -188,7 +189,7 @@ without `--dry-run`, with no confirmation.
 **3. On exit 6, nothing was created.** stderr names each exception
 (`window`, `machine`, `extra-args`) and its reason. **Ask once, with
 `AskUserQuestion`**: the reasons as printed, and go ahead or create
-nothing (`skill accounts` has what else to offer). Only on a yes, repeat
+nothing (more to offer: `skill accounts`). Only on a yes, repeat
 the dry run with `--accept NAME`, then create with it. NAME is as stderr
 prints it: `window=ACCOUNT` covers that account alone. **Never pass
 `--accept` unasked.** With nobody to ask, stop and report the reasons.
@@ -211,7 +212,7 @@ Honour their answer.
 ## 8. Read the result
 
 Create with `--json`, and read the exit code before the JSON: exits 2, 3, 5
-and 6 created nothing, and stdout is empty.
+and 6 created nothing.
 
 | exit | meaning | what to do |
 |---|---|---|

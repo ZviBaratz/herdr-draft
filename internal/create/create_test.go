@@ -2472,6 +2472,24 @@ func TestUsageListsEveryFlag(t *testing.T) {
 	}
 }
 
+// TestUsageSaysWhatAClassRefuses holds `create --help`, which the spawn
+// skill calls the authority on the flags, to the two refusals a class
+// added (#431): it said only that a flag beside a class "still wins", and
+// an agent that read it passed a mode above the class's.
+func TestUsageSaysWhatAClassRefuses(t *testing.T) {
+	usage := strings.Join(strings.Fields(createUsage), " ")
+	for _, rule := range []struct{ name, want string }{
+		{"a flag never raises a class", "a --permission-mode beside a class lowers its mode and never raises it"},
+		{"a mode above the class's is exit 2", "One more permissive than the class's own, or inherit, is refused (exit 2)"},
+		{"a yes to a window names its account", "window=ACCOUNT is a yes about that account's window alone"},
+		{"the picker's account takes no bare window", "the only form taken where the account picker chooses"},
+	} {
+		if !strings.Contains(usage, rule.want) {
+			t.Errorf("create --help no longer says %q: want %q", rule.name, rule.want)
+		}
+	}
+}
+
 // TestUsageListsEveryExitCode is its sibling, for the other half of the
 // block a caller reads before it reads anything else. It was unpinned
 // until #272 added a code and nothing noticed: deleting the new lines left

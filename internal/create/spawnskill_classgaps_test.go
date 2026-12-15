@@ -12,7 +12,7 @@ import (
 // documents hold it in. It is one constant so the two cannot drift: the
 // review of #435 found the core and the confirm reference telling a reader
 // opposite things about this session's mode.
-const noWorktreeBesideAClassRule = "With `--no-worktree`, pass `plan` beside it, or `manual` with `--worker`, unless the session has that checkout to itself (`skill placement`)."
+const noWorktreeBesideAClassRule = "With `--no-worktree`, pass `plan` beside it, or `manual` if it reports to you, unless the session has that checkout to itself (`skill placement`)."
 
 // onOneLineOfWords is a document with every run of whitespace made one
 // space, so a rule is found however its paragraph wraps.
@@ -44,6 +44,7 @@ func TestSkillHoldsTheRulesAClassLeaves(t *testing.T) {
 		{"the yes is copied from stderr", "the core", core, "NAME is as stderr prints it: `window=ACCOUNT` covers that account alone."},
 		{"a yes is about one account", "the confirm reference", confirmReference, "**A yes to `window` is about one account.**"},
 		{"a second account is asked about", "the confirm reference", confirmReference, "ask about it, and on a yes pass the value stderr prints"},
+		{"the question says what a yes buys", "the confirm reference", confirmReference, "Say in the question what a yes buys: that account's window is let through if the picker hands it out again, and the picker may still pick another."},
 		// create prints every yes already passed beside the new one
 		// (policy.AcceptValuesToRepeatWith), so the reader copies and never
 		// has to choose between adding and replacing.
@@ -63,12 +64,23 @@ func TestSkillHoldsTheRulesAClassLeaves(t *testing.T) {
 		// choose by: who answers the session decides.
 		{"plan is for a session the user is at", "the confirm reference", confirmReference, "`plan` is for a session the user will be at"},
 		{"manual is for a session that reports to its spawner", "the confirm reference", confirmReference, "`manual` is for one that reports to you: it reads freely and stops at an edit"},
+		// With no `[worker] mark_cmd` the flag is dropped, and a rule tied to the
+		// flag then gave `plan` to a session nobody approves (row 3fr's finding 6).
+		{"the mode follows who answers, not the flag", "the confirm reference", confirmReference, "a session that reports to you gets `manual` even where `--worker` was refused"},
+		{"a manual session is briefed to read", "the confirm reference", confirmReference, "So tell it in its brief to work by reading and to leave its result as its last message, and tell the user what it cannot do."},
+		{"an unattended class session gets a worktree", "the confirm reference", confirmReference, "A class session that has to run unattended therefore gets a worktree"},
 		{"a user who refused a worktree is obeyed", "the confirm reference", confirmReference, "When the user said not to make one, do as they said"},
 
 		// Finding 4: the ceiling's other half is create's.
 		{"a flag never raises a class", "the confirm reference", confirmReference, "A flag beside a class lowers its mode and never raises it."},
 		{"a refused flag is left off", "the confirm reference", confirmReference, "leave the flag off, and the class's own mode stands"},
-		{"a refused flag is left off", "the core", core, "pass yours as `--permission-mode` beside it. If exit 2 refuses it, leave it off."},
+		// The line names the one refusal it means. `create` also exits 2 on a
+		// mode it does not take (`default`, `dontAsk`), and a caller that left
+		// the flag off for that started a class in `auto`, above itself (row
+		// 3fr's finding 1).
+		{"a flag above the class is left off, and only that one", "the core", core, "With a class, unless `auto` is your mode, pass yours as `--permission-mode` beside it. If exit 2 calls it more permissive than the class's, leave it off."},
+		{"a mode create does not take is manual", "the core", core, "If your mode is unknown, or not one `create` takes, assume `manual`."},
+		{"a mode create does not take is manual", "the confirm reference", confirmReference, "leaving the flag off then would start the class in `auto`, above you, so pass `manual`"},
 		{"a session below auto is reported as one that asks", "the confirm reference", confirmReference, "nobody answers a permission prompt for it"},
 
 		// Finding 7: a reserved pick's reason names no window.
@@ -76,7 +88,10 @@ func TestSkillHoldsTheRulesAClassLeaves(t *testing.T) {
 
 		// From the reviews of #437 and of the reaper: what the readers
 		// guessed at, and what a routed repository needs.
-		{"a stale copy does not stop the spawn", "the core", core, "When it says `stale`, carry on too"},
+		{"a stale copy does not stop the spawn", "the core", core, "When it says `stale`, carry on too, trusting `create --help` over this file"},
+		{"the generated copy is never copied", "the core", core, "regenerate this file after an upgrade, never copy it."},
+		{"a short prompt is a file too", "the confirm reference", confirmReference, "However short it is, **write it to a durable file first and pipe that in**"},
+		{"the result reference says what to accept with", "the result reference", onOneLineOfWords(renderedReference("result")), "repeat the same command with the `--accept` value stderr prints"},
 		{"a coordinator is not reaped", "the core", core, "never an orchestrator, a coordinator or a `/loop` session"},
 		{"the account reported is the report's", "the core", core, "the report's `account` (if any)"},
 		{"a branch follows the repository's rule", "the placement reference", placementReference, "pass a name that follows it"},
@@ -92,6 +107,40 @@ func TestSkillHoldsTheRulesAClassLeaves(t *testing.T) {
 	// said a flag beside a class always wins.
 	if strings.Contains(confirmReference, "A flag beside a class wins.") {
 		t.Error("the confirm reference still says a flag beside a class wins, with no word that it never raises the class's mode")
+	}
+}
+
+// TestCoreNamesTheRefusalOfAFlagAboveTheClass holds the words the core
+// tells an agent to leave its flag off for to the refusal that prints
+// them, and keeps them out of the other exit 2 a mode can get. A caller
+// whose own mode `create` does not take (`default`, `dontAsk`) must not
+// read that refusal as the class's: with the flag left off, the class
+// starts in `auto`, above the caller (row 3fr's finding 1).
+func TestCoreNamesTheRefusalOfAFlagAboveTheClass(t *testing.T) {
+	const wordsTheCoreNames = "more permissive than"
+	if core := onOneLineOfWords(renderedCore()); !strings.Contains(core, "If exit 2 calls it "+wordsTheCoreNames+" the class's, leave it off.") {
+		t.Fatalf("the core no longer ties leaving the flag off to a refusal that says %q", wordsTheCoreNames)
+	}
+
+	aboveTheClass := newHarness(t)
+	writeConfig(t, aboveTheClass.env.ConfigDir, designAtPlan)
+	if code := aboveTheClass.run("--title", "t", "--no-worktree", "--class", "design", "--permission-mode", "acceptEdits", "--dry-run"); code != ExitUsage {
+		t.Fatalf("a flag above the class: exit = %d, want %d\nstderr: %s", code, ExitUsage, aboveTheClass.stderr)
+	}
+	if !strings.Contains(aboveTheClass.stderr.String(), wordsTheCoreNames+" class design's plan") {
+		t.Errorf("create refuses a flag above the class without the words the core names (%q):\n%s", wordsTheCoreNames, aboveTheClass.stderr)
+	}
+
+	for _, modeCreateDoesNotTake := range []string{"default", "dontAsk", "bypassPermissions"} {
+		notTaken := newHarness(t)
+		code := notTaken.run("--title", "t", "--no-worktree", "--class", "routine", "--permission-mode", modeCreateDoesNotTake, "--dry-run")
+		if code != ExitUsage {
+			t.Errorf("--permission-mode %s: exit = %d, want %d\nstderr: %s", modeCreateDoesNotTake, code, ExitUsage, notTaken.stderr)
+		}
+		if strings.Contains(notTaken.stderr.String(), wordsTheCoreNames) {
+			t.Errorf("--permission-mode %s is refused in the words the core tells an agent to leave its flag off for (%q):\n%s",
+				modeCreateDoesNotTake, wordsTheCoreNames, notTaken.stderr)
+		}
 	}
 }
 

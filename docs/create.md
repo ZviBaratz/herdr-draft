@@ -103,7 +103,7 @@ export.
 | `--model NAME` | an alias (`fable`, `opus`, `sonnet`, `haiku`) or a full model id such as `claude-opus-5[1m]` |
 | `--effort LEVEL` | `low`, `medium`, `high`, `xhigh` or `max` |
 | `--permission-mode MODE` | `manual`, `plan`, `acceptEdits` or `auto` |
-| `--class NAME` | a class of work from the [policy's table](configuration.md#policy): it supplies the three options above, and any of them given as a flag still wins. See [Classes](#classes) for the seat rule and the exceptions |
+| `--class NAME` | a class of work from the [policy's table](configuration.md#policy): it supplies the three options above, and any of them given as a flag still wins, but a `--permission-mode` never raises the class's mode (exit 2). See [Classes](#classes) for the seat rule and the exceptions |
 | `--accept NAMES` | with `--class`: go ahead on the [exceptions](#exceptions) named (`window`, `machine`, `extra-args`), comma-separated or the flag repeated. `window=ACCOUNT` is a yes about that account's window alone |
 | `--settings FILE` | a Claude Code settings file this session alone starts with, passed as `claude --settings FILE` after everything else. Claude only, not on another machine; see [A settings file](#a-settings-file) |
 | `--account NAME` | clauth account to pin (claude only); `auto` asks your [account picker](account-picker.md). Not on another machine |
@@ -162,8 +162,9 @@ classes are `coordinator`, `design`, `critical`, `routine`, `reviewer` and
 `mechanical`, and [`[policy]`](configuration.md#policy) in `config.toml`
 changes one or adds your own. A class replaces what `config.toml` and
 `[agents.extra_args]` would have supplied for those options. An option flag
-beside it wins, which is how a caller running in `plan` mode keeps a new
-session from starting in a more permissive one:
+beside it wins, with one limit below: a `--permission-mode` lowers the
+class's mode and never raises it. That is how a caller running in `plan`
+mode keeps a new session from starting in a more permissive one:
 
 ```bash
 herdr-draft create --title "rebase the branch" --class mechanical --permission-mode plan

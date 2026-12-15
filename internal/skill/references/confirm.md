@@ -6,21 +6,10 @@ holds the reasons and the rare cases. Section numbers are the skill's.
 ## 6. Write the prompt
 
 `--prompt` is the first thing the new agent is told. `--prompt -` reads it
-from stdin, which is how anything longer than a sentence gets in.
-
-For a sentence or two, a **quoted** heredoc — `<<'EOF'`, not `<<EOF`, so
-that a `$`, a backtick or a quote in the text reaches the agent instead of
-being expanded by your own shell:
-
-```bash
-# with section 2's three exports above it, in the same command
-"{{HERDR_DRAFT_BIN}}" create --title "triage the flaky CI job" --no-worktree --placement split-here --prompt - <<'EOF'
-Look at the last three failures of the nightly job on main and tell me
-whether they share a cause.
-EOF
-```
-
-For a real handoff, **write it to a durable file first and pipe that in**:
+from stdin. However short it is, **write it to a durable file first and
+pipe that in**, and never type it on the command line or in a heredoc: a
+`$`, a backtick or a quote in the text is then your own shell's to expand,
+and what reaches the agent is not what you wrote.
 
 ```bash
 # with section 2's three exports above it, in the same command
@@ -242,16 +231,22 @@ from `acceptEdits`, `plan` from `plan`. A flag beside a class lowers its
 mode and never raises it. Where the user's `[policy]` holds a class below
 your mode, `create` refuses your flag with exit 2 and says so: leave the
 flag off, and the class's own mode stands. `--permission-mode inherit`
-beside a class is refused the same way.
+beside a class is refused the same way. Leave the flag off for that
+refusal alone. Exit 2 is also what a mode `create` does not take gets, as
+when yours is `default` or `dontAsk`: leaving the flag off then would
+start the class in `auto`, above you, so pass `manual`.
 Section 5's "who decides first" is for choosing a mode with no class; it
 does not pick the flag here.
 
 **`--no-worktree` binds a class too.** With `--no-worktree`, pass `plan`
-beside it, or `manual` with `--worker`, unless the session has that
+beside it, or `manual` if it reports to you, unless the session has that
 checkout to itself (`skill placement`). Which of the two follows who
-answers it. `plan` is for a session the user will be at: it stops with
-its plan for their approval, which is why it is never a worker
-(section 6). `manual` is for one that reports to you: it reads freely and
+answers it, not which flags the command ends up with: a session that
+reports to you gets `manual` even where `--worker` was refused for want
+of a `[worker] mark_cmd` and dropped (section 6). `plan` is for a session
+the user will be at: it stops with its plan for their approval, which is
+why it is never a worker, and with nobody at its pane it waits there for
+good. `manual` is for one that reports to you: it reads freely and
 stops at an edit, or a command its own settings do not allow, and nobody
 answers that prompt. So tell it in its brief to work by reading and to
 leave its result as its last message, and tell the user what it cannot

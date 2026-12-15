@@ -2,6 +2,7 @@ package create
 
 import (
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -754,23 +755,28 @@ func TestException_AYesAboutOneAccountDoesNotCoverAnother(t *testing.T) {
 // before the picker is asked anything. With the account pinned there is one
 // account it can be about, and it stands.
 func TestException_AYesNamesItsAccountWhereThePickerChooses(t *testing.T) {
-	t.Run("the picker chooses", func(t *testing.T) {
-		h := newHarness(t)
-		p := weeklyAt(96)
-		h.deps.Picker = p
+	// The dry run refuses as the create does, or its exit 0 would no longer
+	// mean the create goes ahead.
+	for _, extraArgs := range [][]string{nil, {"--dry-run"}} {
+		t.Run(fmt.Sprintf("the picker chooses %v", extraArgs), func(t *testing.T) {
+			h := newHarness(t)
+			p := weeklyAt(96)
+			h.deps.Picker = p
+			args := append([]string{"--title", "t", "--no-worktree", "--class", "routine", "--accept", "window"}, extraArgs...)
 
-		code := h.run("--title", "t", "--no-worktree", "--class", "routine", "--accept", "window")
+			code := h.run(args...)
 
-		if code != ExitUsage {
-			t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitUsage, h.stderr)
-		}
-		if want := "--accept window=ACCOUNT"; !strings.Contains(h.stderr.String(), want) {
-			t.Errorf("stderr does not say how to write it (%q):\n%s", want, h.stderr)
-		}
-		if len(p.calls) != 0 || h.createdAnything() {
-			t.Errorf("a usage error asked the picker %d times, created anything = %v", len(p.calls), h.createdAnything())
-		}
-	})
+			if code != ExitUsage {
+				t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitUsage, h.stderr)
+			}
+			if want := "--accept window=ACCOUNT"; !strings.Contains(h.stderr.String(), want) {
+				t.Errorf("stderr does not say how to write it (%q):\n%s", want, h.stderr)
+			}
+			if len(p.calls) != 0 || h.createdAnything() {
+				t.Errorf("a usage error asked the picker %d times, created anything = %v", len(p.calls), h.createdAnything())
+			}
+		})
+	}
 	t.Run("the account is pinned", func(t *testing.T) {
 		h := newHarness(t)
 		h.deps.Clauth = &fakeClauth{status: usageStatus()}
@@ -779,6 +785,12 @@ func TestException_AYesNamesItsAccountWhereThePickerChooses(t *testing.T) {
 
 		if len(out.Policy.Exceptions) != 1 || out.Policy.Exceptions[0].Account != "alpha-1" {
 			t.Errorf("policy.exceptions = %+v, want alpha-1's accepted window", out.Policy.Exceptions)
+		}
+		// docs/create.md names the key, and a caller reads it by that name.
+		const documentedAccountKey = `"account": "alpha-1"`
+		_, acceptedExceptions, hasExceptions := strings.Cut(h.stdout.String(), `"exceptions"`)
+		if !hasExceptions || !strings.Contains(acceptedExceptions, documentedAccountKey) {
+			t.Errorf("--json's accepted exception does not name its account as %s:\n%s", documentedAccountKey, acceptedExceptions)
 		}
 	})
 }

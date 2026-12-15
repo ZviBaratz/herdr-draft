@@ -138,6 +138,12 @@ func TestSplitAccepted_AYesIsAboutOneAccountsWindow(t *testing.T) {
 	if refused, accepted := SplitAccepted([]Exception{windowOf("gamma-3")}, yesAboutBeta); len(refused) != 1 || accepted != nil {
 		t.Errorf("another account's window: refused %v, accepted %v; want it refused", refused, accepted)
 	}
+	// The account is matched whole: beta-2 is not beta-20, nor beta.
+	for _, nameSharingAPrefix := range []string{"beta-20", "beta"} {
+		if refused, accepted := SplitAccepted([]Exception{windowOf(nameSharingAPrefix)}, yesAboutBeta); len(refused) != 1 || accepted != nil {
+			t.Errorf("%s's window on a yes about beta-2: refused %v, accepted %v; want it refused", nameSharingAPrefix, refused, accepted)
+		}
+	}
 	// Two yeses, each about its own account, cover both.
 	bothYeses := append(yesAboutBeta, Acceptance{Name: ExceptionWindow, Account: "gamma-3"})
 	if refused, _ := SplitAccepted([]Exception{windowOf("gamma-3")}, bothYeses); refused != nil {
