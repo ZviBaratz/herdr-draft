@@ -58,6 +58,9 @@ decide a session's model, effort or permission mode: `policy` is on `repo.go`'s 
   unchanged.
 - **An option flag beside the class wins.** This is the permission ceiling: a caller running under `plan`
   passes `--permission-mode plan`. The binary cannot know the caller's mode, so the rule stays the skill's.
+  As built since 2026-12-15: the ceiling's other half is the binary's. A `--permission-mode` more permissive
+  than the class's own mode is refused (exit 2), so the flag lowers a class and never raises one the user's
+  `[policy]` set below `auto`. `plan` and `manual` rank the same, below `acceptEdits`, below `auto`.
 - **Report.** `--json` gains `policy: {class, source}`, with `source` `built-in` or `config.toml`.
   `provenance` reads `policy` for each option the class set, and `flag` for one a flag overrode.
 - **Refusals**, both exit 2: an unknown class, with the list of classes the table holds; and a class beside an
@@ -97,6 +100,13 @@ Failing closed is chosen over a `--non-interactive` flag because the flag leaves
 remembering to dry-run first. `extra-args` is every leftover argument and not a list of flags known to widen
 permissions, because such a list goes stale with the agent's releases. A dry run fires the same exceptions
 with the same exit code, so "exit 0 means the create would go ahead" stays true.
+
+As built since 2026-12-15, a yes to `window` is about one account. The refusal prints `--accept
+window=ACCOUNT`, and that yes lets through that account's window alone: where the picker then hands out another
+account whose own window fires, the create refuses again, about that one. Where the picker chooses the account,
+a bare `--accept window` is a usage error (exit 2); with the account pinned it stands, since there is one
+account it can be about. `policy.exceptions` names the `account` beside a window's reason. A reason never
+prints a window below 100% as "100% used", because the seat rule (§6) counts it as room left.
 
 ## 8. The skill (part C)
 

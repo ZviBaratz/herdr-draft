@@ -182,7 +182,7 @@ each exception and its reason, and how to go ahead:
 
 ```console
 herdr-draft create: exception window: alpha-1's 7d window is 96% used
-herdr-draft create: nothing was created. A class does not decide this: ask a person, then repeat the command with --accept window
+herdr-draft create: nothing was created. A class does not decide this: ask a person, then repeat the command with --accept window=alpha-1
 ```
 
 Ask with `AskUserQuestion`, once, about every exception printed: each

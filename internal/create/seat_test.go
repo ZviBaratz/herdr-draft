@@ -358,9 +358,12 @@ type exceptionCase struct {
 	// one.
 	setup func(t *testing.T) (*harness, *fakePicker)
 	args  []string
-	// exception is the name --accept takes, and reasonPart what stderr says.
+	// exception is the exception's name, and reasonPart what stderr says.
 	exception  string
 	reasonPart string
+	// acceptValue is what the refusal prints after --accept, and what the
+	// repeated command passes: a window's names its account.
+	acceptValue string
 }
 
 // weeklyAt is a picker that answers every session with alpha-1 at the given
@@ -383,7 +386,7 @@ func exceptionCases() []exceptionCase {
 				return h, p
 			},
 			args:      []string{"--no-worktree"},
-			exception: "window", reasonPart: "alpha-1's 7d window is 96% used",
+			exception: "window", reasonPart: "alpha-1's 7d window is 96% used", acceptValue: "window=alpha-1",
 		},
 		{
 			name: "a window at 96% on a pinned account",
@@ -393,7 +396,7 @@ func exceptionCases() []exceptionCase {
 				return h, nil
 			},
 			args:      []string{"--no-worktree", "--account", "alpha-1"},
-			exception: "window", reasonPart: "alpha-1's 7d window is 96% used",
+			exception: "window", reasonPart: "alpha-1's 7d window is 96% used", acceptValue: "window=alpha-1",
 		},
 		{
 			name: "a pick the picker did not call eligible",
@@ -406,7 +409,7 @@ func exceptionCases() []exceptionCase {
 				return h, p
 			},
 			args:      []string{"--no-worktree"},
-			exception: "window", reasonPart: "chose alpha-2 as fallback, not as eligible (no pool member was usable)",
+			exception: "window", reasonPart: "chose alpha-2 as fallback, not as eligible (no pool member was usable)", acceptValue: "window=alpha-2",
 		},
 		{
 			name: "a machine other than the configured one",
@@ -415,7 +418,7 @@ func exceptionCases() []exceptionCase {
 				return h, nil
 			},
 			args:      []string{"--no-worktree", "--machine", "local"},
-			exception: "machine", reasonPart: "--machine names local, and config.toml resolves dev (EC2) for this project",
+			exception: "machine", reasonPart: "--machine names local, and config.toml resolves dev (EC2) for this project", acceptValue: "machine",
 		},
 		{
 			name: "a leftover extra argument",
@@ -425,7 +428,7 @@ func exceptionCases() []exceptionCase {
 				return h, nil
 			},
 			args:      []string{"--no-worktree"},
-			exception: "extra-args", reasonPart: "[agents.extra_args] also passes the agent --dangerously-skip-permissions",
+			exception: "extra-args", reasonPart: "[agents.extra_args] also passes the agent --dangerously-skip-permissions", acceptValue: "extra-args",
 		},
 	}
 }
@@ -452,8 +455,8 @@ func TestException_RefusesUntilAccepted(t *testing.T) {
 				if !strings.Contains(stderr, "exception "+tc.exception+": ") || !strings.Contains(stderr, tc.reasonPart) {
 					t.Errorf("stderr does not name the exception and its reason (%q):\n%s", tc.reasonPart, stderr)
 				}
-				if !strings.Contains(stderr, "--accept "+tc.exception) {
-					t.Errorf("stderr does not say how to go ahead:\n%s", stderr)
+				if !strings.HasSuffix(strings.TrimSpace(stderr), "repeat the command with --accept "+tc.acceptValue) {
+					t.Errorf("stderr does not end by saying how to go ahead (--accept %s):\n%s", tc.acceptValue, stderr)
 				}
 				if h.stdout.Len() != 0 {
 					t.Errorf("stdout = %q, want nothing", h.stdout)
@@ -466,8 +469,8 @@ func TestException_RefusesUntilAccepted(t *testing.T) {
 				}
 
 				accepting, p := tc.setup(t)
-				if code := accepting.run(append(args, "--accept", tc.exception)...); code != ExitOK {
-					t.Fatalf("with --accept %s: exit = %d, want %d\nstderr: %s", tc.exception, code, ExitOK, accepting.stderr)
+				if code := accepting.run(append(args, "--accept", tc.acceptValue)...); code != ExitOK {
+					t.Fatalf("with --accept %s: exit = %d, want %d\nstderr: %s", tc.acceptValue, code, ExitOK, accepting.stderr)
 				}
 				out := decodeJSONReport(t, accepting)
 				if out.Policy == nil || len(out.Policy.Exceptions) != 1 || out.Policy.Exceptions[0].Name != tc.exception {
@@ -540,21 +543,21 @@ func TestException_SeveralAtOnce(t *testing.T) {
 	if code := h.run(base...); code != ExitException {
 		t.Fatalf("exit = %d, want %d", code, ExitException)
 	}
-	for _, want := range []string{"exception window: ", "exception extra-args: ", "--accept window,extra-args"} {
+	for _, want := range []string{"exception window: ", "exception extra-args: ", "--accept window=alpha-1,extra-args"} {
 		if !strings.Contains(h.stderr.String(), want) {
 			t.Errorf("stderr lacks %q:\n%s", want, h.stderr)
 		}
 	}
 
 	h = newBoth(t)
-	if code := h.run(append(base, "--accept", "window")...); code != ExitException {
+	if code := h.run(append(base, "--accept", "window=alpha-1")...); code != ExitException {
 		t.Fatalf("with one of two accepted: exit = %d, want %d", code, ExitException)
 	}
 	if strings.Contains(h.stderr.String(), "exception window: ") || !strings.Contains(h.stderr.String(), "--accept extra-args") {
 		t.Errorf("stderr should name only the exception still refused:\n%s", h.stderr)
 	}
 
-	for _, accept := range [][]string{{"--accept", "window,extra-args"}, {"--accept", "window", "--accept", "extra-args"}} {
+	for _, accept := range [][]string{{"--accept", "window=alpha-1,extra-args"}, {"--accept", "window=alpha-1", "--accept", "extra-args"}} {
 		h = newBoth(t)
 		if code := h.run(append(base, accept...)...); code != ExitOK {
 			t.Errorf("%v: exit = %d, want %d\nstderr: %s", accept, code, ExitOK, h.stderr)
@@ -562,7 +565,8 @@ func TestException_SeveralAtOnce(t *testing.T) {
 	}
 }
 
-// --accept takes only the three names, and only beside a class.
+// --accept takes only the three names, an account beside `window` alone,
+// and only beside a class.
 func TestException_AcceptIsValidated(t *testing.T) {
 	for _, tc := range []struct {
 		args []string
@@ -570,6 +574,8 @@ func TestException_AcceptIsValidated(t *testing.T) {
 	}{
 		{[]string{"--class", "routine", "--accept", "windows"}, `unknown --accept "windows": the exceptions are window, machine, extra-args`},
 		{[]string{"--class", "routine", "--accept", "window,"}, `unknown --accept ""`},
+		{[]string{"--class", "routine", "--accept", "machine=dev"}, "--accept machine names no account"},
+		{[]string{"--class", "routine", "--accept", "window="}, "names no account: write it as window=ACCOUNT"},
 		{[]string{"--accept", "window"}, "--accept goes with --class"},
 	} {
 		h := newHarness(t)
@@ -657,27 +663,117 @@ func weeklyOn(profile string, utilizationPct float64) picker.Result {
 // When the real pick lands on another account than the dry run named, the
 // dry run's window is not what a person's yes let through.
 func TestException_AcceptedWindowIsTheBilledAccounts(t *testing.T) {
-	t.Run("both accounts are nearly out", func(t *testing.T) {
+	t.Run("both accounts are nearly out, and a yes was given about each", func(t *testing.T) {
 		h := newHarness(t)
 		h.deps.Picker = dryThenReal(weeklyOn("alpha-1", 96), weeklyOn("alpha-2", 97))
 
-		out := classReport(t, h, "--class", "routine", "--accept", "window")
+		out := classReport(t, h, "--class", "routine", "--accept", "window=alpha-1,window=alpha-2")
 
 		if out.Account != "alpha-2" || len(out.Policy.Exceptions) != 1 {
 			t.Fatalf("account = %q, policy.exceptions = %+v; want alpha-2 and one exception", out.Account, out.Policy.Exceptions)
 		}
-		if got, want := out.Policy.Exceptions[0].Reason, "alpha-2's 7d window is 97% used"; !strings.Contains(got, want) {
-			t.Errorf("policy.exceptions[0].reason = %q, want it to contain %q", got, want)
+		accepted := out.Policy.Exceptions[0]
+		if want := "alpha-2's 7d window is 97% used"; !strings.Contains(accepted.Reason, want) || accepted.Account != "alpha-2" {
+			t.Errorf("policy.exceptions[0] = %+v, want alpha-2's window (%q)", accepted, want)
 		}
 	})
 	t.Run("only the dry run's account is nearly out", func(t *testing.T) {
 		h := newHarness(t)
 		h.deps.Picker = dryThenReal(weeklyOn("alpha-1", 96), weeklyOn("alpha-2", 20))
 
-		out := classReport(t, h, "--class", "routine", "--accept", "window")
+		out := classReport(t, h, "--class", "routine", "--accept", "window=alpha-1")
 
 		if out.Account != "alpha-2" || len(out.Policy.Exceptions) != 0 {
 			t.Errorf("account = %q, policy.exceptions = %+v; want alpha-2 and no exception", out.Account, out.Policy.Exceptions)
 		}
 	})
+}
+
+// A yes covers the account it was asked about (#431, row 3cr's finding 2).
+// The dry run refused on alpha-1's window, a person said yes to that, and
+// the real pick lands on alpha-2, whose own window is nearly out: the create
+// refuses again, about alpha-2, and says the pick is spent. Before, the
+// name alone matched, and the session started on an account nobody was
+// asked about.
+func TestException_AYesAboutOneAccountDoesNotCoverAnother(t *testing.T) {
+	h := newHarness(t)
+	h.deps.Picker = dryThenReal(weeklyOn("alpha-1", 96), weeklyOn("alpha-2", 97))
+
+	code := h.run("--title", "t", "--no-worktree", "--class", "routine", "--accept", "window=alpha-1")
+
+	if code != ExitException {
+		t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitException, h.stderr)
+	}
+	stderr := h.stderr.String()
+	for _, want := range []string{
+		"exception window: alpha-2's 7d window is 97% used",
+		"the account picker's pick of alpha-2 is spent",
+		"repeat the command with --accept window=alpha-2",
+	} {
+		if !strings.Contains(stderr, want) {
+			t.Errorf("stderr lacks %q:\n%s", want, stderr)
+		}
+	}
+	if h.createdAnything() {
+		t.Errorf("a refused create made something: %v", h.runner.calls)
+	}
+}
+
+// Where the account picker chooses the account, a yes that names none would
+// cover whichever account it hands out, so it is a usage error, refused
+// before the picker is asked anything. With the account pinned there is one
+// account it can be about, and it stands.
+func TestException_AYesNamesItsAccountWhereThePickerChooses(t *testing.T) {
+	t.Run("the picker chooses", func(t *testing.T) {
+		h := newHarness(t)
+		p := weeklyAt(96)
+		h.deps.Picker = p
+
+		code := h.run("--title", "t", "--no-worktree", "--class", "routine", "--accept", "window")
+
+		if code != ExitUsage {
+			t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitUsage, h.stderr)
+		}
+		if want := "--accept window=ACCOUNT"; !strings.Contains(h.stderr.String(), want) {
+			t.Errorf("stderr does not say how to write it (%q):\n%s", want, h.stderr)
+		}
+		if len(p.calls) != 0 || h.createdAnything() {
+			t.Errorf("a usage error asked the picker %d times, created anything = %v", len(p.calls), h.createdAnything())
+		}
+	})
+	t.Run("the account is pinned", func(t *testing.T) {
+		h := newHarness(t)
+		h.deps.Clauth = &fakeClauth{status: usageStatus()}
+
+		out := classReport(t, h, "--class", "routine", "--account", "alpha-1", "--accept", "window")
+
+		if len(out.Policy.Exceptions) != 1 || out.Policy.Exceptions[0].Account != "alpha-1" {
+			t.Errorf("policy.exceptions = %+v, want alpha-1's accepted window", out.Policy.Exceptions)
+		}
+	})
+}
+
+// A Fable window at 99.9% is room left to the seat rule, so no line about it
+// may read as spent (row 3cr's finding 7): the session starts on Fable
+// beside a reason that says 99%.
+func TestException_ANearlyFullWindowDoesNotReadAsSpent(t *testing.T) {
+	h := newHarness(t)
+	h.deps.Picker = pickerByModel(func() (picker.Result, error) {
+		pick := fableInsidePick()
+		pick.Usage.ModelWindow.Utilization = fptr(99.9)
+		return pick, nil
+	})
+
+	out := classReport(t, h, "--class", "critical", "--accept", "window=alpha-1")
+
+	if out.Policy.Fallback != nil || out.LaunchOptions["model"] != "fable" {
+		t.Fatalf("launch_options = %v, fallback = %+v; want fable with no fallback at 99.9%%", out.LaunchOptions, out.Policy.Fallback)
+	}
+	const wantReason = "alpha-1's 7d fable window is 99% used"
+	if len(out.Policy.Exceptions) != 1 || out.Policy.Exceptions[0].Reason != wantReason {
+		t.Errorf("policy.exceptions = %+v, want the one reason %q", out.Policy.Exceptions, wantReason)
+	}
+	if stderr := h.stderr.String(); strings.Contains(stderr, "100% used") || !strings.Contains(stderr, wantReason) {
+		t.Errorf("stderr reads the window as spent, or does not name it:\n%s", stderr)
+	}
 }

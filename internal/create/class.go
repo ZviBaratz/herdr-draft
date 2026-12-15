@@ -68,11 +68,12 @@ type jsonFallback struct {
 	Reason string `json:"reason"`
 }
 
-// jsonException is one of jsonPolicy.Exceptions: the exception's name and
-// why it fired.
+// jsonException is one of jsonPolicy.Exceptions: the exception's name, why
+// it fired, and for a window the account it is about.
 type jsonException struct {
-	Name   string `json:"name"`
-	Reason string `json:"reason"`
+	Name    string `json:"name"`
+	Reason  string `json:"reason"`
+	Account string `json:"account,omitempty"`
 }
 
 // jsonPolicyFor is class as --json reports it, with what the policy did to
@@ -86,7 +87,7 @@ func jsonPolicyFor(class *policy.Class, fallback *policyFallback, accepted []pol
 		out.Fallback = &jsonFallback{From: fallback.fromModel, Model: fallback.model, Effort: fallback.effort, Reason: fallback.reason}
 	}
 	for _, exception := range accepted {
-		out.Exceptions = append(out.Exceptions, jsonException{Name: exception.Name, Reason: exception.Reason})
+		out.Exceptions = append(out.Exceptions, jsonException{Name: exception.Name, Reason: exception.Reason, Account: exception.Account})
 	}
 	return out
 }

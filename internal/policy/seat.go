@@ -105,7 +105,7 @@ func (s Seat) Inside(model string) (bool, string) {
 	case !s.ModelWindow.IsCurrent:
 		return false, fmt.Sprintf("%s's %s is not the one now running", s.Account, windowName(s.ModelWindow.Label))
 	case s.ModelWindow.UtilizationPct >= fullyUsedPct:
-		return false, fmt.Sprintf("%s's %s is %s used", s.Account, windowName(s.ModelWindow.Label), wholePercent(s.ModelWindow.UtilizationPct))
+		return false, fmt.Sprintf("%s's %s is %s used", s.Account, windowName(s.ModelWindow.Label), WholePercent(s.ModelWindow.UtilizationPct))
 	case s.ModelWindow.IsStale:
 		// Checked after the bound above: a stale figure at or past it still
 		// shows a window used up, which is the stronger thing to say.
@@ -123,7 +123,18 @@ func windowName(label string) string {
 	return label + " window"
 }
 
-// wholePercent is a utilization as a report prints it, such as "96%".
-func wholePercent(utilizationPct float64) string {
-	return fmt.Sprintf("%d%%", int(math.Round(utilizationPct)))
+// highestPercentBelowFull is what a window that is nearly, and not quite,
+// used up prints as.
+const highestPercentBelowFull = 99
+
+// WholePercent is a utilization as a report prints it, such as "96%". A
+// figure below fullyUsedPct never prints as "100%": the seat rule counts
+// 99.9% as room left, and a reason that read as spent beside a session that
+// started on the model would contradict it.
+func WholePercent(utilizationPct float64) string {
+	rounded := int(math.Round(utilizationPct))
+	if utilizationPct < fullyUsedPct && rounded > highestPercentBelowFull {
+		rounded = highestPercentBelowFull
+	}
+	return fmt.Sprintf("%d%%", rounded)
 }

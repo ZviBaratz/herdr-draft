@@ -104,7 +104,7 @@ export.
 | `--effort LEVEL` | `low`, `medium`, `high`, `xhigh` or `max` |
 | `--permission-mode MODE` | `manual`, `plan`, `acceptEdits` or `auto` |
 | `--class NAME` | a class of work from the [policy's table](configuration.md#policy): it supplies the three options above, and any of them given as a flag still wins. See [Classes](#classes) for the seat rule and the exceptions |
-| `--accept NAMES` | with `--class`: go ahead on the [exceptions](#exceptions) named (`window`, `machine`, `extra-args`), comma-separated or the flag repeated |
+| `--accept NAMES` | with `--class`: go ahead on the [exceptions](#exceptions) named (`window`, `machine`, `extra-args`), comma-separated or the flag repeated. `window=ACCOUNT` is a yes about that account's window alone |
 | `--settings FILE` | a Claude Code settings file this session alone starts with, passed as `claude --settings FILE` after everything else. Claude only, not on another machine; see [A settings file](#a-settings-file) |
 | `--account NAME` | clauth account to pin (claude only); `auto` asks your [account picker](account-picker.md). Not on another machine |
 | `--machine NAME` | the herdr machine the session runs on: `local`, or one `config.toml`'s [`[machine]`](configuration.md#machine) names. Unset, `[machine.paths]` decides |
@@ -238,12 +238,21 @@ on one by itself, with **exit 6**, the reason on stderr and nothing created:
 ```console
 $ herdr-draft create --title "rebase the branch" --class mechanical
 herdr-draft create: exception window: alpha-1's 7d window is 96% used
-herdr-draft create: nothing was created. A class does not decide this: ask a person, then repeat the command with --accept window
+herdr-draft create: nothing was created. A class does not decide this: ask a person, then repeat the command with --accept window=alpha-1
 ```
 
-A caller that asked a person and got a yes repeats the command with
-`--accept window`. Several exceptions are printed together, and each needs
-naming: `--accept window,extra-args`, or the flag twice. `--json`'s
+A caller that asked a person and got a yes repeats the command with the
+`--accept` the refusal printed. Several exceptions are printed together, and
+each needs naming: `--accept window=alpha-1,extra-args`, or the flag twice.
+
+**A yes to `window` is about one account.** `window=alpha-1` lets alpha-1's
+window through and no other account's. With an account picker the real pick
+can be another account: if that one's own window fires, the create exits 6
+again, about that account. Where the picker chooses the account, a bare
+`--accept window` is refused (exit 2), since it would cover whichever
+account the picker hands out. With `--account` pinned it stands.
+
+`--json`'s
 `policy.exceptions` lists the ones that fired and were accepted. A scheduler
 never passes `--accept`, so it declines with no flag of its own. The
 [`/spawn` skill](spawn-skill.md) is the other kind of caller: an agent
@@ -269,8 +278,15 @@ account it got, and a `window` exception that appears only then still exits
 6, and says the pick is spent. `policy.exceptions` reports the `window` of
 the account the session got, not the one the dry run named.
 
-`--accept` needs `--class`, and takes only the three names; anything else is
-exit 2.
+`--accept` needs `--class`, and takes only the three names, with an account
+beside `window` alone; anything else is exit 2.
+
+**A flag beside a class lowers its mode and never raises it.** A
+`--permission-mode` more permissive than the class's own is refused with
+exit 2: a class your `[policy]` holds to `plan` does not start in
+`acceptEdits` because the caller ran under it. `plan` and `manual` rank the
+same, below `acceptEdits`, below `auto`. To start above a class, name the
+three options without it.
 
 ## How unset values resolve
 
@@ -405,7 +421,7 @@ presence.
 | `worker` | with `--worker`: `lead_pane_id`, the pane the session reports to, and after a create `marked`, which is `false` with the mark command's words in `mark_error` when the mark failed. The create still exits 0 then. A dry run has no `marked` |
 | `agent_options` | the session options you chose, such as `{"effort": "high"}` |
 | `launch_options` | what the agent's command line carries for each option, including values `[agents.extra_args]` passes |
-| `policy` | with `--class` only: the `class`, and the `source` of its values, `built-in` or `config.toml`. `fallback` when the [seat rule](#the-seat-rule) changed the model: `from`, `model`, `effort` and `reason`. `exceptions` when `--accept` let one through: each `name` and `reason` |
+| `policy` | with `--class` only: the `class`, and the `source` of its values, `built-in` or `config.toml`. `fallback` when the [seat rule](#the-seat-rule) changed the model: `from`, `model`, `effort` and `reason`. `exceptions` when `--accept` let one through: each `name` and `reason`, and for a `window` the `account` it is about |
 | `agent_args` | the whole argument list passed after the agent's command |
 | `agent_settings` | with `--settings` only: the settings file, as an absolute path |
 | `account_usage` | dry run only: the billed account's `profile` and its usage `windows` (`label`, `utilization_pct`, `resets_at`); absent for a session on another machine, which bills its own login |

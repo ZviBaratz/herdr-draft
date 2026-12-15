@@ -221,3 +221,56 @@ func TestClass_ConfigWarningsReachStderr(t *testing.T) {
 		t.Errorf("effort = %q, want the built-in class's high", out.AgentOptions["effort"])
 	}
 }
+
+// designAtPlan is a config.toml whose [policy] holds the `design` class to
+// plan mode: the user's own decision about that kind of work.
+const designAtPlan = "[policy.class.design]\npermission_mode = \"plan\"\n"
+
+// A flag beside a class lowers the class's mode and never raises it (policy
+// spec §5, row 3cr's finding 4). The skill tells a caller to pass its own
+// mode beside a class, so a caller in acceptEdits would otherwise start a
+// session above a class the user set to plan.
+func TestClass_AModeFlagNeverRaisesTheClass(t *testing.T) {
+	for _, moreThanPlan := range []string{"acceptEdits", "auto"} {
+		h := newHarness(t)
+		writeConfig(t, h.env.ConfigDir, designAtPlan)
+
+		code := h.run("--title", "t", "--no-worktree", "--class", "design", "--permission-mode", moreThanPlan, "--dry-run", "--json")
+
+		if code != ExitUsage {
+			t.Errorf("--permission-mode %s over a plan class: exit = %d, want %d\nstderr: %s", moreThanPlan, code, ExitUsage, h.stderr)
+		}
+		want := "--permission-mode " + moreThanPlan + " is more permissive than class design's plan"
+		if !strings.Contains(h.stderr.String(), want) || h.stdout.Len() != 0 {
+			t.Errorf("--permission-mode %s: stderr lacks %q, or stdout is not empty:\n%s", moreThanPlan, want, h.stderr)
+		}
+	}
+}
+
+// What the ceiling leaves alone: a flag at or below the class's mode still
+// wins, and a class with no mode of its own has nothing to raise.
+func TestClass_AModeFlagStillLowersTheClass(t *testing.T) {
+	t.Run("below a built-in class", func(t *testing.T) {
+		h := newHarness(t)
+		out := classReport(t, h, "--class", "design", "--permission-mode", "acceptEdits", "--dry-run")
+		if got := out.LaunchOptions["permission_mode"]; got != "acceptEdits" || out.Provenance["option.permission_mode"] != "flag" {
+			t.Errorf("permission_mode = %q from %q, want acceptEdits from the flag", got, out.Provenance["option.permission_mode"])
+		}
+	})
+	t.Run("manual beside a plan class", func(t *testing.T) {
+		h := newHarness(t)
+		writeConfig(t, h.env.ConfigDir, designAtPlan)
+		out := classReport(t, h, "--class", "design", "--permission-mode", "manual", "--dry-run")
+		if got := out.LaunchOptions["permission_mode"]; got != "manual" {
+			t.Errorf("permission_mode = %q, want manual: neither of plan and manual raises the other", got)
+		}
+	})
+	t.Run("a class whose mode [policy] dropped", func(t *testing.T) {
+		h := newHarness(t)
+		writeConfig(t, h.env.ConfigDir, "[policy.class.design]\npermission_mode = \"inherit\"\n")
+		out := classReport(t, h, "--class", "design", "--permission-mode", "auto", "--dry-run")
+		if got := out.LaunchOptions["permission_mode"]; got != "auto" {
+			t.Errorf("permission_mode = %q, want auto: the class holds no mode to raise", got)
+		}
+	})
+}

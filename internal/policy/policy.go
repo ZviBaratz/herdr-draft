@@ -72,6 +72,25 @@ func classOptions(model, effort string) agentopts.Values {
 	}
 }
 
+// permissivenessOf orders the permission modes a class may hold by how much
+// the agent does without asking. `plan` and `manual` share the lowest rank:
+// neither lets the agent act unasked, so neither raises the other.
+var permissivenessOf = map[string]int{
+	"plan":        0,
+	"manual":      0,
+	"acceptEdits": 1,
+	classAutoMode: 2,
+}
+
+// IsMorePermissive reports whether the permission mode `mode` lets an agent
+// do more unasked than `thanMode`. A mode this package does not rank is
+// never more permissive and never less: nothing is claimed about it.
+func IsMorePermissive(mode, thanMode string) bool {
+	modeRank, isModeRanked := permissivenessOf[mode]
+	thanRank, isThanRanked := permissivenessOf[thanMode]
+	return isModeRanked && isThanRanked && modeRank > thanRank
+}
+
 // classNamePattern is what a class may be called. A name reaches a command
 // line (`--class NAME`), a TOML table header and a JSON report, so it is a
 // plain lowercase word.

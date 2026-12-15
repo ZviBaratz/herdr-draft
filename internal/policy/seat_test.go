@@ -89,3 +89,20 @@ func TestSeatInside_JustBelowFull(t *testing.T) {
 		t.Errorf("a window at 99.9%%: inside = false (%s), want true", whyNot)
 	}
 }
+
+// A window below 100% never prints as "100% used": the seat rule counts it
+// as room left, and the two must not contradict each other in one report.
+func TestWholePercent_NeverSaysFullBelowFull(t *testing.T) {
+	for _, tc := range []struct {
+		utilizationPct float64
+		want           string
+	}{
+		{96, "96%"}, {96.4, "96%"}, {96.6, "97%"},
+		{99.4, "99%"}, {99.5, "99%"}, {99.9, "99%"},
+		{100, "100%"}, {100.2, "100%"},
+	} {
+		if got := WholePercent(tc.utilizationPct); got != tc.want {
+			t.Errorf("WholePercent(%v) = %q, want %q", tc.utilizationPct, got, tc.want)
+		}
+	}
+}

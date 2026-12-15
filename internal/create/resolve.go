@@ -9,9 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -1047,6 +1045,9 @@ func agentOptions(req request, cfg config.Config, kind string, prov map[string]s
 		}
 		prov[defaults.FieldAgentOption(name)] = provenanceFlag
 	}
+	if err := refuseModeAboveTheClass(req, class, vals); err != nil {
+		return nil, err
+	}
 	// An option left on inherit sends no flag of its own, but
 	// [agents.extra_args] may still pass one, and then that value is what
 	// the agent runs with. The provenance says so (#209): "built-in" there
@@ -1063,6 +1064,26 @@ func agentOptions(req request, cfg config.Config, kind string, prov map[string]s
 		return nil, nil
 	}
 	return vals, nil
+}
+
+// refuseModeAboveTheClass refuses a --permission-mode given beside --class
+// that is more permissive than the class's own mode (policy spec §5). A flag
+// beside a class is how a caller keeps its permission ceiling, so it lowers
+// the class's mode and never raises it: a class the user's [policy] set to
+// `plan` stays there whatever mode the caller runs under. class is nil with
+// no --class, and resolvedOptions the options after every flag was applied.
+func refuseModeAboveTheClass(req request, class *policy.Class, resolvedOptions agentopts.Values) error {
+	modeFlag := agentopts.FlagName(policy.PermissionModeOption)
+	if class == nil || !req.set[modeFlag] {
+		return nil
+	}
+	classMode := class.Options[policy.PermissionModeOption]
+	askedMode := resolvedOptions[policy.PermissionModeOption]
+	if !policy.IsMorePermissive(askedMode, classMode) {
+		return nil
+	}
+	return fmt.Errorf("--%s %s is more permissive than class %s's %s: a flag beside a class lowers its mode and never raises it; "+
+		"leave the flag off, or name the session's options without the class", modeFlag, askedMode, class.Name, classMode)
 }
 
 // accountPin resolves the clauth pin the same way Model.accountPin does:
@@ -1235,8 +1256,7 @@ func spentModelWindowLine(res picker.Result) string {
 	if label := onOneLine(window.Label); label != "" {
 		windowName = label + " window"
 	}
-	usedPct := strconv.Itoa(int(math.Round(*window.Utilization)))
-	return res.Profile + "'s " + windowName + " is " + usedPct + "% used"
+	return res.Profile + "'s " + windowName + " is " + policy.WholePercent(*window.Utilization) + " used"
 }
 
 // reservationOf is the class and reason of a pick made with a reservation,

@@ -46,7 +46,13 @@ for why a heading here may read `unreleased`.
   not call eligible), `machine` (a `--machine` other than the configured
   one) and `extra-args` (an `[agents.extra_args]` argument reaching the
   agent beside the session's options). `--accept NAME` goes ahead once a
-  person has said yes; a dry run exits the same way (#431).
+  person has said yes; a dry run exits the same way. A yes to `window` is
+  about one account: the refusal prints `--accept window=ACCOUNT`, another
+  account's full window is refused again, and where the account picker
+  chooses, a bare `--accept window` is refused. A `--permission-mode` beside
+  a class lowers its mode and never raises it: one more permissive than the
+  class's own is exit 2. A window below 100% no longer prints as "100%
+  used" (#431).
 - **`create` refuses an account that has not trusted the folder.** A session
   `create` starts has nobody to answer Claude Code's folder-trust question,
   so it stopped there with an empty pane, after the worktree and the pane

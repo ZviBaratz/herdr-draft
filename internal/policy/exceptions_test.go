@@ -49,9 +49,13 @@ func TestWindowException_Reasons(t *testing.T) {
 	if !fires {
 		t.Fatal("fires = false, want true")
 	}
-	wantReason := "alpha-1's 7d window is 96% used; alpha-1's 7d opus window is 100% used"
+	// 99.6% is not spent, so it does not read "100% used".
+	wantReason := "alpha-1's 7d window is 96% used; alpha-1's 7d opus window is 99% used"
 	if exception.Reason != wantReason {
 		t.Errorf("reason = %q, want %q", exception.Reason, wantReason)
+	}
+	if exception.Account != "alpha-1" {
+		t.Errorf("account = %q, want alpha-1: a yes to a window is about its account", exception.Account)
 	}
 
 	// A pick the picker did not call eligible fires with every window low.
@@ -108,13 +112,85 @@ func TestSplitAccepted(t *testing.T) {
 		t.Errorf("nothing accepted: refused %v, accepted %v", refused, accepted)
 	}
 
-	refused, accepted = SplitAccepted(fired, []string{ExceptionWindow, ExceptionMachine})
+	refused, accepted = SplitAccepted(fired, []Acceptance{{Name: ExceptionWindow}, {Name: ExceptionMachine}})
 	if !reflect.DeepEqual(refused, fired[1:]) || !reflect.DeepEqual(accepted, fired[:1]) {
 		t.Errorf("window accepted: refused %v, accepted %v", refused, accepted)
 	}
 
-	refused, _ = SplitAccepted(fired, []string{ExceptionWindow, ExceptionExtraArgs})
+	refused, _ = SplitAccepted(fired, []Acceptance{{Name: ExceptionWindow}, {Name: ExceptionExtraArgs}})
 	if refused != nil {
 		t.Errorf("both accepted: refused %v, want none", refused)
+	}
+}
+
+// A yes that named an account lets that account's window through and no
+// other account's: the person was asked about one.
+func TestSplitAccepted_AYesIsAboutOneAccountsWindow(t *testing.T) {
+	windowOf := func(account string) Exception {
+		return Exception{Name: ExceptionWindow, Reason: "w", Account: account}
+	}
+	yesAboutBeta := []Acceptance{{Name: ExceptionWindow, Account: "beta-2"}}
+
+	if refused, _ := SplitAccepted([]Exception{windowOf("beta-2")}, yesAboutBeta); refused != nil {
+		t.Errorf("the account the yes named: refused %v, want none", refused)
+	}
+	if refused, accepted := SplitAccepted([]Exception{windowOf("gamma-3")}, yesAboutBeta); len(refused) != 1 || accepted != nil {
+		t.Errorf("another account's window: refused %v, accepted %v; want it refused", refused, accepted)
+	}
+	// Two yeses, each about its own account, cover both.
+	bothYeses := append(yesAboutBeta, Acceptance{Name: ExceptionWindow, Account: "gamma-3"})
+	if refused, _ := SplitAccepted([]Exception{windowOf("gamma-3")}, bothYeses); refused != nil {
+		t.Errorf("a second yes about gamma-3: refused %v, want none", refused)
+	}
+}
+
+func TestParseAcceptance(t *testing.T) {
+	for _, tc := range []struct {
+		value string
+		want  Acceptance
+	}{
+		{"window", Acceptance{Name: ExceptionWindow}},
+		{"window=alpha-1", Acceptance{Name: ExceptionWindow, Account: "alpha-1"}},
+		{"machine", Acceptance{Name: ExceptionMachine}},
+		{"extra-args", Acceptance{Name: ExceptionExtraArgs}},
+	} {
+		got, err := ParseAcceptance(tc.value)
+		if err != nil || got != tc.want {
+			t.Errorf("ParseAcceptance(%q) = %+v, %v; want %+v", tc.value, got, err, tc.want)
+		}
+	}
+	for _, tc := range []struct{ value, wantInError string }{
+		{"windows", `unknown --accept "windows": the exceptions are window, machine, extra-args`},
+		{"", `unknown --accept ""`},
+		{"machine=dev", "--accept machine names no account"},
+		{"window=", "names no account: write it as window=ACCOUNT"},
+	} {
+		_, err := ParseAcceptance(tc.value)
+		if err == nil || !strings.Contains(err.Error(), tc.wantInError) {
+			t.Errorf("ParseAcceptance(%q): error = %v, want it to contain %q", tc.value, err, tc.wantInError)
+		}
+	}
+}
+
+// What a refusal prints is what the next command passes, so a window's
+// value names its account.
+func TestException_AcceptValue(t *testing.T) {
+	for _, tc := range []struct {
+		exception Exception
+		want      string
+	}{
+		{Exception{Name: ExceptionWindow, Account: "alpha-1"}, "window=alpha-1"},
+		{Exception{Name: ExceptionWindow}, "window"},
+		{Exception{Name: ExceptionMachine}, "machine"},
+		{Exception{Name: ExceptionExtraArgs}, "extra-args"},
+	} {
+		if got := tc.exception.AcceptValue(); got != tc.want {
+			t.Errorf("AcceptValue(%+v) = %q, want %q", tc.exception, got, tc.want)
+		}
+		// The printed value reads back as a yes that covers the exception.
+		acceptance, err := ParseAcceptance(tc.want)
+		if err != nil || !acceptance.covers(tc.exception) {
+			t.Errorf("ParseAcceptance(%q) = %+v, %v; want a yes that covers %+v", tc.want, acceptance, err, tc.exception)
+		}
 	}
 }
