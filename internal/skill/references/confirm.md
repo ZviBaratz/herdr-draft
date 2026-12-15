@@ -6,21 +6,10 @@ holds the reasons and the rare cases. Section numbers are the skill's.
 ## 6. Write the prompt
 
 `--prompt` is the first thing the new agent is told. `--prompt -` reads it
-from stdin, which is how anything longer than a sentence gets in.
-
-For a sentence or two, a **quoted** heredoc — `<<'EOF'`, not `<<EOF`, so
-that a `$`, a backtick or a quote in the text reaches the agent instead of
-being expanded by your own shell:
-
-```bash
-# with section 2's three exports above it, in the same command
-"{{HERDR_DRAFT_BIN}}" create --title "triage the flaky CI job" --no-worktree --placement split-here --prompt - <<'EOF'
-Look at the last three failures of the nightly job on main and tell me
-whether they share a cause.
-EOF
-```
-
-For a real handoff, **write it to a durable file first and pipe that in**:
+from stdin. However short it is, **write it to a durable file first and
+pipe that in**, and never type it on the command line or in a heredoc: a
+`$`, a backtick or a quote in the text is then your own shell's to expand,
+and what reaches the agent is not what you wrote.
 
 ```bash
 # with section 2's three exports above it, in the same command
@@ -165,7 +154,8 @@ adds to it:
   failure and not a question (`skill accounts`). Say it in your report.
 - `account` and `account_usage`: with nothing pinning the account, a class
   asks the user's account picker, so these are the dry pick's. No pick is
-  spent, and the real pick can come out differently.
+  spent, and the real pick can come out differently: the create's report,
+  or its refusal, names the account the session is billed to.
 
 **Exit 0: create.** Probe the launch first where section 5 calls for it,
 with the dry run's `account`. Then run the same command without
@@ -173,7 +163,10 @@ with the dry run's `account`. Then run the same command without
 section 6's `--no-reap`, when its `mark_ready` is true for a session
 someone will steer. What a question used to show the user before the
 create, your report shows after it (section 8): the class, the model,
-effort and mode it started with, the account, and any fallback. A doubt
+effort and mode it started with, the account, and any fallback. When the
+mode is below the class's, because you passed your own or `--no-worktree`
+called for `plan` or `manual`, say that too, and that the session will
+stop at its pane to ask: nobody answers a permission prompt for it. A doubt
 about the task itself, such as which branch the user means, is still
 yours to ask about: the class settles only what the session starts with.
 
@@ -182,25 +175,50 @@ each exception and its reason, and how to go ahead:
 
 ```console
 herdr-draft create: exception window: alpha-1's 7d window is 96% used
-herdr-draft create: nothing was created. A class does not decide this: ask a person, then repeat the command with --accept window
+herdr-draft create: nothing was created. A class does not decide this: ask a person, then repeat the command with --accept window=alpha-1
 ```
 
 Ask with `AskUserQuestion`, once, about every exception printed: each
 reason word for word, and two answers, go ahead as it stands or create
 nothing. `skill accounts` says what else a question about each one may
-offer. On a yes, repeat the dry run with each exception named:
-`--accept window`, `--accept window,extra-args`, or the flag twice. A
+offer. On a yes, repeat the dry run with each exception named, as stderr
+printed it:
+`--accept window=alpha-1`, `--accept window=alpha-1,extra-args`, or the flag twice. A
 refused dry run printed no report, so this is the first one you read, and
-its `policy.exceptions` lists what was accepted. Then create with the same
+its `policy.exceptions` lists what was accepted, of what fired again: when
+the dry pick is now another account, a window you accepted is not on it,
+and that does not mean the yes was dropped. Then create with the same
 `--accept`. On a no, create nothing.
 
 **Never pass `--accept` unasked.** A yes covers the exceptions it was
 asked about and no others: if the repeated command prints a new one, ask
 about that one.
 
+**A yes to `window` is about one account.** `window=alpha-1` lets
+alpha-1's window through and no other account's, which is why stderr
+prints it that way and why you copy it. If the picker then hands out
+another account whose own window fires, `create` refuses again and names
+that one: ask about it, and on a yes pass the value stderr prints. It is
+the whole value: every yes you already passed, then the new one
+(`--accept window=alpha-1,window=beta-2`), so copy it and drop nothing.
+Each refusal is its own question, and a no ends it. A create refused
+after its pick has spent that pick, and stderr says so. Say in the
+question what a yes buys: that
+account's window is let through if the picker hands it out again, and the
+picker may still pick another. Where the picker chooses the
+account, a bare `--accept window` is refused with exit 2. Do not pin
+`--account` to hold the session to the account you asked about: that
+skips the picker, and with it the picker's own judgement of the pick, so
+a fable class can start on fable where the picker's route starts opus.
+An account the user names as their answer is theirs to pin: pass it as
+`--account NAME`, and its own window, if nearly out, is asked about too.
+
 **The create can exit 6 after a clean dry run.** With an account picker
 the real pick can be another account, and that account's window can be the
-one at 95%. stderr then says the pick is spent. Ask the same way.
+one at 95%. stderr then says the pick is spent. Ask the same way. That
+account is one you have not seen launch: probe it (section 5) before you
+repeat the command, and best before you ask, since a refused launch
+settles the question.
 
 **With nobody to ask, stop and report the reasons.** A scheduled or
 headless run has no person behind it. That is what exit 6 is for: a class
@@ -209,9 +227,39 @@ declines what it does not decide, where an agent would have guessed.
 **The permission ceiling still binds** (section 5). Every built-in class
 starts in `auto`, so unless `auto` is your own mode, pass the mode you
 are running under as `--permission-mode` beside the class: `acceptEdits`
-from `acceptEdits`, `plan` from `plan`. A flag beside a class wins.
+from `acceptEdits`, `plan` from `plan`. A flag beside a class lowers its
+mode and never raises it. Where the user's `[policy]` holds a class below
+your mode, `create` refuses your flag with exit 2 and says so: leave the
+flag off, and the class's own mode stands. `--permission-mode inherit`
+beside a class is refused the same way. Leave the flag off for that
+refusal alone. Exit 2 is also what a mode `create` does not take gets, as
+when yours is `default` or `dontAsk`: leaving the flag off then would
+start the class in `auto`, above you, so pass `manual`.
 Section 5's "who decides first" is for choosing a mode with no class; it
 does not pick the flag here.
+
+**`--no-worktree` binds a class too.** With `--no-worktree`, pass `plan`
+beside it, or `manual` if it reports to you, unless the session has that
+checkout to itself (`skill placement`). Which of the two follows who
+answers it, not which flags the command ends up with: a session that
+reports to you gets `manual` even where `--worker` was refused for want
+of a `[worker] mark_cmd` and dropped (section 6). `plan` is for a session
+the user will be at: it stops with its plan for their approval, which is
+why it is never a worker, and with nobody at its pane it waits there for
+good. `manual` is for one that reports to you: it reads freely and
+stops at an edit, or a command its own settings do not allow, and nobody
+answers that prompt. So tell it in its brief to work by reading and to
+leave its result as its last message, and tell the user what it cannot
+do. A class's `auto` is for specified work in a checkout
+of its own, and nothing in `create` holds a class to one: `--class
+reviewer --no-worktree` starts in `auto` in the checkout you are working
+in. So the rule section 5 gives every `--no-worktree` session is not the
+class's to lift. A checkout the session has to itself is the `placement`
+reference's "work on a branch that exists", and the directory your own
+successor takes over from you. A class session that has to run
+unattended therefore gets a worktree: a review starts in one cut from the
+pull request's branch. When the user said not to make one, do as they
+said, and say in your report what the session cannot do for it.
 
 An unknown class exits 2 and lists the classes the table holds. Pick from
 that list, or use the flow below.

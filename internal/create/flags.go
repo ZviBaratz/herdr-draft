@@ -90,8 +90,9 @@ type request struct {
 	// behind it.
 	settings string
 
-	// accept is --accept (policy spec §7): the exceptions a person said yes
-	// to, which `create --class` would otherwise refuse on.
+	// accept is --accept (policy spec §7) as written: the exceptions a
+	// person said yes to, which `create --class` would otherwise refuse on.
+	// acceptances reads it.
 	accept exceptionNames
 
 	// options holds one value per agent session option any kind declares,
@@ -105,7 +106,8 @@ type request struct {
 }
 
 // exceptionNames is --accept's value: the names of the spawn policy's
-// exceptions, comma-separated in one flag or the flag repeated.
+// exceptions, comma-separated in one flag or the flag repeated. A window's
+// may carry the account the yes was about, as `window=alpha-1`.
 type exceptionNames []string
 
 // exceptionNameSeparator divides the names in one --accept.
@@ -120,12 +122,28 @@ func (names *exceptionNames) String() string {
 }
 
 // Set adds the names one --accept carries. Whether each names an exception
-// is validate's to say, with the list of those that do.
+// is validate's to say (policy.ParseAcceptance), with the list of those
+// that do.
 func (names *exceptionNames) Set(value string) error {
 	for name := range strings.SplitSeq(value, exceptionNameSeparator) {
 		*names = append(*names, strings.TrimSpace(name))
 	}
 	return nil
+}
+
+// acceptances is --accept, read: each exception a person said yes to, with
+// the account a yes about a window named. validate has already refused a
+// value that does not parse, so one that fails here accepts nothing.
+func (r request) acceptances() []policy.Acceptance {
+	accepted := make([]policy.Acceptance, 0, len(r.accept))
+	for _, written := range r.accept {
+		acceptance, err := policy.ParseAcceptance(written)
+		if err != nil {
+			continue
+		}
+		accepted = append(accepted, acceptance)
+	}
+	return accepted
 }
 
 // createUsage is `herdr-draft create --help`. Hand-written rather than
@@ -199,7 +217,10 @@ flags:
                      coordinator, design, critical, routine, reviewer or
                      mechanical, or one config.toml's [policy.class.<name>]
                      adds or changes. It supplies the three session options
-                     above, and any of them given as a flag still wins.
+                     above, and any of them given as a flag still wins,
+                     but for one: a --permission-mode beside a class lowers
+                     its mode and never raises it. One more permissive than
+                     the class's own, or inherit, is refused (exit 2).
                      --json's policy names the class and where its values
                      came from, and provenance reads "policy" for each
                      option it set. Claude only; an unknown class is refused.
@@ -221,7 +242,10 @@ flags:
                                    argument beside the session's options
   --accept NAMES     go ahead on the exceptions named, comma-separated or
                      the flag repeated, after a person said yes: window,
-                     machine, extra-args. Only with --class. A caller with
+                     machine, extra-args. window=ACCOUNT is a yes about
+                     that account's window alone, which is how a refusal
+                     prints it, and the only form taken where the account
+                     picker chooses. Only with --class. A caller with
                      nobody to ask never passes it
   --settings FILE    a Claude Code settings file this session alone is
                      started with, as claude's own --settings FILE after
@@ -413,13 +437,13 @@ func (r request) validate() error {
 		return fmt.Errorf("--class needs a class of the spawn policy's table, such as routine")
 	}
 	if r.set["accept"] {
-		knownExceptions := strings.Join(policy.ExceptionNames(), ", ")
-		for _, name := range r.accept {
-			if !policy.IsException(name) {
-				return fmt.Errorf("unknown --accept %q: the exceptions are %s", name, knownExceptions)
+		for _, written := range r.accept {
+			if _, err := policy.ParseAcceptance(written); err != nil {
+				return err
 			}
 		}
 		if !r.set["class"] {
+			knownExceptions := strings.Join(policy.ExceptionNames(), ", ")
 			return fmt.Errorf("--accept goes with --class: only a class refuses on an exception (%s)", knownExceptions)
 		}
 	}

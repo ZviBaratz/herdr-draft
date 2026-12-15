@@ -22,6 +22,8 @@ you are doing right now.
   RSNA L94` is cut to `Follow-up on the review comments`, and what it was
   about is gone.
 - `--branch NAME` names the branch. Left off, it is derived from the title.
+  Where the repository has its own rule for branch names (its `CLAUDE.md`
+  or contributing guide says), pass a name that follows it.
   With a worktree, a name git cannot use as a branch, or one with
   whitespace at either end, is refused with exit 2 and nothing created. So
   is an empty `--branch`: leave the flag off instead.
@@ -114,7 +116,7 @@ directory has to exist before the dry run:
 
 The session has that checkout to itself, so it may edit, and section 5's
 "every `--no-worktree` session" does not mean this one: choose its mode as
-for a worktree session.
+for a worktree session, and a class keeps its own mode there.
 
 **4. Say in the brief** that the checkout is already on the branch, and
 whether the agent may push it. If neither the user nor the repository's
@@ -200,7 +202,7 @@ Pass `--machine local` when the session needs **this** machine:
 names, and nothing else: a saved machine they never configured is refused
 (exit 2), deliberately. Do not go looking for others.
 
-A session on another machine differs from a local one in four ways, so
+A session on another machine differs from a local one in five ways, so
 plan the handoff for them:
 
 - **It sees only what is pushed.** Its worktree is cut on that machine,
@@ -214,6 +216,13 @@ plan the handoff for them:
   and `--workspace` are refused with another machine (exit 2).
 - **It uses that machine's own login.** There is no `--account` there
   (section 5).
+- **It cannot report to you.** `--worker` is refused there, and so is
+  `--settings`. It has none of this machine's memory, hooks or tools
+  either. So a session that has to report to you, or that needs any of
+  those, starts here though the user's config routes its project
+  elsewhere: pass `--machine local`, and `--account` where the user pins
+  accounts. Beside a class that is the `machine` exception, so it is
+  asked about (section 7) and never accepted unasked.
 - **Its pane is on that machine.** herdr's sidebar lists it under the
   machine's name. A dialog it stops on, Claude's trust prompt for a new
   worktree included, is answered there.

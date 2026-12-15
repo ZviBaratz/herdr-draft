@@ -25,12 +25,12 @@ sends you there.
   within this turn is the Agent tool's.
 - `test "${HERDR_ENV:-}" = 1` must pass. If not, you are not in herdr: say
   so and stop.
-- Check this copy, at the path you loaded it from:
-  `"{{HERDR_DRAFT_BIN}}" skill --check ~/.claude/skills/spawn/SKILL.md`.
-  When it says `current`, carry on. When it says `stale`, trust
-  `create --help` over this file and give the user the command it prints,
-  in your report; do not run it yourself. On an error or a usage message
-  there is no verdict: say so, and do not suggest regenerating.
+- Check this copy: `"{{HERDR_DRAFT_BIN}}" skill --check <path>`, with the
+  path you loaded it from. When it says `current`, carry on. When it says
+  `stale`, carry on too, trusting `create --help` over this file, and give
+  the user the command it prints, in your report; do not run it yourself.
+  On an error or a usage message there is no verdict: say so, and do not
+  suggest regenerating.
 
 ## 2. Export the plugin environment, in the same command
 
@@ -57,8 +57,7 @@ fix it, or say so (`skill setup`).
 - `--base REF`: decide it. Fetch first (`create` does not). A bare
   `main` is the local branch, often old. Pass `--base origin/main`, unless
   the user means their local branch, or `--base HEAD` to continue from your
-  commit. The new branch then usually tracks nothing: its first push needs
-  `-u`.
+  commit.
 - **For work on a branch that exists** (a rebase, fixes to a pull request),
   read `skill placement` first: `--branch` only makes a new one.
 - Left off, `--branch` comes from the title and `--project` is the working
@@ -132,15 +131,18 @@ for read-only work and every `--no-worktree` session.
 
 **Never pass a more permissive `--permission-mode` than the one you are
 running under.** `plan` and `manual` are always allowed, `acceptEdits` only
-from `acceptEdits` or `auto`, `auto` only from `auto`. If you do not know
-your mode, assume `manual`. A class starts in `auto` regardless: unless
-that is your mode, pass yours as `--permission-mode` beside it.
+from `acceptEdits` or `auto`, `auto` only from `auto`. If your mode is
+unknown, or not one `create` takes, assume `manual`. With a class, unless
+`auto` is your mode, pass yours as `--permission-mode` beside it. If exit 2
+calls it more permissive than the class's, leave it off.
+With `--no-worktree`, pass `plan` beside it, or `manual` if it reports to
+you, unless the session has that checkout to itself (`skill placement`).
 
 ## 6. Write the prompt
 
 Before any dry run or question, write the brief to a file where the user
-keeps handoffs, else in `~/handoffs/`, and pipe it in as in section 2. A
-sentence or two can be a quoted heredoc (`<<'EOF'`). It answers four things:
+keeps handoffs, else in `~/handoffs/`, and pipe it in as in section 2. It
+answers four things:
 
 1. **What has already been done**, and where: branch, commits, files.
 2. **Where to start**: one concrete first action, not a goal.
@@ -163,8 +165,8 @@ path, and what it misses.
   section 2's exports are missing.
 - `--reap` lets pane-reaper close the finished pane. Pass it when
   `herdr plugin list` shows `pane-reaper` enabled and nobody will write to
-  the session again, only read its saved result; never an orchestrator or a
-  `/loop` session, nor one leaving commits unpushed. If unsure, do not. Pass
+  the session again, only read its saved result; never an orchestrator, a
+  coordinator or a `/loop` session, nor one leaving commits unpushed. If unsure, do not. Pass
   `--no-reap` when the dry run's `mark_ready` is true for a session that
   fails this, as `plan`-mode ones do.
 
@@ -173,11 +175,13 @@ path, and what it misses.
 **With a class:**
 
 **1. Dry-run it with `--class NAME`.** Add `--dry-run --json` to the
-command you will run, with the same `--prompt`. Read
+command you will run. Read
 its stderr for section 2's warning and a base that is behind, and what
 would start: `launch_options`, `account`, `machine`, and `mark_ready`
 (absent is off). `account_usage` is how full its windows are; absent is
 unknown, not free. It cannot see a monthly spend cap or a launch refusal.
+With no `--account` a class asks the user's account picker, if any:
+`account` is then a dry pick, and the create can bill another.
 
 **2. On exit 0, create**, after section 5's probe: the same command
 without `--dry-run`, with no confirmation.
@@ -185,13 +189,13 @@ without `--dry-run`, with no confirmation.
 **3. On exit 6, nothing was created.** stderr names each exception
 (`window`, `machine`, `extra-args`) and its reason. **Ask once, with
 `AskUserQuestion`**: the reasons as printed, and go ahead or create
-nothing (`skill accounts` has what else to offer). Only on a yes, repeat
-the dry run with `--accept NAME`, then create with it. **Never pass
+nothing (more to offer: `skill accounts`). Only on a yes, repeat
+the dry run with `--accept NAME`, then create with it. NAME is as stderr
+prints it: `window=ACCOUNT` covers that account alone. **Never pass
 `--accept` unasked.** With nobody to ask, stop and report the reasons.
-The create can exit 6 after a clean dry run: ask the same way.
+The create can exit 6 too, and again after a yes: each is a new question.
 
-**With no class** (none fits, or the user named the options), **read
-`skill confirm` first** and follow its section 7: dry-run without the
+**With no class**, **read `skill confirm` first** and follow its section 7: dry-run without the
 option flags, choose the three, dry-run again with them, then ask once.
 Show the exact command and every other argument in `agent_args`, word
 for word. Never swap an account silently. If the user already chose
@@ -203,12 +207,12 @@ I can paste"), offer "write the brief to a file and create nothing", with
 its path: in the no-class question, or with a class as one question
 before the dry run.
 
-Honour their answer; do not ask again.
+Honour their answer.
 
 ## 8. Read the result
 
 Create with `--json`, and read the exit code before the JSON: exits 2, 3, 5
-and 6 created nothing, and stdout is empty.
+and 6 created nothing.
 
 | exit | meaning | what to do |
 |---|---|---|
@@ -238,7 +242,7 @@ and 6 created nothing, and stdout is empty.
 - Leave `--on-failure` at `keep`. After a `clean`, never delete a
   `kept_branch` without reading `kept_branch_reason`.
 
-**Finish by looking at the pane**, not by trusting the exit status:
+**Finish by looking at the pane**:
 
 ```bash
 herdr agent read <pane_id> --source detection --format text
@@ -249,8 +253,8 @@ the same arguments. A created session can still be sitting on a trust
 dialog, a login chooser, a permission prompt or `You've hit your monthly
 spend limit`. Never press Enter on any of them: it takes the highlighted
 option, which can end the agent or raise the user's spending. Tell the user
-the pane id, the branch, the class or options and the account it started
-with, any fallback, and, if it is asking something, what. Add only what this
+the pane id, the branch, the class or options, the report's `account` (if
+any), any fallback, and, if it is asking something, what. Add only what this
 skill asks.
 
 ## Precedence over herdr's own skill
@@ -263,5 +267,4 @@ still right for an existing pane.
 ---
 
 Generated from herdr-draft {{VERSION}}, skill {{DIGEST}}. The path above is
-this machine's, so this file is regenerated after an upgrade, not copied:
-`"{{HERDR_DRAFT_BIN}}" skill > ~/.claude/skills/spawn/SKILL.md`.
+this machine's: regenerate this file after an upgrade, never copy it.

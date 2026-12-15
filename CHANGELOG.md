@@ -46,7 +46,15 @@ for why a heading here may read `unreleased`.
   not call eligible), `machine` (a `--machine` other than the configured
   one) and `extra-args` (an `[agents.extra_args]` argument reaching the
   agent beside the session's options). `--accept NAME` goes ahead once a
-  person has said yes; a dry run exits the same way (#431).
+  person has said yes; a dry run exits the same way. A yes to `window` is
+  about one account: the refusal prints `--accept window=ACCOUNT`, another
+  account's full window is refused again, and where the account picker
+  chooses, a bare `--accept window` is refused. A refusal after a yes prints
+  the whole value to repeat with, each yes already given and then the new
+  one. A `--permission-mode` beside a class lowers its mode and never
+  raises it: one more permissive than the class's own, or `inherit`, is
+  exit 2, and `create --help` says so. A window below 100% no longer prints
+  as "100% used" (#431).
 - **`create` refuses an account that has not trusted the folder.** A session
   `create` starts has nobody to answer Claude Code's folder-trust question,
   so it stopped there with an empty pane, after the worktree and the pane
@@ -178,7 +186,25 @@ for why a heading here may read `unreleased`.
   is only when it is a whole brief; otherwise the agent leaves it unedited
   and writes a brief that points to it. And `--reap` goes to a session
   nobody will write to again, when `herdr plugin list` shows pane-reaper
-  enabled. Regenerate an installed skill after upgrading (#431).
+  enabled. A brief now also says that nothing is pushed unless you or the
+  repository's rules allow it, and the agent's report names the branch.
+  Regenerate an installed skill after upgrading (#431).
+- **The `/spawn` skill closes what a class left open.** It says that a
+  class with no `--account` asks your account picker, so the account a dry
+  run names is a dry pick and the create can bill another. After a yes to a
+  `window` exception it passes the `--accept window=ACCOUNT` that `create`
+  printed, so the yes covers the account you were asked about. A class
+  beside `--no-worktree` starts in `plan`, or in `manual` when it reports
+  to the agent that started it, unless the session has that checkout to
+  itself, in the same words in the skill and its reference, which used to
+  disagree. A `--permission-mode` that `create` refuses as more permissive
+  than the class's is left off, a mode `create` does not take is passed as
+  `manual`, and a refusal after a yes is a new question. A brief is a file
+  however short it is. A coordinator is
+  never given `--reap`, a stale copy no longer stops a spawn, and a session
+  that has to report to the agent starts on this machine though the project
+  is routed elsewhere.
+  Regenerate an installed skill after upgrading (#431).
 - **A new space's tab keeps its number again.** A `new space` or worktree
   session no longer renames the space's only tab after its title. herdr's
   sidebar shows a tab's name whenever the tab has one of its own, even when

@@ -111,6 +111,11 @@ func configuredMachineRef(ctx context.Context, cfg config.Config, t tiers, deps 
 	return machineRefOf(choice)
 }
 
+// errAcceptNamesNoAccount refuses `--accept window` where the account picker
+// chooses the session's account.
+var errAcceptNamesNoAccount = errors.New("--accept window names no account, and the account picker chooses this session's: " +
+	"a yes is about one account's window, so write it as the refusal printed it, --accept window=ACCOUNT")
+
 // applyClassPolicy is the seat rule and the exceptions for a create that
 // named a class, and then the account pick. It returns false, with the exit
 // code, when the create stops here.
@@ -129,11 +134,21 @@ func configuredMachineRef(ctx context.Context, cfg config.Config, t tiers, deps 
 // The real pick is judged again, because the picker may answer differently
 // the second time. A marked model falls back on the seat it picked, with no
 // second pick. A window exception that appears only then still refuses, and
-// says the pick is spent: the protocol has no verb for handing one back.
+// says the pick is spent: the protocol has no verb for handing one back. So
+// does the window of another account than a yes named (`--accept
+// window=ACCOUNT`): a person was asked about one account's window, and the
+// picker may hand out another's.
 func applyClassPolicy(ctx context.Context, resolved *resolution, req request, deps Deps, cl *clauthOnce, trust *trustCheck) (int, bool) {
 	stderr := deps.stderr()
 	in := resolved.input
 	accountSource := accountPicker(resolved.tiers.cfg, deps)
+	acceptances := req.acceptances()
+	// A yes is about one account's window, and here the picker chooses the
+	// account, twice: a yes that names none would cover whichever it hands
+	// out. Refused before anything is read, as the usage error it is.
+	if in.AccountPin == clauthAuto && policy.AcceptsAnyAccountsWindow(acceptances) {
+		return refuse(stderr, errAcceptNamesNoAccount), false
+	}
 
 	reading, err := readSeat(ctx, *resolved, in, accountSource, deps, cl)
 	if err != nil {
@@ -166,9 +181,9 @@ func applyClassPolicy(ctx context.Context, resolved *resolution, req request, de
 	}
 
 	fired := firedExceptions(*resolved, req, in, reading)
-	refused, accepted := policy.SplitAccepted(fired, req.accept)
+	refused, accepted := policy.SplitAccepted(fired, acceptances)
 	if len(refused) > 0 {
-		return refuseExceptions(stderr, refused, ""), false
+		return refuseExceptions(stderr, refused, acceptances, ""), false
 	}
 	resolved.accepted = accepted
 
@@ -194,9 +209,9 @@ func applyClassPolicy(ctx context.Context, resolved *resolution, req request, de
 			}
 			var windowOnPick *policy.Exception
 			if windowException, fires := windowExceptionOf(spentReading); fires {
-				refusedNow, _ := policy.SplitAccepted([]policy.Exception{windowException}, req.accept)
+				refusedNow, _ := policy.SplitAccepted([]policy.Exception{windowException}, acceptances)
 				if len(refusedNow) > 0 {
-					return refuseExceptions(stderr, refusedNow, pick.Profile), false
+					return refuseExceptions(stderr, refusedNow, acceptances, pick.Profile), false
 				}
 				windowOnPick = &windowException
 			}
@@ -454,18 +469,21 @@ func withWindowExceptionOfPick(accepted []policy.Exception, windowOnPick *policy
 // refuseExceptions prints why a create --class stopped on exceptions nobody
 // accepted, and returns ExitException: one line an exception, then what to
 // do. spentPick names the account of a pick already made when the exception
-// appeared, "" when nothing was spent.
-func refuseExceptions(stderr io.Writer, refused []policy.Exception, spentPick string) int {
-	names := make([]string, 0, len(refused))
+// appeared, "" when nothing was spent. The --accept it prints names a
+// window's account (policy.Exception.AcceptValue), so the yes a person gives
+// to this refusal covers the account this refusal named. It is the whole
+// value to repeat with: alreadyAccepted, what --accept carried into this
+// run, comes first, so copying it drops no earlier yes.
+func refuseExceptions(stderr io.Writer, refused []policy.Exception, alreadyAccepted []policy.Acceptance, spentPick string) int {
 	for _, exception := range refused {
 		fmt.Fprintf(stderr, "herdr-draft create: exception %s: %s\n", exception.Name, exception.Reason)
-		names = append(names, exception.Name)
 	}
+	acceptValues := policy.AcceptValuesToRepeatWith(alreadyAccepted, refused)
 	nothingCreated := "nothing was created"
 	if spentPick != "" {
 		nothingCreated += ", and the account picker's pick of " + spentPick + " is spent"
 	}
-	acceptFlag := "--accept " + strings.Join(names, ",")
+	acceptFlag := "--accept " + strings.Join(acceptValues, exceptionNameSeparator)
 	fmt.Fprintf(stderr, "herdr-draft create: %s. A class does not decide this: ask a person, then repeat the command with %s\n", nothingCreated, acceptFlag)
 	return ExitException
 }

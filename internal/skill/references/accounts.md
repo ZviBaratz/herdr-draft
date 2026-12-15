@@ -117,7 +117,9 @@ for; the user's `[policy]` can change one or add its own. The class
 supplies the model, the effort and the mode; `policy` in the report names
 it, and `provenance` reads `policy` for each option it set. An option flag
 beside it still wins: pass your own `--permission-mode` when the class's
-mode is more permissive than yours. An unknown class exits 2 and lists the
+mode is more permissive than yours. It only ever lowers the class's mode:
+one more permissive than the class's own is refused with exit 2, and then
+you leave it off. An unknown class exits 2 and lists the
 known ones.
 
 A class is the user's own decision about that kind of work, made once.
@@ -128,7 +130,9 @@ stretch a row to avoid a question. A task no row describes, or options
 the user named themselves, take section 7's flow for no class.
 
 A class with no `--account` asks the user's account picker when one is
-configured. A fable class starts on fable only where the account shows it
+configured. The dry run's `account` is then the picker's dry pick, which
+spends nothing, and the create's real pick can be another account: probe
+the dry pick, and report the account the create names. A fable class starts on fable only where the account shows it
 inside plan limits; anywhere else it starts opus at `xhigh`, and
 `policy.fallback` says why. That is not a failure: report it.
 
@@ -138,7 +142,12 @@ and only on a yes repeat the dry run, and then the create, with
 `--accept NAME`. Never pass `--accept` unasked. What the question says
 for each:
 
-- `window`: the reason names the account, the window and how full it is.
+- `window`: the reason names the account, and then either the window and
+  how full it is, or that the account picker chose the account with a
+  reservation (`as fallback, not as eligible`) and the picker's own
+  words for why. That second kind names no window. Going ahead is
+  `--accept window=ACCOUNT`, as stderr prints it: the yes is about that
+  account alone (`skill confirm`).
   A refused dry run prints no report, so `clauth status --json` is where
   to read when the window resets: add it. Beside going ahead, the answers a window has are another account
   (`--account NAME`; section 7 below says which are candidates) and
@@ -218,7 +227,8 @@ command, and bash can put a file's name in its place.
   command, so pick it only when the user will be at the pane to answer.
   The ceiling below applies to both.
 - `plan` or `manual` for read-only work, which covers every
-  `--no-worktree` session (section 3).
+  `--no-worktree` session (section 3), with a class or without one,
+  unless the session has that checkout to itself (`skill placement`).
 
 **Never pass a more permissive `--permission-mode` than the one you are
 running under.** `plan` and `manual` are always allowed. `acceptEdits` is

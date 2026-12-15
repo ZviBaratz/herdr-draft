@@ -181,9 +181,15 @@ func TestSkillsSelfCheckAcceptsItself(t *testing.T) {
 	const bin, version, installed = "/x/bin/herdr-draft", "0.0.0-test", "/home/u/.claude/skills/spawn/SKILL.md"
 	doc := skill.Render(bin, version)
 
-	cmd := `"` + bin + `" skill --check ~/.claude/skills/spawn/SKILL.md`
+	// The path is the reader's own: a copy is loaded from wherever its
+	// account keeps skills, which is not always ~/.claude, so the document
+	// names the argument and says which path fills it.
+	cmd := `"` + bin + `" skill --check <path>`
 	if !strings.Contains(doc, cmd) {
 		t.Fatalf("the document no longer tells its reader to run %s -- if the self-check moved, move this test with it", cmd)
+	}
+	if want := "path you loaded it from"; !strings.Contains(strings.Join(strings.Fields(doc), " "), want) {
+		t.Errorf("the document names <path> and never says which path: want %q", want)
 	}
 
 	var stdout, stderr strings.Builder

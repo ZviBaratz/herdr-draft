@@ -144,7 +144,7 @@ func TestSkillAsksOnlyOnAnException(t *testing.T) {
 			inOrder: []pinnedPhrase{
 				{"the question carries the agent's summary and no way to say no", "the reasons as printed, and go ahead or create nothing"},
 				{"it passes `--accept` whatever the answer was", "Only on a yes, repeat the dry run with `--accept NAME`, then create with it."},
-				{"a create that exits 6 is retried with `--accept` and no question", "The create can exit 6 after a clean dry run: ask the same way."},
+				{"a create that exits 6 is retried with `--accept` and no question", "The create can exit 6 too, and again after a yes: each is a new question."},
 			},
 		},
 		{

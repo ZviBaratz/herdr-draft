@@ -44,6 +44,104 @@ func IsException(name string) bool { return slices.Contains(ExceptionNames(), na
 type Exception struct {
 	Name   string
 	Reason string
+	// Account is the account a window exception is about, "" for the other
+	// exceptions and for a window on a seat nobody could name.
+	Account string
+}
+
+// acceptanceAccountSeparator divides an exception's name from the account a
+// yes was about, in one --accept value: `window=alpha-1`.
+const acceptanceAccountSeparator = "="
+
+// Acceptance is one exception a person said yes to, as --accept names it.
+type Acceptance struct {
+	// Name is the exception's name.
+	Name string
+	// Account is the account the yes was about, "" for a yes that named
+	// none. Only a window exception is about an account.
+	Account string
+}
+
+// ParseAcceptance reads one --accept value: an exception's name, or
+// `window=ACCOUNT` for a yes about one account's window. An account is
+// refused beside any other name, since no other exception is about one.
+func ParseAcceptance(value string) (Acceptance, error) {
+	name, account, hasAccount := strings.Cut(value, acceptanceAccountSeparator)
+	if !IsException(name) {
+		knownExceptions := strings.Join(ExceptionNames(), ", ")
+		return Acceptance{}, fmt.Errorf("unknown --accept %q: the exceptions are %s", value, knownExceptions)
+	}
+	if !hasAccount {
+		return Acceptance{Name: name}, nil
+	}
+	if name != ExceptionWindow {
+		return Acceptance{}, fmt.Errorf("--accept %s names no account: only %s is about one, as %s", name, ExceptionWindow, windowOfAccount("ACCOUNT"))
+	}
+	if account == "" {
+		return Acceptance{}, fmt.Errorf("--accept %q names no account: write it as %s", value, windowOfAccount("ACCOUNT"))
+	}
+	return Acceptance{Name: name, Account: account}, nil
+}
+
+// windowOfAccount is the --accept value for a yes about account's window.
+func windowOfAccount(account string) string {
+	return ExceptionWindow + acceptanceAccountSeparator + account
+}
+
+// AcceptValue is the --accept value that accepts this exception and no
+// other: a window exception's names its account, so a yes about one
+// account's window does not let another account's through.
+func (e Exception) AcceptValue() string {
+	if e.Name == ExceptionWindow && e.Account != "" {
+		return windowOfAccount(e.Account)
+	}
+	return e.Name
+}
+
+// value is the --accept value that says this yes again.
+func (a Acceptance) value() string {
+	if a.Account != "" {
+		return windowOfAccount(a.Account)
+	}
+	return a.Name
+}
+
+// AcceptValuesToRepeatWith is every --accept value the command a refusal
+// asks for must carry: each yes already given, once and in the order given,
+// then each exception refused now. A refusal that printed the new values
+// alone left its reader to guess whether they join the earlier ones or
+// replace them, and an account picker can hand out the first account again.
+func AcceptValuesToRepeatWith(alreadyGiven []Acceptance, refused []Exception) []string {
+	values := make([]string, 0, len(alreadyGiven)+len(refused))
+	for _, acceptance := range alreadyGiven {
+		if given := acceptance.value(); !slices.Contains(values, given) {
+			values = append(values, given)
+		}
+	}
+	for _, exception := range refused {
+		if needed := exception.AcceptValue(); !slices.Contains(values, needed) {
+			values = append(values, needed)
+		}
+	}
+	return values
+}
+
+// covers reports whether this yes is about exception: the same name, and
+// the same account when the yes named one.
+func (a Acceptance) covers(exception Exception) bool {
+	if a.Name != exception.Name {
+		return false
+	}
+	return a.Account == "" || a.Account == exception.Account
+}
+
+// AcceptsAnyAccountsWindow reports whether accepted holds a yes to a window
+// that names no account. Where an account picker chooses the session's
+// account, such a yes would cover whichever account the picker hands out.
+func AcceptsAnyAccountsWindow(accepted []Acceptance) bool {
+	return slices.ContainsFunc(accepted, func(acceptance Acceptance) bool {
+		return acceptance.Name == ExceptionWindow && acceptance.Account == ""
+	})
 }
 
 // UsageWindow is one usage window that limits the session's model on the
@@ -69,13 +167,13 @@ func WindowException(account string, limiting []UsageWindow, reservation, reserv
 	}
 	for _, window := range limiting {
 		if window.UtilizationPct >= WindowExceptionPct {
-			reasons = append(reasons, fmt.Sprintf("%s's %s is %s used", account, windowName(window.Label), wholePercent(window.UtilizationPct)))
+			reasons = append(reasons, fmt.Sprintf("%s's %s is %s used", account, windowName(window.Label), WholePercent(window.UtilizationPct)))
 		}
 	}
 	if len(reasons) == 0 {
 		return Exception{}, false
 	}
-	return Exception{Name: ExceptionWindow, Reason: strings.Join(reasons, "; ")}, true
+	return Exception{Name: ExceptionWindow, Reason: strings.Join(reasons, "; "), Account: account}, true
 }
 
 // MachineRef is one machine as ExceptionMachine compares it: ID is what
@@ -111,10 +209,14 @@ func ExtraArgsException(leftover []string) (Exception, bool) {
 }
 
 // SplitAccepted divides the exceptions that fired into those the caller did
-// not accept, which refuse the create, and those it did.
-func SplitAccepted(fired []Exception, acceptedNames []string) (refused, accepted []Exception) {
+// not accept, which refuse the create, and those it did. A yes that named
+// an account accepts that account's window and no other.
+func SplitAccepted(fired []Exception, acceptances []Acceptance) (refused, accepted []Exception) {
 	for _, exception := range fired {
-		if slices.Contains(acceptedNames, exception.Name) {
+		isAccepted := slices.ContainsFunc(acceptances, func(acceptance Acceptance) bool {
+			return acceptance.covers(exception)
+		})
+		if isAccepted {
 			accepted = append(accepted, exception)
 			continue
 		}

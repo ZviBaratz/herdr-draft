@@ -186,7 +186,8 @@ func TestSkillQuotesTheRefusalAsCreatePrintsIt(t *testing.T) {
 		t.Fatalf("a window at %d%% is no exception, so the reference's example is of nothing create prints", refusalExampleUtilizationPct)
 	}
 	var printed bytes.Buffer
-	if code := refuseExceptions(&printed, []policy.Exception{exception}, ""); code != ExitException {
+	var noEarlierYes []policy.Acceptance
+	if code := refuseExceptions(&printed, []policy.Exception{exception}, noEarlierYes, ""); code != ExitException {
 		t.Fatalf("refuseExceptions returned %d, want %d", code, ExitException)
 	}
 

@@ -131,7 +131,7 @@ func TestSkillSaysWhenAClassAsks(t *testing.T) {
 				// A scheduler, or a worker with no person behind it.
 				"With nobody to ask, stop and report",
 				// The real pick can differ from the dry pick (policy spec §6).
-				"The create can exit 6 after a clean dry run",
+				"The create can exit 6 too, and again after a yes",
 			},
 			order: []string{
 				"**Name the class of work, and pass `--class NAME`**",
@@ -153,7 +153,7 @@ func TestSkillSaysWhenAClassAsks(t *testing.T) {
 			want: []string{
 				"`policy.exceptions`",
 				// Several exceptions print together and each is named.
-				"`--accept window,extra-args`",
+				"`--accept window=alpha-1,extra-args`",
 				// What the no-class flow keeps, which left the core.
 				"No flag drops one of those arguments",
 			},

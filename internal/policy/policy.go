@@ -72,6 +72,27 @@ func classOptions(model, effort string) agentopts.Values {
 	}
 }
 
+// permissivenessOf orders the permission modes a class may hold by how much
+// the agent does without asking. `plan` and `manual` share the lowest rank:
+// neither lets the agent act unasked, so neither raises the other.
+var permissivenessOf = map[string]int{
+	"plan":        0,
+	"manual":      0,
+	"acceptEdits": 1,
+	classAutoMode: 2,
+}
+
+// IsWithinCeiling reports whether the permission mode `mode` is shown to let
+// an agent do no more unasked than `ceilingMode`. It is true on positive
+// evidence only: a mode this package does not rank, and no mode at all, are
+// not shown to be within anything, so a caller holding a ceiling refuses
+// them.
+func IsWithinCeiling(mode, ceilingMode string) bool {
+	modeRank, isModeRanked := permissivenessOf[mode]
+	ceilingRank, isCeilingRanked := permissivenessOf[ceilingMode]
+	return isModeRanked && isCeilingRanked && modeRank <= ceilingRank
+}
+
 // classNamePattern is what a class may be called. A name reaches a command
 // line (`--class NAME`), a TOML table header and a JSON report, so it is a
 // plain lowercase word.

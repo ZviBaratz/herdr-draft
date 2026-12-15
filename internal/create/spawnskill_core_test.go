@@ -60,7 +60,7 @@ func TestCoreHoldsTheOperativeRules(t *testing.T) {
 		{"the ceiling beside a class", "pass yours as `--permission-mode` beside it"},
 		{"a successor is no worker", "Leave it off for a session the user will talk to, every `plan`-mode session, and your own successor."},
 		{"a steered session is not reaped", "Pass `--no-reap` when the dry run's `mark_ready` is true"},
-		{"an orchestrator is not reaped", "never an orchestrator or a `/loop` session"},
+		{"an orchestrator is not reaped", "never an orchestrator, a coordinator or a `/loop` session"},
 		{"one dry run with a class", "**1. Dry-run it with `--class NAME`.**"},
 		{"usage is not a promise", "It cannot see a monthly spend cap or a launch refusal"},
 		{"a clean dry run is the go-ahead", "**2. On exit 0, create**"},

@@ -108,3 +108,32 @@ func TestValidClassName(t *testing.T) {
 		}
 	}
 }
+
+// The permission ceiling beside a class compares modes by this order, and
+// holds only what it can show: unknown is not within.
+func TestIsWithinCeiling(t *testing.T) {
+	for _, tc := range []struct {
+		mode, ceilingMode string
+		want              bool
+	}{
+		{"acceptEdits", "plan", false},
+		{"acceptEdits", "manual", false},
+		{"auto", "acceptEdits", false},
+		{"auto", "plan", false},
+		{"plan", "auto", true},
+		{"acceptEdits", "auto", true},
+		{"auto", "auto", true},
+		// Neither of the two lets an agent act unasked.
+		{"manual", "plan", true},
+		{"plan", "manual", true},
+		// A mode with no rank, and no mode at all, are not shown to be
+		// within any ceiling, the highest included.
+		{"bypassPermissions", "auto", false},
+		{"", "auto", false},
+		{"plan", "", false},
+	} {
+		if got := IsWithinCeiling(tc.mode, tc.ceilingMode); got != tc.want {
+			t.Errorf("IsWithinCeiling(%q, %q) = %v, want %v", tc.mode, tc.ceilingMode, got, tc.want)
+		}
+	}
+}
