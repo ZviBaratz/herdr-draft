@@ -2,6 +2,7 @@ package policy
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -192,5 +193,67 @@ func TestException_AcceptValue(t *testing.T) {
 		if err != nil || !acceptance.covers(tc.exception) {
 			t.Errorf("ParseAcceptance(%q) = %+v, %v; want a yes that covers %+v", tc.want, acceptance, err, tc.exception)
 		}
+	}
+}
+
+// A refusal after a yes prints the whole value to repeat with: every yes
+// already given, then what is refused now. Printing the new one alone left
+// a reader to guess whether it joins the first or replaces it (#431, row
+// 3f's tabletop), and replacing it brings the first refusal back.
+func TestAcceptValuesToRepeatWith(t *testing.T) {
+	windowOf := func(account string) Exception {
+		return Exception{Name: ExceptionWindow, Account: account}
+	}
+	for _, tc := range []struct {
+		name         string
+		alreadyGiven []Acceptance
+		refused      []Exception
+		want         []string
+	}{
+		{
+			name:    "a first refusal names what it refused",
+			refused: []Exception{windowOf("alpha-1"), {Name: ExceptionExtraArgs}},
+			want:    []string{"window=alpha-1", "extra-args"},
+		},
+		{
+			name:         "a second account's window joins the first",
+			alreadyGiven: []Acceptance{{Name: ExceptionWindow, Account: "alpha-1"}},
+			refused:      []Exception{windowOf("alpha-2")},
+			want:         []string{"window=alpha-1", "window=alpha-2"},
+		},
+		{
+			name:         "a yes to another exception is kept",
+			alreadyGiven: []Acceptance{{Name: ExceptionExtraArgs}},
+			refused:      []Exception{windowOf("alpha-1")},
+			want:         []string{"extra-args", "window=alpha-1"},
+		},
+		{
+			name: "a yes given twice is printed once",
+			alreadyGiven: []Acceptance{
+				{Name: ExceptionWindow, Account: "alpha-1"},
+				{Name: ExceptionWindow, Account: "alpha-1"},
+			},
+			refused: []Exception{windowOf("alpha-2")},
+			want:    []string{"window=alpha-1", "window=alpha-2"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := AcceptValuesToRepeatWith(tc.alreadyGiven, tc.refused)
+			if !slices.Equal(got, tc.want) {
+				t.Fatalf("AcceptValuesToRepeatWith = %q, want %q", got, tc.want)
+			}
+			// What is printed, passed back, accepts everything refused.
+			acceptances := make([]Acceptance, 0, len(got))
+			for _, value := range got {
+				acceptance, err := ParseAcceptance(value)
+				if err != nil {
+					t.Fatalf("ParseAcceptance(%q): %v", value, err)
+				}
+				acceptances = append(acceptances, acceptance)
+			}
+			if stillRefused, _ := SplitAccepted(tc.refused, acceptances); len(stillRefused) != 0 {
+				t.Errorf("the printed value %q still leaves %+v refused", got, stillRefused)
+			}
+		})
 	}
 }

@@ -248,7 +248,11 @@ each needs naming: `--accept window=alpha-1,extra-args`, or the flag twice.
 **A yes to `window` is about one account.** `window=alpha-1` lets alpha-1's
 window through and no other account's. With an account picker the real pick
 can be another account: if that one's own window fires, the create exits 6
-again, about that account. Where the picker chooses the account, a bare
+again, about that account. That refusal prints the whole value to repeat
+with, the yes already given and then the new one
+(`--accept window=alpha-1,window=beta-2`), as every refusal after an
+`--accept` does: copy it and no earlier yes is dropped. Where the picker
+chooses the account, a bare
 `--accept window` is refused (exit 2), since it would cover whichever
 account the picker hands out. With `--account` pinned it stands.
 

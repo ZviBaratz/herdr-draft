@@ -105,7 +105,8 @@ with the same exit code, so "exit 0 means the create would go ahead" stays true.
 
 As built since 2026-12-15, a yes to `window` is about one account. The refusal prints `--accept
 window=ACCOUNT`, and that yes lets through that account's window alone: where the picker then hands out another
-account whose own window fires, the create refuses again, about that one. Where the picker chooses the account,
+account whose own window fires, the create refuses again, about that one, and prints the whole value to repeat
+with: each yes already given, then the new one. Where the picker chooses the account,
 a bare `--accept window` is a usage error (exit 2); with the account pinned it stands, since there is one
 account it can be about. `policy.exceptions` names the `account` beside a window's reason. A reason never
 prints a window below 100% as "100% used", because the seat rule (§6) counts it as room left.

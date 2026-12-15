@@ -49,10 +49,11 @@ for why a heading here may read `unreleased`.
   person has said yes; a dry run exits the same way. A yes to `window` is
   about one account: the refusal prints `--accept window=ACCOUNT`, another
   account's full window is refused again, and where the account picker
-  chooses, a bare `--accept window` is refused. A `--permission-mode` beside
-  a class lowers its mode and never raises it: one more permissive than the
-  class's own, or `inherit`, is exit 2. A window below 100% no longer prints as "100%
-  used" (#431).
+  chooses, a bare `--accept window` is refused. A refusal after a yes prints
+  the whole value to repeat with, each yes already given and then the new
+  one. A `--permission-mode` beside a class lowers its mode and never
+  raises it: one more permissive than the class's own, or `inherit`, is
+  exit 2. A window below 100% no longer prints as "100% used" (#431).
 - **`create` refuses an account that has not trusted the folder.** A session
   `create` starts has nobody to answer Claude Code's folder-trust question,
   so it stopped there with an empty pane, after the worktree and the pane
@@ -192,11 +193,14 @@ for why a heading here may read `unreleased`.
   run names is a dry pick and the create can bill another. After a yes to a
   `window` exception it passes the `--accept window=ACCOUNT` that `create`
   printed, so the yes covers the account you were asked about. A class
-  beside `--no-worktree` starts in `plan` or `manual` unless the session has
-  that checkout to itself, in the same words in the skill and its
-  reference, which used to disagree. A coordinator is never given `--reap`,
-  a stale copy no longer stops a spawn, and a session that has to report to
-  the agent starts on this machine though the project is routed elsewhere.
+  beside `--no-worktree` starts in `plan`, or in `manual` when it reports
+  to the agent that started it, unless the session has that checkout to
+  itself, in the same words in the skill and its reference, which used to
+  disagree. A `--permission-mode` that `create` refuses beside a class is
+  left off, and a refusal after a yes is a new question. A coordinator is
+  never given `--reap`, a stale copy no longer stops a spawn, and a session
+  that has to report to the agent starts on this machine though the project
+  is routed elsewhere.
   Regenerate an installed skill after upgrading (#431).
 - **A new space's tab keeps its number again.** A `new space` or worktree
   session no longer renames the space's only tab after its title. herdr's

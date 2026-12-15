@@ -183,7 +183,7 @@ func applyClassPolicy(ctx context.Context, resolved *resolution, req request, de
 	fired := firedExceptions(*resolved, req, in, reading)
 	refused, accepted := policy.SplitAccepted(fired, acceptances)
 	if len(refused) > 0 {
-		return refuseExceptions(stderr, refused, ""), false
+		return refuseExceptions(stderr, refused, acceptances, ""), false
 	}
 	resolved.accepted = accepted
 
@@ -211,7 +211,7 @@ func applyClassPolicy(ctx context.Context, resolved *resolution, req request, de
 			if windowException, fires := windowExceptionOf(spentReading); fires {
 				refusedNow, _ := policy.SplitAccepted([]policy.Exception{windowException}, acceptances)
 				if len(refusedNow) > 0 {
-					return refuseExceptions(stderr, refusedNow, pick.Profile), false
+					return refuseExceptions(stderr, refusedNow, acceptances, pick.Profile), false
 				}
 				windowOnPick = &windowException
 			}
@@ -471,13 +471,14 @@ func withWindowExceptionOfPick(accepted []policy.Exception, windowOnPick *policy
 // do. spentPick names the account of a pick already made when the exception
 // appeared, "" when nothing was spent. The --accept it prints names a
 // window's account (policy.Exception.AcceptValue), so the yes a person gives
-// to this refusal covers the account this refusal named.
-func refuseExceptions(stderr io.Writer, refused []policy.Exception, spentPick string) int {
-	acceptValues := make([]string, 0, len(refused))
+// to this refusal covers the account this refusal named. It is the whole
+// value to repeat with: alreadyAccepted, what --accept carried into this
+// run, comes first, so copying it drops no earlier yes.
+func refuseExceptions(stderr io.Writer, refused []policy.Exception, alreadyAccepted []policy.Acceptance, spentPick string) int {
 	for _, exception := range refused {
 		fmt.Fprintf(stderr, "herdr-draft create: exception %s: %s\n", exception.Name, exception.Reason)
-		acceptValues = append(acceptValues, exception.AcceptValue())
 	}
+	acceptValues := policy.AcceptValuesToRepeatWith(alreadyAccepted, refused)
 	nothingCreated := "nothing was created"
 	if spentPick != "" {
 		nothingCreated += ", and the account picker's pick of " + spentPick + " is spent"

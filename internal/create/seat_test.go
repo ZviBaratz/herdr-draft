@@ -529,7 +529,9 @@ func TestException_TheConfiguredMachineIsNoException(t *testing.T) {
 }
 
 // Every exception that fired is printed in one refusal, and each needs its
-// own acceptance, in one --accept or two.
+// own acceptance, in one --accept or two. With one of two accepted, only the
+// other is named as an exception, and the value to repeat with is still the
+// whole one: the yes already given, then the one still needed.
 func TestException_SeveralAtOnce(t *testing.T) {
 	newBoth := func(t *testing.T) *harness {
 		h := newHarness(t)
@@ -553,8 +555,12 @@ func TestException_SeveralAtOnce(t *testing.T) {
 	if code := h.run(append(base, "--accept", "window=alpha-1")...); code != ExitException {
 		t.Fatalf("with one of two accepted: exit = %d, want %d", code, ExitException)
 	}
-	if strings.Contains(h.stderr.String(), "exception window: ") || !strings.Contains(h.stderr.String(), "--accept extra-args") {
-		t.Errorf("stderr should name only the exception still refused:\n%s", h.stderr)
+	stderrWithOneAccepted := strings.TrimSpace(h.stderr.String())
+	if strings.Contains(stderrWithOneAccepted, "exception window: ") || !strings.Contains(stderrWithOneAccepted, "exception extra-args: ") {
+		t.Errorf("stderr should name only the exception still refused:\n%s", stderrWithOneAccepted)
+	}
+	if !strings.HasSuffix(stderrWithOneAccepted, "--accept window=alpha-1,extra-args") {
+		t.Errorf("stderr should end with the whole value to repeat with, the yes already given first:\n%s", stderrWithOneAccepted)
 	}
 
 	for _, accept := range [][]string{{"--accept", "window=alpha-1,extra-args"}, {"--accept", "window=alpha-1", "--accept", "extra-args"}} {
@@ -659,6 +665,25 @@ func weeklyOn(profile string, utilizationPct float64) picker.Result {
 	return pick
 }
 
+// A refusal keeps a yes already given to another exception: with
+// `extra-args` accepted and a window refused, the value to repeat with
+// names both, so nothing a person said yes to is dropped by copying it.
+func TestException_RefusalPrintsWhatWasAcceptedBesideWhatIsRefused(t *testing.T) {
+	h := newHarness(t)
+	writeConfig(t, h.env.ConfigDir, "[agents.extra_args]\nclaude = [\"--dangerously-skip-permissions\"]\n")
+	h.deps.Picker = weeklyAt(96)
+
+	code := h.run("--title", "t", "--no-worktree", "--class", "routine", "--accept", "extra-args", "--dry-run")
+
+	if code != ExitException {
+		t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitException, h.stderr)
+	}
+	const wholeValueToRepeatWith = "repeat the command with --accept extra-args,window=alpha-1"
+	if stderr := strings.TrimSpace(h.stderr.String()); !strings.HasSuffix(stderr, wholeValueToRepeatWith) {
+		t.Errorf("stderr does not end with %q:\n%s", wholeValueToRepeatWith, stderr)
+	}
+}
+
 // What --json reports as accepted is about the account the session bills.
 // When the real pick lands on another account than the dry run named, the
 // dry run's window is not what a person's yes let through.
@@ -694,7 +719,9 @@ func TestException_AcceptedWindowIsTheBilledAccounts(t *testing.T) {
 // the real pick lands on alpha-2, whose own window is nearly out: the create
 // refuses again, about alpha-2, and says the pick is spent. Before, the
 // name alone matched, and the session started on an account nobody was
-// asked about.
+// asked about. What it prints to repeat with keeps the first yes beside the
+// new one: the picker can hand out alpha-1 again, and a value that named
+// alpha-2 alone would bring the first refusal back.
 func TestException_AYesAboutOneAccountDoesNotCoverAnother(t *testing.T) {
 	h := newHarness(t)
 	h.deps.Picker = dryThenReal(weeklyOn("alpha-1", 96), weeklyOn("alpha-2", 97))
@@ -708,11 +735,14 @@ func TestException_AYesAboutOneAccountDoesNotCoverAnother(t *testing.T) {
 	for _, want := range []string{
 		"exception window: alpha-2's 7d window is 97% used",
 		"the account picker's pick of alpha-2 is spent",
-		"repeat the command with --accept window=alpha-2",
 	} {
 		if !strings.Contains(stderr, want) {
 			t.Errorf("stderr lacks %q:\n%s", want, stderr)
 		}
+	}
+	const wholeValueToRepeatWith = "repeat the command with --accept window=alpha-1,window=alpha-2"
+	if !strings.HasSuffix(strings.TrimSpace(stderr), wholeValueToRepeatWith) {
+		t.Errorf("stderr does not end with the first yes beside the new one (%q):\n%s", wholeValueToRepeatWith, stderr)
 	}
 	if h.createdAnything() {
 		t.Errorf("a refused create made something: %v", h.runner.calls)

@@ -98,6 +98,34 @@ func (e Exception) AcceptValue() string {
 	return e.Name
 }
 
+// value is the --accept value that says this yes again.
+func (a Acceptance) value() string {
+	if a.Account != "" {
+		return windowOfAccount(a.Account)
+	}
+	return a.Name
+}
+
+// AcceptValuesToRepeatWith is every --accept value the command a refusal
+// asks for must carry: each yes already given, once and in the order given,
+// then each exception refused now. A refusal that printed the new values
+// alone left its reader to guess whether they join the earlier ones or
+// replace them, and an account picker can hand out the first account again.
+func AcceptValuesToRepeatWith(alreadyGiven []Acceptance, refused []Exception) []string {
+	values := make([]string, 0, len(alreadyGiven)+len(refused))
+	for _, acceptance := range alreadyGiven {
+		if given := acceptance.value(); !slices.Contains(values, given) {
+			values = append(values, given)
+		}
+	}
+	for _, exception := range refused {
+		if needed := exception.AcceptValue(); !slices.Contains(values, needed) {
+			values = append(values, needed)
+		}
+	}
+	return values
+}
+
 // covers reports whether this yes is about exception: the same name, and
 // the same account when the yes named one.
 func (a Acceptance) covers(exception Exception) bool {

@@ -131,7 +131,7 @@ func TestSkillSaysWhenAClassAsks(t *testing.T) {
 				// A scheduler, or a worker with no person behind it.
 				"With nobody to ask, stop and report",
 				// The real pick can differ from the dry pick (policy spec §6).
-				"The create can exit 6 after a clean dry run",
+				"The create can exit 6 too, and again after a yes",
 			},
 			order: []string{
 				"**Name the class of work, and pass `--class NAME`**",

@@ -133,9 +133,9 @@ for read-only work and every `--no-worktree` session.
 running under.** `plan` and `manual` are always allowed, `acceptEdits` only
 from `acceptEdits` or `auto`, `auto` only from `auto`. If you do not know
 your mode, assume `manual`. With a class, unless `auto` is your mode, pass
-yours as `--permission-mode` beside it. With `--no-worktree`, pass `plan`
-or `manual` beside it, unless the session has that checkout to itself
-(`skill placement`).
+yours as `--permission-mode` beside it. If exit 2 refuses it, leave it off.
+With `--no-worktree`, pass `plan` beside it, or `manual` with `--worker`,
+unless the session has that checkout to itself (`skill placement`).
 
 ## 6. Write the prompt
 
@@ -192,7 +192,7 @@ nothing (`skill accounts` has what else to offer). Only on a yes, repeat
 the dry run with `--accept NAME`, then create with it. NAME is as stderr
 prints it: `window=ACCOUNT` covers that account alone. **Never pass
 `--accept` unasked.** With nobody to ask, stop and report the reasons.
-The create can exit 6 after a clean dry run: ask the same way.
+The create can exit 6 too, and again after a yes: each is a new question.
 
 **With no class**, **read `skill confirm` first** and follow its section 7: dry-run without the
 option flags, choose the three, dry-run again with them, then ask once.
@@ -206,7 +206,7 @@ I can paste"), offer "write the brief to a file and create nothing", with
 its path: in the no-class question, or with a class as one question
 before the dry run.
 
-Honour their answer; do not ask again.
+Honour their answer.
 
 ## 8. Read the result
 
@@ -241,7 +241,7 @@ and 6 created nothing, and stdout is empty.
 - Leave `--on-failure` at `keep`. After a `clean`, never delete a
   `kept_branch` without reading `kept_branch_reason`.
 
-**Finish by looking at the pane**, not by trusting the exit status:
+**Finish by looking at the pane**:
 
 ```bash
 herdr agent read <pane_id> --source detection --format text

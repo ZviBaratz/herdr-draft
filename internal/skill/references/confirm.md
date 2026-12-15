@@ -196,7 +196,9 @@ offer. On a yes, repeat the dry run with each exception named, as stderr
 printed it:
 `--accept window=alpha-1`, `--accept window=alpha-1,extra-args`, or the flag twice. A
 refused dry run printed no report, so this is the first one you read, and
-its `policy.exceptions` lists what was accepted. Then create with the same
+its `policy.exceptions` lists what was accepted, of what fired again: when
+the dry pick is now another account, a window you accepted is not on it,
+and that does not mean the yes was dropped. Then create with the same
 `--accept`. On a no, create nothing.
 
 **Never pass `--accept` unasked.** A yes covers the exceptions it was
@@ -207,18 +209,27 @@ about that one.
 alpha-1's window through and no other account's, which is why stderr
 prints it that way and why you copy it. If the picker then hands out
 another account whose own window fires, `create` refuses again and names
-that one: ask about it, and on a yes add it beside the first
-(`--accept window=alpha-1,window=beta-2`). Where the picker chooses the
+that one: ask about it, and on a yes pass the value stderr prints. It is
+the whole value: every yes you already passed, then the new one
+(`--accept window=alpha-1,window=beta-2`), so copy it and drop nothing.
+Each refusal is its own question, and a no ends it. A create refused
+after its pick has spent that pick, and stderr says so. Say in the
+question what a yes buys: that
+account's window is let through if the picker hands it out again, and the
+picker may still pick another. Where the picker chooses the
 account, a bare `--accept window` is refused with exit 2. Do not pin
 `--account` to hold the session to the account you asked about: that
 skips the picker, and with it the picker's own judgement of the pick, so
 a fable class can start on fable where the picker's route starts opus.
+An account the user names as their answer is theirs to pin: pass it as
+`--account NAME`, and its own window, if nearly out, is asked about too.
 
 **The create can exit 6 after a clean dry run.** With an account picker
 the real pick can be another account, and that account's window can be the
 one at 95%. stderr then says the pick is spent. Ask the same way. That
 account is one you have not seen launch: probe it (section 5) before you
-repeat the command.
+repeat the command, and best before you ask, since a refused launch
+settles the question.
 
 **With nobody to ask, stop and report the reasons.** A scheduled or
 headless run has no person behind it. That is what exit 6 is for: a class
@@ -236,8 +247,15 @@ Section 5's "who decides first" is for choosing a mode with no class; it
 does not pick the flag here.
 
 **`--no-worktree` binds a class too.** With `--no-worktree`, pass `plan`
-or `manual` beside it, unless the session has that checkout to itself
-(`skill placement`). A class's `auto` is for specified work in a checkout
+beside it, or `manual` with `--worker`, unless the session has that
+checkout to itself (`skill placement`). Which of the two follows who
+answers it. `plan` is for a session the user will be at: it stops with
+its plan for their approval, which is why it is never a worker
+(section 6). `manual` is for one that reports to you: it reads freely and
+stops at an edit, or a command its own settings do not allow, and nobody
+answers that prompt. So tell it in its brief to work by reading and to
+leave its result as its last message, and tell the user what it cannot
+do. A class's `auto` is for specified work in a checkout
 of its own, and nothing in `create` holds a class to one: `--class
 reviewer --no-worktree` starts in `auto` in the checkout you are working
 in. So the rule section 5 gives every `--no-worktree` session is not the
@@ -245,7 +263,8 @@ class's to lift. A checkout the session has to itself is the `placement`
 reference's "work on a branch that exists", and the directory your own
 successor takes over from you. A class session that has to run
 unattended therefore gets a worktree: a review starts in one cut from the
-pull request's branch.
+pull request's branch. When the user said not to make one, do as they
+said, and say in your report what the session cannot do for it.
 
 An unknown class exits 2 and lists the classes the table holds. Pick from
 that list, or use the flow below.

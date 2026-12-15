@@ -12,7 +12,7 @@ import (
 // documents hold it in. It is one constant so the two cannot drift: the
 // review of #435 found the core and the confirm reference telling a reader
 // opposite things about this session's mode.
-const noWorktreeBesideAClassRule = "With `--no-worktree`, pass `plan` or `manual` beside it, unless the session has that checkout to itself (`skill placement`)."
+const noWorktreeBesideAClassRule = "With `--no-worktree`, pass `plan` beside it, or `manual` with `--worker`, unless the session has that checkout to itself (`skill placement`)."
 
 // onOneLineOfWords is a document with every run of whitespace made one
 // space, so a rule is found however its paragraph wraps.
@@ -43,7 +43,13 @@ func TestSkillHoldsTheRulesAClassLeaves(t *testing.T) {
 		// through.
 		{"the yes is copied from stderr", "the core", core, "NAME is as stderr prints it: `window=ACCOUNT` covers that account alone."},
 		{"a yes is about one account", "the confirm reference", confirmReference, "**A yes to `window` is about one account.**"},
-		{"a second account is asked about", "the confirm reference", confirmReference, "ask about it, and on a yes add it beside the first"},
+		{"a second account is asked about", "the confirm reference", confirmReference, "ask about it, and on a yes pass the value stderr prints"},
+		// create prints every yes already passed beside the new one
+		// (policy.AcceptValuesToRepeatWith), so the reader copies and never
+		// has to choose between adding and replacing.
+		{"the printed value is the whole one", "the confirm reference", confirmReference, "every yes you already passed, then the new one"},
+		{"a later refusal is a new question", "the core", core, "The create can exit 6 too, and again after a yes: each is a new question."},
+		{"a user's own account is theirs to pin", "the confirm reference", confirmReference, "An account the user names as their answer is theirs to pin"},
 		// The fix that was not taken, and why: a pinned account skips the
 		// picker's judgement, and fable starts where the picker said no.
 		{"the account is not pinned to get past the picker", "the confirm reference", confirmReference, "Do not pin `--account` to hold the session to the account you asked about"},
@@ -53,10 +59,16 @@ func TestSkillHoldsTheRulesAClassLeaves(t *testing.T) {
 		{"a class beside --no-worktree", "the confirm reference", confirmReference, noWorktreeBesideAClassRule},
 		{"a class beside --no-worktree", "the accounts reference", accountsReference, "with a class or without one, unless the session has that checkout to itself"},
 		{"a checkout of its own keeps the class's mode", "the placement reference", placementReference, "a class keeps its own mode there"},
+		// The tabletop's reader had `plan` or `manual` and nothing to
+		// choose by: who answers the session decides.
+		{"plan is for a session the user is at", "the confirm reference", confirmReference, "`plan` is for a session the user will be at"},
+		{"manual is for a session that reports to its spawner", "the confirm reference", confirmReference, "`manual` is for one that reports to you: it reads freely and stops at an edit"},
+		{"a user who refused a worktree is obeyed", "the confirm reference", confirmReference, "When the user said not to make one, do as they said"},
 
 		// Finding 4: the ceiling's other half is create's.
 		{"a flag never raises a class", "the confirm reference", confirmReference, "A flag beside a class lowers its mode and never raises it."},
 		{"a refused flag is left off", "the confirm reference", confirmReference, "leave the flag off, and the class's own mode stands"},
+		{"a refused flag is left off", "the core", core, "pass yours as `--permission-mode` beside it. If exit 2 refuses it, leave it off."},
 		{"a session below auto is reported as one that asks", "the confirm reference", confirmReference, "nobody answers a permission prompt for it"},
 
 		// Finding 7: a reserved pick's reason names no window.
