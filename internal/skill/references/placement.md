@@ -21,11 +21,12 @@ you are doing right now.
   too. Then the role or the row, then the subject: `WF coordinator 3`,
   `WF 7: herdr layout`. Your own title's first word is your tag, unless
   your brief names one; your title is your tab's label (`herdr tab get
-  "$HERDR_TAB_ID"`), or your space's when the tab's is a number. A session
-  whose own title has no tag belongs to no workstream: work you start for
-  it takes no tag either, and its title starts with the words a person
+  "$HERDR_TAB_ID"`), or your space's when the tab's is a number. Work
+  that is not your workstream's takes no tag, and a session whose own title
+  has no tag belongs to none: that title starts with the words a person
   would look it up by. With `--issue`, pass `--title` too, or the title is
-  the issue's and has no tag (the branch stays the issue's). herdr lists and searches sessions by this name
+  the issue's and has no tag (the branch stays the issue's). herdr lists
+  and searches sessions by this name
   (Go To matches a space's label, a tab's label and an agent's name), the
   cut keeps only its start, and a session with a worktree sits under its
   repository, away from its lead: the title is then all that says whose it
@@ -198,7 +199,7 @@ another without pretending to be a pane there.
 **One workstream, one tag, one space.** A workstream is a lead and the
 sessions started for its work. herdr groups spaces by git worktree and by
 nothing else, so it cannot keep a workstream together: the tag in the title
-(section 3) is what finds its sessions, and these three rules are what
+(section 3) is what finds its sessions, and these four rules are what
 keeps the rest in one place.
 
 - **A session without a worktree goes in the workstream's space,** the one
@@ -218,17 +219,14 @@ keeps the rest in one place.
   Never give it a worktree or a space of its own: a chain of successors
   then leaves a trail of spaces, each named for a session that is gone.
   If you have workers, the handoff names their panes and yours and says
-  they are the successor's now (the core's `--worker` rule). With no
-  workers you close your own tab once the successor has your handoff; with
-  some, the successor closes it after taking them. It has the checkout to
+  they are the successor's now (the core's `--worker` rule). You do not
+  close yourself: your successor closes your pane, and only that pane, once
+  it has your handoff and your workers. It has the checkout to
   itself once you stop, so it keeps its class's permission mode (within the
   core's section 5 ceiling) and is not held to `plan` or `manual`.
 - **A session with a worktree has no choice** (above): it opens under its
   repository. Its title carries the tag.
-
-- **Work nobody watches gets no pane:** a subagent, or a background session
-  that outlives your turn and that nobody will read. Run it where it is
-  needed, not as a session in the workstream's space.
+- **Work nobody watches gets no pane:** a subagent, or a background session.
 
 A space keeps the title of the first session in it, so find a lead by its
 pane and not by the label.
