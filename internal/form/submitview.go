@@ -903,11 +903,13 @@ func (v *SubmitView) keptBranchLines(width int) []string {
 // line can hold it.
 //
 // Latest step first. The body is clipped from the top (regionLines), and
-// the earlier a step, the more the session rests on it: the worktree step's
-// warning carries a command to run. It is the only step that warns today,
-// since a failed tab rename stopped being one (placement spec §15.5), and
-// the order is what keeps a later step's warning, should one return, from
-// clipping that command.
+// the earlier a step, the more the session rests on it: a space step's
+// warning carries a command to run. The space step is the only one that
+// warns today, since a failed tab rename stopped being one (placement spec
+// §15.5): a worktree step when its branch still tracks its base, a plain
+// space step when its space could not be marked for pane-reaper. The order
+// is what keeps a later step's warning, should one return, from clipping
+// that command.
 func (v *SubmitView) warningLines(width int) []string {
 	inner := width - gutterWidth
 	warn := lipgloss.NewStyle().Foreground(v.palette.Warning)

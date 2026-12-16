@@ -540,20 +540,23 @@ herdr workspace report-metadata <workspace-id> --source herdr-draft --token pane
 
 Closing a space's last pane closes the space, so pane-reaper does that only
 where the space says it was made for one session: it carries this token, or
-it is a linked worktree's. A session without a worktree has only the token.
-These are never marked:
+it is a linked worktree's. A worktree session's space is always a linked
+worktree's, so its last pane closes on that record, marked or not; a session
+without a worktree has only the token. These are never marked:
 
 - a space that was already open: one a tab is opened in or a pane is split
   in, and a worktree's space that herdr reused;
 - the space of a session started with `keep` or `--no-reap`, or whose
-  prompt cannot carry the sentence. Its last pane stays open even if a
-  prompt pasted later marks the pane.
+  prompt cannot carry the sentence. Without a worktree, its last pane stays
+  open even if a prompt pasted later marks the pane; with one, that pane
+  closes on the space's linked record.
 
-If the write fails, the session is still created. The step that made the
-space says so, and gives the command above to run by hand: `create` on
-stderr, the popup on a screen that waits for `esc`. herdr keeps the token in
-memory, so a space that lives through a herdr server restart loses it and
-keeps its last pane.
+If the write fails, the session is still created. For a session without a
+worktree, the step that made the space says so and gives the command above
+to run by hand: `create` on stderr, the popup on a screen that waits for
+`esc`. A worktree session loses nothing by it, and its step does not
+mention it. herdr keeps the token in memory, so a space without a worktree
+that lives through a herdr server restart loses it and keeps its last pane.
 
 Leave `mark_ready` off if you start long-running orchestrator or `/loop`
 sessions from the popup, which must never close themselves. `⌃X` in the

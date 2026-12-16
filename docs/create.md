@@ -349,8 +349,9 @@ the job (`git branch --unset-upstream <branch>`).
 A `--reap` session's new space is marked for pane-reaper, with or without a
 worktree: see [`[reaper]`](configuration.md#reaper) for the token and for
 the spaces that are never marked. If the mark fails, the create still
-succeeds and exits 0, and the space's line on stderr (`failed, continuing`)
-gives the command that marks it.
+succeeds and exits 0. Without a worktree, the space's line on stderr
+(`failed, continuing`) gives the command that marks it; a worktree's space
+closes on its linked record anyway, so its line does not mention the mark.
 
 ### Placement
 
