@@ -1017,6 +1017,52 @@ func TestExitTwo_BadEnumValues(t *testing.T) {
 	}
 }
 
+// TestExitTwo_BranchWithoutAWorktree: --branch names a worktree's branch,
+// so asking for no worktree and a branch at once is a contradiction, refused
+// before anything reaches herdr. It used to be dropped in silence, and a
+// session meant for branch NAME started on whatever its checkout had.
+func TestExitTwo_BranchWithoutAWorktree(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		args []string
+	}{
+		{"no-worktree first", []string{"--title", "t", "--no-worktree", "--branch", "you/fix"}},
+		{"branch first", []string{"--title", "t", "--branch", "you/fix", "--no-worktree"}},
+		{"worktree=false", []string{"--title", "t", "--worktree=false", "--branch", "you/fix"}},
+		{"empty branch", []string{"--title", "t", "--no-worktree", "--branch", ""}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t)
+			if code := h.run(tc.args...); code != ExitUsage {
+				t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitUsage, h.stderr)
+			}
+			if h.runner.called("WorkspaceList") {
+				t.Errorf("the refused pair reached herdr: %v", h.runner.calls)
+			}
+			for _, flagName := range []string{"--branch", "--no-worktree"} {
+				if !strings.Contains(h.stderr.String(), flagName) {
+					t.Errorf("stderr = %q, want it to name %s", h.stderr, flagName)
+				}
+			}
+		})
+	}
+}
+
+// TestBranchWithAWorktreeRequestIsNotRefused: --no-worktree=false is the
+// mirror of --worktree, a request FOR a worktree, so --branch belongs with
+// it. Guards the refusal above against reading the flag's presence rather
+// than its value.
+func TestBranchWithAWorktreeRequestIsNotRefused(t *testing.T) {
+	const branch = "you/fix"
+	h := newHarness(t)
+	if code := h.run("--title", "t", "--no-worktree=false", "--branch", branch, "--dry-run", "--json"); code != ExitOK {
+		t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitOK, h.stderr)
+	}
+	if got := decodeReport(t, h.stdout.String()).Branch; got != branch {
+		t.Errorf("report's branch = %q, want %q", got, branch)
+	}
+}
+
 // TestExitTwo_NoTitle: the one value nothing can default.
 func TestExitTwo_NoTitle(t *testing.T) {
 	h := newHarness(t)
