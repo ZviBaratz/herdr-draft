@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -38,17 +40,25 @@ import (
 // and the git questions that name the repository behind a checkout.
 // Production reads the disk and runs git; every test replaces it.
 type SeatTrustSource interface {
-	// ReadFile reads a whole file, as os.ReadFile does.
+	// ReadFile reads a whole file, as os.ReadFile does. It is for an account's
+	// own file, which has no limit.
 	ReadFile(path string) ([]byte, error)
+	// ReadSettingsFile reads a settings file, which came with the project folder
+	// and so can be anything: an error for one that is not a regular file or is
+	// larger than seattrust.MaxSettingsBytes, at both of which Claude Code stops.
+	ReadSettingsFile(path string) ([]byte, error)
 	// CommonDir is gitx.CommonDir: the git directory every checkout of
 	// dir's repository shares, "" outside a repository.
 	CommonDir(ctx context.Context, dir string) (string, error)
 	// MainCheckoutTop is gitx.MainCheckoutTop: the top of the checkout dir
 	// is in when that is the repository's own, "" for a linked worktree.
 	MainCheckoutTop(ctx context.Context, dir string) (string, error)
-	// GitEntryHolder is gitx.GitEntryHolder: the first folder at or above
-	// dir that holds a `.git`, whether or not git accepts it, "" for none.
-	GitEntryHolder(dir string) (string, error)
+	// NearestGitEntry is gitx.NearestGitEntry: the first `.git` at or above
+	// dir, whether or not git accepts it, and a zero GitEntry for none.
+	NearestGitEntry(dir string) (gitx.GitEntry, error)
+	// IsLink reports whether path is itself a symbolic link, and says no for a
+	// path that does not exist.
+	IsLink(path string) (bool, error)
 	// RealPath is filepath.EvalSymlinks: path with every link in it
 	// resolved.
 	RealPath(path string) (string, error)
@@ -59,6 +69,32 @@ type hostSeatTrust struct{}
 
 func (hostSeatTrust) ReadFile(path string) ([]byte, error) { return os.ReadFile(path) }
 
+func (hostSeatTrust) ReadSettingsFile(path string) ([]byte, error) {
+	// Before the open, which waits on a FIFO until something writes to it.
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s: not a regular file", path)
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	// One byte past the limit tells a file that is too large from one that just
+	// fits, and holds for a file that grows while it is read.
+	data, err := io.ReadAll(io.LimitReader(file, seattrust.MaxSettingsBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > seattrust.MaxSettingsBytes {
+		return nil, fmt.Errorf("%s: larger than %d bytes", path, seattrust.MaxSettingsBytes)
+	}
+	return data, nil
+}
+
 func (hostSeatTrust) CommonDir(ctx context.Context, dir string) (string, error) {
 	return gitx.CommonDir(ctx, dir)
 }
@@ -67,7 +103,20 @@ func (hostSeatTrust) MainCheckoutTop(ctx context.Context, dir string) (string, e
 	return gitx.MainCheckoutTop(ctx, dir)
 }
 
-func (hostSeatTrust) GitEntryHolder(dir string) (string, error) { return gitx.GitEntryHolder(dir) }
+func (hostSeatTrust) NearestGitEntry(dir string) (gitx.GitEntry, error) {
+	return gitx.NearestGitEntry(dir)
+}
+
+func (hostSeatTrust) IsLink(path string) (bool, error) {
+	info, err := os.Lstat(path)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return false, nil
+	case err != nil:
+		return false, err
+	}
+	return info.Mode()&fs.ModeSymlink != 0, nil
+}
 
 func (hostSeatTrust) RealPath(path string) (string, error) { return filepath.EvalSymlinks(path) }
 
@@ -142,29 +191,72 @@ func newTrustCheck(ctx context.Context, resolved resolution, deps Deps, cl *clau
 			check.typedStartDir = in.ProjectDir
 		}
 	}
-	var repository string
-	var err error
-	if resolved.tiers.isGitRepo {
-		repository, err = check.repositoryAskedAbout(ctx, in.ProjectDir, in.UseWorktree)
-	} else {
-		repository, err = check.rejectedRepositoryAskedAbout(ctx)
-	}
+	repository, err := check.folderAskedAbout(ctx, in.ProjectDir, resolved.tiers.isGitRepo, in.UseWorktree)
 	if err != nil {
 		return nil, fmt.Errorf("cannot tell which folder Claude Code's folder-trust question is about: %w", err)
 	}
 	check.question.MainRepository = repository
+	if repository == "" {
+		grants, err := check.startDirGrants(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("cannot tell what the settings of %s grant, and Claude Code stops at settings "+
+				"it cannot read: %w; %s", check.question.StartDir, err, trustNothingCreated)
+		}
+		check.question.StartDirGrants = grants
+	}
 	return check, nil
 }
 
-// rejectedRepositoryAskedAbout is the folder Claude Code takes for a
-// repository where git says there is none, "" for a plain folder. Claude Code
-// goes by the `.git` entry alone: a project folder around a bare `.git`, a
-// worktree whose repository is gone and an empty `.git` are each asked about
-// the folder that holds the entry, and no folder above it counts.
-func (c *trustCheck) rejectedRepositoryAskedAbout(ctx context.Context) (string, error) {
+// folderAskedAbout is the repository Claude Code asks about for the session,
+// "" for a plain folder. Claude Code goes by the nearest `.git` and not by
+// git: the folder that holds a `.git` directory is asked about, whether git
+// accepts the entry, finds no repository, or passes over an empty one for a
+// repository further up, which then does not count. So is the holder of a
+// `.git` file git cannot follow. A `.git` file git follows is a linked
+// worktree's or a submodule's, and git says which repository that is. A new
+// worktree is git's to make, from the repository git finds.
+func (c *trustCheck) folderAskedAbout(ctx context.Context, projectDir string, isGitRepo, isNewWorktree bool) (string, error) {
+	if !isNewWorktree {
+		startDir := c.question.StartDir
+		entry, err := boundedErr(ctx, c.deadline, "looking for a .git at or above "+startDir,
+			func(context.Context) (gitx.GitEntry, error) { return c.source.NearestGitEntry(startDir) })
+		if err != nil || entry.IsDirectory || !isGitRepo {
+			return entry.Holder, err
+		}
+	}
+	return c.repositoryAskedAbout(ctx, projectDir, isNewWorktree)
+}
+
+// startDirGrants reports whether the start folder's own settings hold what a
+// yes for a folder above does not cover (seattrust.FolderGrants). A settings
+// file that is not there grants nothing; one that cannot be read is an error,
+// since Claude Code stops at it whatever the account said yes for.
+func (c *trustCheck) startDirGrants(ctx context.Context) (bool, error) {
 	startDir := c.question.StartDir
-	return boundedErr(ctx, c.deadline, "looking for a .git at or above "+startDir,
-		func(context.Context) (string, error) { return c.source.GitEntryHolder(startDir) })
+	return boundedErr(ctx, c.deadline, "reading the settings of "+startDir, func(context.Context) (bool, error) {
+		files, err := seattrust.SettingsFiles(startDir, c.source.IsLink)
+		if err != nil {
+			return false, err
+		}
+		// Every file is read before the answer: Claude Code stops at a broken
+		// one whatever the others hold.
+		holdsGrant := false
+		for _, file := range files {
+			data, err := c.source.ReadSettingsFile(file)
+			if errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
+			if err != nil {
+				return false, err
+			}
+			grants, err := seattrust.FolderGrants(data)
+			if err != nil {
+				return false, fmt.Errorf("%s: %w", file, err)
+			}
+			holdsGrant = holdsGrant || grants
+		}
+		return holdsGrant, nil
+	})
 }
 
 // repositoryAskedAbout is the folder Claude Code records the answer under for
@@ -322,8 +414,8 @@ func (c *trustCheck) beforePick(ctx context.Context, accountPin string) error {
 	}
 	return fmt.Errorf("no account has accepted Claude Code's folder-trust question for %s, so whichever one "+
 		"the account picker chose, the session would stop at it with nobody to answer; %s, and no pick was made. "+
-		"To give an account the folder, %s",
-		c.folder(), trustNothingCreated, c.howToGive())
+		"%sTo give an account the folder, %s",
+		c.folder(), trustNothingCreated, c.whyAYesAboveFails(), c.howToGive())
 }
 
 // refusalFor is why a create on account must stop, or nil when the account
@@ -349,8 +441,19 @@ func (c *trustCheck) refusalFor(ctx context.Context, account string, isPickSpent
 		return nil
 	}
 	return fmt.Errorf("account %s has not accepted Claude Code's folder-trust question for %s, so the session "+
-		"would stop at it with nobody to answer; %s. %s To give %s the folder, %s",
-		account, c.folder(), outcome, c.othersSentence(ctx), account, c.howToGive())
+		"would stop at it with nobody to answer; %s. %s%s To give %s the folder, %s",
+		account, c.folder(), outcome, c.whyAYesAboveFails(), c.othersSentence(ctx), account, c.howToGive())
+}
+
+// whyAYesAboveFails is the sentence, with the space after it, that says why a
+// yes for a folder above is not enough, and "" where that is not the reason:
+// without it, a refusal in a folder under a trusted one looks like a mistake.
+func (c *trustCheck) whyAYesAboveFails() string {
+	if !c.question.StartDirGrants {
+		return ""
+	}
+	return "A yes for a folder above is not enough, because this folder's own settings hold allow rules or " +
+		"additional directories. "
 }
 
 // othersSentence says which accounts would not be asked: the ones a caller

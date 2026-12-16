@@ -77,9 +77,12 @@ for why a heading here may read `unreleased`.
   accounts that have trusted the folder. `--account auto` refuses on an
   untrusted pick, and `--dry-run` makes the same check. In a git repository
   only a yes for the repository itself counts. One for a folder above covers
-  plain folders and no repository, as Claude Code has it; one for a folder
-  inside it is not counted either, which is stricter than Claude Code on
-  purpose. An account whose record cannot be read refuses and says why.
+  plain folders and no repository, as Claude Code has it, and only those
+  whose own settings hold no allow rule and no additional directory; one for
+  a folder inside it is not counted either, which is stricter than Claude
+  Code on purpose. A folder that holds a `.git` is a repository of its own
+  here even when git passes over the entry for a repository further up. An
+  account whose record cannot be read refuses and says why.
   `create` grants no trust and writes to no account's files. Without the key
   nothing changes, and the popup is unchanged (#438).
 - **`⌃G` fills in the form from your prompt.** With a `[suggest]` table in

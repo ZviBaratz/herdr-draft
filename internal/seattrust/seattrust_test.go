@@ -82,7 +82,20 @@ func TestTrusts(t *testing.T) {
 			"a session in a worktree: neither folder trusted",
 			Question{StartDir: "/home/u/.herdr/worktrees/x/lane", MainRepository: "/home/u/work/x"}, false,
 		},
+		{
+			"a folder that grants something is asked below a trusted one",
+			Question{StartDir: "/home/u/Projects/board", StartDirGrants: true}, false,
+		},
+		{
+			"a folder that grants something and has a yes of its own is not",
+			Question{StartDir: "/home/u/work/repo/", StartDirGrants: true}, true,
+		},
+		{
+			"a folder that grants something in a trusted repository is not asked",
+			Question{StartDir: "/home/u/work/repo/docs", MainRepository: "/home/u/work/repo", StartDirGrants: true}, true,
+		},
 		{"nothing to ask about", Question{}, false},
+		{"nothing to ask about, whatever it grants", Question{StartDirGrants: true}, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

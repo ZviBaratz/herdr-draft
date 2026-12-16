@@ -1,18 +1,23 @@
 package create
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/ZviBaratz/herdr-draft/internal/clauth"
+	"github.com/ZviBaratz/herdr-draft/internal/gitx"
 	"github.com/ZviBaratz/herdr-draft/internal/picker"
+	"github.com/ZviBaratz/herdr-draft/internal/seattrust"
 )
 
 // The project every trust test creates in, and the config key that points
@@ -46,9 +51,11 @@ type fakeSeatTrust struct {
 	// in, which is otherwise the directory itself, or "" (a linked worktree)
 	// for one commonDirs names.
 	mainCheckoutTops map[string]string
-	// gitEntryHolders is the folder holding the nearest .git for a directory
-	// outside git, which is otherwise under none.
-	gitEntryHolders map[string]string
+	// gitEntries is the nearest .git for a directory, which otherwise has
+	// none and leaves the question to git.
+	gitEntries map[string]gitx.GitEntry
+	// isLink names the paths that are links themselves.
+	isLink map[string]bool
 	// links maps a link's path to the folder it points at; realPathErr
 	// fails every resolve with its error.
 	links       map[string]string
@@ -72,12 +79,19 @@ func (f *fakeSeatTrust) interrupted(method string) error {
 	return f.failures[method]
 }
 
-func (f *fakeSeatTrust) ReadFile(path string) ([]byte, error) {
+func (f *fakeSeatTrust) ReadFile(path string) ([]byte, error) { return f.read("ReadFile", path) }
+
+func (f *fakeSeatTrust) ReadSettingsFile(path string) ([]byte, error) {
+	return f.read("ReadSettingsFile", path)
+}
+
+// read is what files and errs say of path, for the method that asks.
+func (f *fakeSeatTrust) read(method, path string) ([]byte, error) {
 	if f.forbidden {
 		f.t.Errorf("the folder-trust check read %s, and it was not to run", path)
 	}
 	f.reads = append(f.reads, path)
-	if err := f.interrupted("ReadFile"); err != nil {
+	if err := f.interrupted(method); err != nil {
 		return nil, err
 	}
 	if err, fails := f.errs[path]; fails {
@@ -119,14 +133,24 @@ func (f *fakeSeatTrust) MainCheckoutTop(_ context.Context, dir string) (string, 
 	return dir, nil
 }
 
-func (f *fakeSeatTrust) GitEntryHolder(dir string) (string, error) {
+func (f *fakeSeatTrust) NearestGitEntry(dir string) (gitx.GitEntry, error) {
 	if f.forbidden {
 		f.t.Errorf("the folder-trust check looked for a .git above %s, and it was not to run", dir)
 	}
-	if err := f.interrupted("GitEntryHolder"); err != nil {
-		return "", err
+	if err := f.interrupted("NearestGitEntry"); err != nil {
+		return gitx.GitEntry{}, err
 	}
-	return f.gitEntryHolders[dir], nil
+	return f.gitEntries[dir], nil
+}
+
+func (f *fakeSeatTrust) IsLink(path string) (bool, error) {
+	if f.forbidden {
+		f.t.Errorf("the folder-trust check looked at %s, and it was not to run", path)
+	}
+	if err := f.interrupted("IsLink"); err != nil {
+		return false, err
+	}
+	return f.isLink[path], nil
 }
 
 // RealPath resolves the first link that path runs through, or returns path
@@ -312,9 +336,12 @@ func TestTrust_AQuestionThatNeverAnswersIsATimeout(t *testing.T) {
 		{method: "ReadFile", startForm: "--no-worktree"},
 		{method: "MainCheckoutTop", startForm: "--no-worktree"},
 		{method: "CommonDir", startForm: "--worktree"},
-		{method: "GitEntryHolder", startForm: "--no-worktree", isPlainFolder: true},
+		{method: "NearestGitEntry", startForm: "--no-worktree"},
+		{method: "NearestGitEntry", startForm: "--no-worktree", isPlainFolder: true},
+		{method: "IsLink", startForm: "--no-worktree", isPlainFolder: true},
+		{method: "ReadSettingsFile", startForm: "--no-worktree", isPlainFolder: true},
 	} {
-		t.Run(tc.method, func(t *testing.T) {
+		t.Run(fmt.Sprintf("%s, plain folder %t", tc.method, tc.isPlainFolder), func(t *testing.T) {
 			h, seats := trustHarness(t, map[string][]string{"alpha-1": {trustProject}})
 			if tc.isPlainFolder {
 				h.git.isRepo, h.git.commits = false, nil
@@ -603,6 +630,14 @@ func TestTrust_AProjectReachedThroughALinkIsJudgedOnItsRealPath(t *testing.T) {
 			t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitOK, h.stderr)
 		}
 	})
+	t.Run("the .git is looked for at the real folder", func(t *testing.T) {
+		h, seats := trustHarness(t, trustedBy)
+		seats.links = map[string]string{"/linked": "/projects"}
+		seats.gitEntries = map[string]gitx.GitEntry{trustProject: {Holder: trustProject, IsDirectory: true}}
+		h.git.isRepo, h.git.commits = false, nil
+		code := h.run("--title", "t", "--account", "trusts-the-real-folder-above", "--no-worktree", "--project", linkedProject)
+		wantTrustRefusal(t, h, code, trustQuestionText+trustProject)
+	})
 	t.Run("a yes recorded for the link alone does not, and the refusal names both paths", func(t *testing.T) {
 		h, code := run(t, "trusts-only-the-link")
 		wantTrustRefusal(t, h, code,
@@ -629,9 +664,10 @@ func TestTrust_AFailedQuestionRefusesAndDoesNotSwitchTheCheckOff(t *testing.T) {
 	}{
 		{method: "MainCheckoutTop", startForm: "--no-worktree"},
 		{method: "CommonDir", startForm: "--worktree"},
-		{method: "GitEntryHolder", startForm: "--no-worktree", isPlainFolder: true},
+		{method: "NearestGitEntry", startForm: "--no-worktree"},
+		{method: "NearestGitEntry", startForm: "--no-worktree", isPlainFolder: true},
 	} {
-		t.Run(tc.method, func(t *testing.T) {
+		t.Run(fmt.Sprintf("%s, plain folder %t", tc.method, tc.isPlainFolder), func(t *testing.T) {
 			h, seats := trustHarness(t, map[string][]string{"alpha-1": {trustProject}})
 			if tc.isPlainFolder {
 				h.git.isRepo, h.git.commits = false, nil
@@ -646,25 +682,37 @@ func TestTrust_AFailedQuestionRefusesAndDoesNotSwitchTheCheckOff(t *testing.T) {
 
 // Claude Code takes a folder that holds a `.git` for a repository whatever
 // git says of it, so where git finds none the folder above still does not
-// count (review 3j2r, F2).
+// count (review 3j2r, F2). Nor does the repository git finds above the entry,
+// when the entry is an empty folder it passes over (the same review, LEFT).
 func TestTrust_AGitEntryGitRejectsStillMakesARepository(t *testing.T) {
 	const aroundTheProject = "/projects"
 	trustedBy := map[string][]string{
 		"trusts-the-project":     {trustProject},
 		"trusts-only-above-them": {"/", aroundTheProject},
 	}
+	const isDirectory, isFile = true, false
 	for _, tc := range []struct {
-		name, account, holder string
-		want                  int
+		name, account  string
+		entry          gitx.GitEntry
+		isInRepository bool
+		want           int
 	}{
-		{"its own yes passes", "trusts-the-project", trustProject, ExitOK},
-		{"the folder above does not count", "trusts-only-above-them", trustProject, ExitUsage},
-		{"below the folder that holds it, that folder's yes passes", "trusts-only-above-them", aroundTheProject, ExitOK},
+		{"its own yes passes", "trusts-the-project", gitx.GitEntry{Holder: trustProject, IsDirectory: isDirectory}, false, ExitOK},
+		{"the folder above does not count", "trusts-only-above-them", gitx.GitEntry{Holder: trustProject, IsDirectory: isDirectory}, false, ExitUsage},
+		{"nor for a .git file", "trusts-only-above-them", gitx.GitEntry{Holder: trustProject, IsDirectory: isFile}, false, ExitUsage},
+		{"below the folder that holds it, that folder's yes passes", "trusts-only-above-them", gitx.GitEntry{Holder: aroundTheProject, IsDirectory: isDirectory}, false, ExitOK},
+		{"inside a repository git accepts, its own yes passes", "trusts-the-project", gitx.GitEntry{Holder: trustProject, IsDirectory: isDirectory}, true, ExitOK},
+		{"inside a repository git accepts, that repository's yes does not count", "trusts-only-above-them", gitx.GitEntry{Holder: trustProject, IsDirectory: isDirectory}, true, ExitUsage},
+		{"a .git file git follows leaves the question to git", "trusts-only-above-them", gitx.GitEntry{Holder: trustProject, IsDirectory: isFile}, true, ExitOK},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h, seats := trustHarness(t, trustedBy)
-			h.git.isRepo, h.git.commits = false, nil
-			seats.gitEntryHolders = map[string]string{trustProject: tc.holder}
+			if tc.isInRepository {
+				seats.mainCheckoutTops = map[string]string{trustProject: aroundTheProject}
+			} else {
+				h.git.isRepo, h.git.commits = false, nil
+			}
+			seats.gitEntries = map[string]gitx.GitEntry{trustProject: tc.entry}
 			code := h.run("--title", "t", "--account", tc.account, "--no-worktree")
 			if code != tc.want {
 				t.Fatalf("exit = %d, want %d\nstderr: %s", code, tc.want, h.stderr)
@@ -673,6 +721,185 @@ func TestTrust_AGitEntryGitRejectsStillMakesARepository(t *testing.T) {
 				wantTrustRefusal(t, h, code, "account "+tc.account+" "+trustQuestionText+trustProject)
 			}
 		})
+	}
+}
+
+// A new worktree is made from the repository git finds, and is asked about
+// that one, whatever `.git` the project folder itself holds.
+func TestTrust_ANewWorktreeIsAskedAboutTheRepositoryGitFinds(t *testing.T) {
+	h, seats := trustHarness(t, map[string][]string{"alpha-1": {trustProject}})
+	another := gitx.GitEntry{Holder: "/another", IsDirectory: true}
+	// The worktree's own path is not known yet, so a check that looked would
+	// look at "", which on a real disk is the folder create was run from.
+	const unknownStartDir = ""
+	seats.gitEntries = map[string]gitx.GitEntry{trustProject: another, unknownStartDir: another}
+	if code := h.run("--title", "t", "--account", "alpha-1", "--worktree"); code != ExitOK {
+		t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitOK, h.stderr)
+	}
+}
+
+// The start folder's settings files, and one that grants something.
+const (
+	trustSettingsDir   = trustProject + "/.claude"
+	trustSettings      = trustSettingsDir + "/settings.json"
+	trustLocalSettings = trustSettingsDir + "/settings.local.json"
+	grantingSettings   = `{"permissions": {"allow": ["Bash(ls:*)"]}}`
+)
+
+// Outside a repository a yes for a folder above covers a start folder only
+// while the folder's own settings grant nothing: Claude Code asks again about
+// one that holds allow rules.
+func TestTrust_AFolderThatGrantsSomethingNeedsAYesOfItsOwn(t *testing.T) {
+	const whyNotAbove = "A yes for a folder above is not enough, because this folder's own settings hold allow rules"
+	trustedBy := map[string][]string{"trusts-above": {"/projects"}, "trusts-the-folder": {trustProject}}
+	for _, tc := range []struct {
+		name, account string
+		settings      map[string]string
+		link          string
+		inRepository  bool
+		want          int
+	}{
+		{name: "no settings, the yes above covers it", account: "trusts-above", want: ExitOK},
+		{
+			name: "settings that grant nothing, the yes above covers it", account: "trusts-above",
+			settings: map[string]string{trustSettings: `{"permissions": {"deny": ["Bash(rm:*)"]}}`}, want: ExitOK,
+		},
+		{
+			name: "an allow rule, the yes above does not", account: "trusts-above",
+			settings: map[string]string{trustSettings: grantingSettings}, want: ExitUsage,
+		},
+		{
+			name: "an allow rule, its own yes does", account: "trusts-the-folder",
+			settings: map[string]string{trustSettings: grantingSettings}, want: ExitOK,
+		},
+		{
+			name: "a local allow rule is the user's own", account: "trusts-above",
+			settings: map[string]string{trustLocalSettings: grantingSettings}, want: ExitOK,
+		},
+		{
+			name: "a local allow rule behind a linked .claude is not", account: "trusts-above", link: trustSettingsDir,
+			settings: map[string]string{trustLocalSettings: grantingSettings}, want: ExitUsage,
+		},
+		{
+			name: "nor is it when the settings beside it grant nothing", account: "trusts-above", link: trustSettingsDir,
+			settings: map[string]string{trustSettings: "{}", trustLocalSettings: grantingSettings}, want: ExitUsage,
+		},
+		{
+			name: "an allow rule is not undone by a linked local file that grants nothing", account: "trusts-above", link: trustSettingsDir,
+			settings: map[string]string{trustSettings: grantingSettings, trustLocalSettings: "{}"}, want: ExitUsage,
+		},
+		{
+			name: "nor is one that is a link itself", account: "trusts-above", link: trustLocalSettings,
+			settings: map[string]string{trustLocalSettings: grantingSettings}, want: ExitUsage,
+		},
+		{
+			name: "in a repository the repository's yes covers its settings", account: "trusts-the-folder",
+			settings: map[string]string{trustSettings: grantingSettings}, inRepository: true, want: ExitOK,
+		},
+		{
+			name: "in a repository the settings are not read, so a broken file refuses nothing", account: "trusts-the-folder",
+			settings: map[string]string{trustSettings: "{"}, inRepository: true, want: ExitOK,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, seats := trustHarness(t, trustedBy)
+			if !tc.inRepository {
+				h.git.isRepo, h.git.commits = false, nil
+			}
+			for path, contents := range tc.settings {
+				seats.files[path] = contents
+			}
+			seats.isLink = map[string]bool{tc.link: true}
+			code := h.run("--title", "t", "--account", tc.account, "--no-worktree")
+			if tc.want == ExitUsage {
+				wantTrustRefusal(t, h, code, "account "+tc.account+" "+trustQuestionText+trustProject, whyNotAbove,
+					"Accounts that have: trusts-the-folder;")
+				return
+			}
+			if code != tc.want {
+				t.Fatalf("exit = %d, want %d\nstderr: %s", code, tc.want, h.stderr)
+			}
+		})
+	}
+	for _, tc := range []struct {
+		name         string
+		settings     string
+		inRepository bool
+	}{
+		{name: "a refusal for another reason does not give this one", settings: "{}"},
+		{name: "nor does one in a repository, where no yes above counts anyway", settings: grantingSettings, inRepository: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, seats := trustHarness(t, map[string][]string{"trusts-nothing": nil})
+			if !tc.inRepository {
+				h.git.isRepo, h.git.commits = false, nil
+			}
+			seats.files[trustSettings] = tc.settings
+			code := h.run("--title", "t", "--account", "trusts-nothing", "--no-worktree")
+			wantTrustRefusal(t, h, code, "account trusts-nothing "+trustQuestionText)
+			if strings.Contains(h.stderr.String(), whyNotAbove) {
+				t.Errorf("stderr blames settings that are not the reason:\n%s", h.stderr)
+			}
+		})
+	}
+	t.Run("auto refuses before any pick, and says the same", func(t *testing.T) {
+		h, seats := trustHarness(t, map[string][]string{"trusts-above": {"/projects"}})
+		h.git.isRepo, h.git.commits = false, nil
+		seats.files[trustSettings] = grantingSettings
+		h.deps.Picker = pickerNaming("trusts-above", "trusts-above")
+		code := h.run("--title", "t", "--account", "auto", "--no-worktree")
+		wantTrustRefusal(t, h, code, "no account has accepted", whyNotAbove, "no pick was made")
+	})
+}
+
+// Claude Code stops at a settings file it cannot read with a dialog of its
+// own, whatever the account said yes for, so the create is refused and names
+// the file.
+func TestTrust_SettingsThatCannotBeReadRefuse(t *testing.T) {
+	for name, tc := range map[string]struct {
+		break_     func(seats *fakeSeatTrust)
+		wantReason string
+	}{
+		"not JSON": {func(s *fakeSeatTrust) { s.files[trustSettings] = "{" }, trustSettings + ": not the settings Claude Code reads"},
+		"a linked .claude whose second file is broken": {func(s *fakeSeatTrust) {
+			s.isLink = map[string]bool{trustSettingsDir: true}
+			s.files[trustSettings], s.files[trustLocalSettings] = grantingSettings, "{"
+		}, trustLocalSettings + ": not the settings Claude Code reads"},
+		"no permission":        {func(s *fakeSeatTrust) { s.errs = map[string]error{trustSettings: fs.ErrPermission} }, "permission denied"},
+		"a .claude that fails": {func(s *fakeSeatTrust) { s.failures = map[string]error{"IsLink": errors.New("the disk exploded")} }, "the disk exploded"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, seats := trustHarness(t, map[string][]string{"alpha-1": {trustProject}})
+			h.git.isRepo, h.git.commits = false, nil
+			tc.break_(seats)
+			code := h.run("--title", "t", "--account", "alpha-1", "--no-worktree")
+			wantTrustRefusal(t, h, code, "cannot tell what the settings of "+trustProject+" grant", tc.wantReason, "nothing was created")
+		})
+	}
+}
+
+// The production source on a real disk: what is a link, what is not there, and
+// a `.claude` that is no folder, at which Claude Code stops as at a settings
+// file it cannot read.
+func TestHostSeatTrust_IsLink(t *testing.T) {
+	root := t.TempDir()
+	file, link := filepath.Join(root, "file"), filepath.Join(root, "link")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatalf("write %s: %v", file, err)
+	}
+	if err := os.Symlink("/gone", link); err != nil {
+		t.Fatalf("symlink %s: %v", link, err)
+	}
+	for path, want := range map[string]bool{
+		link: true, file: false, root: false,
+		filepath.Join(root, "missing"): false,
+	} {
+		if got, err := (hostSeatTrust{}).IsLink(path); err != nil || got != want {
+			t.Errorf("IsLink(%s) = %v, %v; want %v", path, got, err, want)
+		}
+	}
+	if _, err := (hostSeatTrust{}).IsLink(filepath.Join(file, "below-a-file")); err == nil {
+		t.Error("IsLink of a path through a file returned no error")
 	}
 }
 
@@ -761,5 +988,84 @@ func TestTrust_WithClauthDisabledARefusalNamesNoAccounts(t *testing.T) {
 	)
 	if strings.Contains(h.stderr.String(), "alpha-2") {
 		t.Errorf("with clauth disabled the refusal named one of its accounts:\n%s", h.stderr)
+	}
+}
+
+// A settings file came with the project folder and can be anything, so the
+// production source refuses at once what Claude Code does not read either: a
+// file that is not a regular one, and one that is too large.
+func TestHostSeatTrust_ReadSettingsFile(t *testing.T) {
+	root := t.TempDir()
+	writeFile := func(name string, size int) string {
+		t.Helper()
+		path := filepath.Join(root, name)
+		if err := os.WriteFile(path, bytes.Repeat([]byte(" "), size), 0o600); err != nil {
+			t.Fatalf("write %s: %v", path, err)
+		}
+		return path
+	}
+	linkTo := func(name, target string) string {
+		t.Helper()
+		path := filepath.Join(root, name)
+		if err := os.Symlink(target, path); err != nil {
+			t.Fatalf("symlink %s: %v", path, err)
+		}
+		return path
+	}
+	fifo := filepath.Join(root, "fifo")
+	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+		t.Fatalf("mkfifo %s: %v", fifo, err)
+	}
+	small := writeFile("small", 1)
+	const notRegular, tooLarge = "not a regular file", "larger than"
+	for _, tc := range []struct {
+		name, path string
+		wantSize   int
+		wantError  string
+	}{
+		{name: "a file", path: small, wantSize: 1},
+		{name: "a link to a file", path: linkTo("link-to-file", small), wantSize: 1},
+		{name: "a file of the largest size", path: writeFile("largest", seattrust.MaxSettingsBytes), wantSize: seattrust.MaxSettingsBytes},
+		{name: "a file one byte larger", path: writeFile("too-large", seattrust.MaxSettingsBytes+1), wantError: tooLarge},
+		{name: "a link to a device", path: linkTo("link-to-device", os.DevNull), wantError: notRegular},
+		{name: "a FIFO nobody writes to", path: fifo, wantError: notRegular},
+		{name: "a folder", path: root, wantError: notRegular},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			type result struct {
+				data []byte
+				err  error
+			}
+			answered := make(chan result, 1)
+			go func() {
+				data, err := hostSeatTrust{}.ReadSettingsFile(tc.path)
+				answered <- result{data, err}
+			}()
+			var got result
+			select {
+			case got = <-answered:
+			case <-time.After(hangLimit):
+				t.Fatalf("no answer within %s", hangLimit)
+			}
+			if tc.wantError == "" {
+				if got.err != nil || len(got.data) != tc.wantSize {
+					t.Fatalf("ReadSettingsFile = %d bytes, %v; want %d bytes", len(got.data), got.err, tc.wantSize)
+				}
+				return
+			}
+			if got.err == nil || !strings.Contains(got.err.Error(), tc.wantError) || !strings.Contains(got.err.Error(), tc.path) {
+				t.Errorf("ReadSettingsFile error = %v, want one that says %q and names %s", got.err, tc.wantError, tc.path)
+			}
+		})
+	}
+	for name, path := range map[string]string{
+		"no file":           filepath.Join(root, "missing"),
+		"a link to nothing": linkTo("link-to-nothing", "/gone"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := (hostSeatTrust{}).ReadSettingsFile(path); !errors.Is(err, fs.ErrNotExist) {
+				t.Errorf("ReadSettingsFile error = %v, want fs.ErrNotExist, which is no settings", err)
+			}
+		})
 	}
 }

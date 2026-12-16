@@ -209,10 +209,13 @@ Layering, outermost to innermost:
   Claude Code's own documentation checked against accounts' records: a
   session in a repository, its worktrees included, is asked about the
   repository's own entry and no folder above it counts, while a plain folder
-  below a trusted one is not asked about. It does not count a yes for a folder
-  inside a repository, which Claude Code does: that yes lapses when the folder
-  holds allow rules, which nothing here reads, and a wrong pass leaves a
-  session stopped where a wrong refusal makes nothing.
+  below a trusted one is not asked about unless its own settings hold an allow
+  rule or an additional directory (`settings.go`). Which folder is the
+  repository goes by the nearest `.git` on the disk and not by git, as Claude
+  Code has it. It does not count a yes for a folder inside a repository, which
+  Claude Code does: that yes lapses when the folder holds allow rules, which
+  are not read in a repository, and a wrong pass leaves a session stopped
+  where a wrong refusal makes nothing.
   `internal/create/trust.go` is the one caller: with `[clauth]
   account_config_dir` set, `create` refuses an account that would be asked,
   before a pick is spent or anything is made. It is `create`'s alone and adds
