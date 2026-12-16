@@ -1760,7 +1760,30 @@ type WorkspaceTokenReq struct {
 	Name, Value string
 }
 
-// WorkspaceReportToken is not written yet: the rows that pin it come first.
+// WorkspaceReportToken runs `herdr workspace report-metadata <workspace_id>
+// --source <source> --token <name>=<value>`. runOK, not runJSON: it goes
+// through herdr's send_ok_request (herdr:src/cli/workspace.rs at v0.9.0,
+// workspace_report_metadata), so success is the exit code alone.
+//
+// A request with a part missing is refused rather than sent. appendFlag
+// would omit an empty --source or --token, and herdr would then report
+// nothing, or a token no reader looks for, and exit 0; an empty workspace
+// id would leave the next word to be read as the workspace.
 func (r *CLIRunner) WorkspaceReportToken(ctx context.Context, req WorkspaceTokenReq) error {
-	return nil
+	const verb = "workspace report-metadata"
+	if req.WorkspaceID == "" || req.Source == "" || req.Name == "" || req.Value == "" {
+		return fmt.Errorf("%w %s: it needs a workspace id, a source, a token name and a token value, and got %+v", errRefused, verb, req)
+	}
+	if strings.HasPrefix(req.WorkspaceID, "-") {
+		return fmt.Errorf(`%w %s: workspace id %q begins with "-", which would be read as an option`, errRefused, verb, req.WorkspaceID)
+	}
+	args, err := appendFlag([]string{"workspace", "report-metadata", req.WorkspaceID}, "--source", req.Source)
+	if err != nil {
+		return err
+	}
+	token := req.Name + "=" + req.Value
+	if args, err = appendFlag(args, "--token", token); err != nil {
+		return err
+	}
+	return r.runOK(ctx, args...)
 }

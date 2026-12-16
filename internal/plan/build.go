@@ -304,6 +304,15 @@ type Op struct {
 	// whose repositories have no .envrc at all.
 	InheritTrust bool
 
+	// MarkSpaceDisposable is OpWorktreeCreate's and OpWorkspaceCreate's:
+	// once the op has made a NEW space, mark it as pane-reaper's to close
+	// (reapspace.go). Set for a session whose prompt carries the reap
+	// instruction, and never on a tab or a split op, whose space was
+	// somebody's already. Part of the op, as InheritTrust is, so a space is
+	// marked by the step that made it and a failed write is that step's
+	// caveat.
+	MarkSpaceDisposable bool
+
 	// AgentKind is OpAwaitDetection's other field: the kind being waited
 	// for, carried for MESSAGES only and never for behaviour. Path B is
 	// claude-only today (launchOps gates on it), so exec.go could have
@@ -431,7 +440,8 @@ func topologyOp(in Input) []Op {
 				Focus:           true,
 				TrustRepository: in.TrustRepository,
 			},
-			InheritTrust: in.InheritTrust,
+			InheritTrust:        in.InheritTrust,
+			MarkSpaceDisposable: carriesReapInstruction(in),
 		}}
 	}
 
@@ -446,6 +456,7 @@ func topologyOp(in Input) []Op {
 			Label: in.Title,
 			Focus: true,
 		},
+		MarkSpaceDisposable: carriesReapInstruction(in),
 	}}
 }
 

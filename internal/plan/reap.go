@@ -7,10 +7,7 @@
 // the plan sends bare.
 package plan
 
-import (
-	"strings"
-	"time"
-)
+import "strings"
 
 // ReapInstruction asks an agent to mark its own pane ready for pane-reaper
 // once its work is saved. It is byte-identical to the dotfiles'
@@ -40,15 +37,21 @@ func ReapApplies(prompt string) bool {
 	return t != "" && !strings.HasPrefix(t, "/")
 }
 
+// carriesReapInstruction reports whether in's prompt ends with
+// ReapInstruction: the toggle is on and the prompt can carry it. It is the
+// one statement of "this is a reap session", read by PromptText and by the
+// stamp that marks the session's new space (reapspace.go), so the space is
+// marked exactly when its agent was asked to mark its pane.
+func carriesReapInstruction(in Input) bool {
+	return in.MarkReady && ReapApplies(in.Prompt)
+}
+
 // PromptText is the text OpAgentPrompt sends for in: in.Prompt verbatim,
-// or -- when in.MarkReady is set and ReapApplies -- the prompt with its own
+// or -- when carriesReapInstruction -- the prompt with its own
 // trailing whitespace trimmed, a blank line, and ReapInstruction.
 func PromptText(in Input) string {
-	if !in.MarkReady || !ReapApplies(in.Prompt) {
+	if !carriesReapInstruction(in) {
 		return in.Prompt
 	}
 	return strings.TrimRight(in.Prompt, " \t\r\n") + reapSeparator + ReapInstruction
 }
-
-// spaceTokenWriteTimeout bounds the token write. A var for the tests.
-var spaceTokenWriteTimeout = 5 * time.Second

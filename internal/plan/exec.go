@@ -40,10 +40,11 @@ const (
 	StepWaiting
 	// StepFailedNonFatal is a step that succeeded with a caveat, WITHOUT
 	// stopping the plan: the session was created anyway and the row says
-	// what it is missing. The worktree step is the only one to report it
-	// today: its branch was left tracking the base it was cut from
-	// (untrackBase, #221). Until placement spec §15.5 a failed tab rename
-	// reported it too; no op is cosmetic enough to fail this way now.
+	// what it is missing. The two space steps report it: the worktree step
+	// when its branch was left tracking the base it was cut from
+	// (untrackBase, #221), and either one when the new space could not be
+	// marked for pane-reaper (markReapSpace). Until placement spec §15.5 a
+	// failed tab rename reported it too.
 	//
 	// Its own state rather than StepFailed carrying a flag, because every
 	// caller reads StepFailed as "the plan stopped here" -- internal/create
@@ -167,7 +168,7 @@ type Progress struct {
 	Label        string
 	// Kind is the op's kind, so a caller can word a row for what the op
 	// does rather than for its label: a StepFailedNonFatal worktree step
-	// left a branch tracking its base.
+	// left a branch tracking its base, or its new space unmarked.
 	Kind  OpKind
 	State StepState
 	Err   error
@@ -1617,7 +1618,8 @@ func Execute(ctx context.Context, r herdrc.Runner, ops []Op, opts ExecOpts, onPr
 		var createdBranch, baseCommit string
 		// caveat is what a step that succeeded left undone, reported as
 		// StepFailedNonFatal in place of StepDone: a branch still tracking
-		// the base it was cut from (#221).
+		// the base it was cut from (#221), a new space left unmarked for
+		// pane-reaper (markReapSpace), or both.
 		var caveat error
 		// neverAsked is a worktree op that failed before `worktree create`
 		// was called, which is evidence of its own that nothing was made.
@@ -1772,6 +1774,12 @@ func Execute(ctx context.Context, r herdrc.Runner, ops []Op, opts ExecOpts, onPr
 					}
 				}
 
+				// Only a space this create made (reapspace.go): a reused one
+				// was somebody's before the session and stays theirs after.
+				if op.MarkSpaceDisposable && !reused {
+					caveat = joinCaveats(caveat, markReapSpace(ctx, r, op.Machine, topo.WorkspaceID))
+				}
+
 				if reused {
 					if i == agentPaneIdx {
 						// The correction: a fresh TAB, not a split -- a
@@ -1801,6 +1809,9 @@ func Execute(ctx context.Context, r herdrc.Runner, ops []Op, opts ExecOpts, onPr
 				req.Focus = opts.focus(req.Focus)
 				topo, err = r.WorkspaceCreate(ctx, req)
 				gotTopo = err == nil
+				if err == nil && op.MarkSpaceDisposable {
+					caveat = markReapSpace(ctx, r, op.Machine, topo.WorkspaceID)
+				}
 			case OpTabCreate:
 				if op.Tab == nil {
 					return malformedOpError(op.Kind)
