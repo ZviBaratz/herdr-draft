@@ -189,10 +189,11 @@ That account has never said yes to Claude Code's "do you trust this folder"
 question for the project, so a session started by `create` would stop at it
 with nobody to answer. Nothing was created. Repeat the command with one of
 the accounts the message names, if the project may bill it. To give the
-account the folder, start a session there from the popup and answer the
-question, or open Claude Code in the folder once on that account. For a
-worktree session the folder is the repository itself, not the worktree; a
-project given through a link is the folder the link points at. See
+account the folder, start a session from the popup where the message says and
+answer the question, or open Claude Code there once on that account. For a
+worktree session that is the repository itself, not the worktree; for a new
+worktree of a submodule it is a worktree of the submodule, not its checkout;
+for a project given through a link it is the folder the link points at. See
 [the folder-trust check](create.md#the-folder-trust-check).
 
 ### "prompt not sent" after a submit

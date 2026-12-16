@@ -76,11 +76,12 @@ for why a heading here may read `unreleased`.
   account's own record first and exits 2 with nothing made, naming the
   accounts that have trusted the folder. `--account auto` refuses on an
   untrusted pick, and `--dry-run` makes the same check. In a git repository
-  only a yes for the repository itself counts, as Claude Code has it: one for
-  a folder above covers plain folders and no repository. An account whose
-  record cannot be read refuses and says why. `create` grants no trust and
-  writes to no account's files. Without the key nothing changes, and the
-  popup is unchanged (#438).
+  only a yes for the repository itself counts. One for a folder above covers
+  plain folders and no repository, as Claude Code has it; one for a folder
+  inside it is not counted either, which is stricter than Claude Code on
+  purpose. An account whose record cannot be read refuses and says why.
+  `create` grants no trust and writes to no account's files. Without the key
+  nothing changes, and the popup is unchanged (#438).
 - **`⌃G` fills in the form from your prompt.** With a `[suggest]` table in
   `config.toml`, the popup opens on the prompt. Type what you want done and
   press `⌃G`: a quick model reads the prompt and your projects, and fills in

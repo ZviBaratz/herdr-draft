@@ -209,11 +209,15 @@ Layering, outermost to innermost:
   Claude Code's own documentation checked against accounts' records: a
   session in a repository, its worktrees included, is asked about the
   repository's own entry and no folder above it counts, while a plain folder
-  below a trusted one is not asked about. `internal/create/trust.go` is the
-  one caller: with `[clauth] account_config_dir` set, `create` refuses an
-  account that would be asked, before a pick is spent or anything is made. It
-  is `create`'s alone and adds nothing to `plan.Input`, for the reason
-  `TrustWait` is the popup's alone: only the popup has a person to answer.
+  below a trusted one is not asked about. It does not count a yes for a folder
+  inside a repository, which Claude Code does: that yes lapses when the folder
+  holds allow rules, which nothing here reads, and a wrong pass leaves a
+  session stopped where a wrong refusal makes nothing.
+  `internal/create/trust.go` is the one caller: with `[clauth]
+  account_config_dir` set, `create` refuses an account that would be asked,
+  before a pick is spent or anything is made. It is `create`'s alone and adds
+  nothing to `plan.Input`, for the reason `TrustWait` is the popup's alone:
+  only the popup has a person to answer.
 - **`internal/workermark`** — runs the user's `[worker] mark_cmd` for
   `create --worker`: one documented invocation (`<mark_cmd...> <pane>
   --lead <lead pane>`), a time limit, and the command's stderr flattened
