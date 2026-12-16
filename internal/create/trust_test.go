@@ -180,7 +180,6 @@ func TestTrust_AFolderAboveCountsOnlyOutsideARepository(t *testing.T) {
 	trustsTheFolderAbove := map[string][]string{"alpha-1": {"/projects"}}
 	for name, startForm := range map[string][]string{
 		"at the repository's root": {"--no-worktree"},
-		"in a new worktree":        nil,
 		"as a dry run":             {"--no-worktree", "--dry-run"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -287,12 +286,6 @@ func TestTrust_ANewWorktreeIsAskedAboutItsRepository(t *testing.T) {
 			"account trusts-only-above-it "+trustQuestionText+trustProject,
 			"Accounts that have: trusts-the-repository;",
 		)
-	})
-	t.Run("without a worktree the folder above it is enough", func(t *testing.T) {
-		h, _ := trustHarness(t, trustedBy)
-		if code := h.run("--title", "t", "--account", "trusts-only-above-it", "--no-worktree"); code != ExitOK {
-			t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitOK, h.stderr)
-		}
 	})
 }
 

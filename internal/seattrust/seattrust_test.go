@@ -15,6 +15,7 @@ const seatFile = `{
     "/home/u/Projects": {"hasTrustDialogAccepted": true, "lastCost": 1.5},
     "/home/u/Projects/asked-and-refused": {"hasTrustDialogAccepted": false},
     "/home/u/work/repo": {"hasTrustDialogAccepted": true},
+    "/home/u/work/unasked/docs": {"hasTrustDialogAccepted": true},
     "/home/u/work/super/.git/modules/sub": {"hasTrustDialogAccepted": true},
     "/home/u": {"hasTrustDialogAccepted": false},
     "/home/u/no-answer-key": {"lastCost": 2}
@@ -60,6 +61,10 @@ func TestTrusts(t *testing.T) {
 		{"an entry with no answer", Question{StartDir: "/home/u/no-answer-key"}, false},
 		{"a folder never seen", Question{StartDir: "/home/u/elsewhere/new"}, false},
 		{"a trailing slash names the same folder", Question{StartDir: "/home/u/work/repo/"}, true},
+		{
+			"a yes for a folder inside a repository is not one for the repository",
+			Question{StartDir: "/home/u/work/unasked/docs", MainRepository: "/home/u/work/unasked"}, false,
+		},
 		{"a worktree is asked about its main repository", Question{MainRepository: "/home/u/work/repo"}, true},
 		{
 			"the folder above a main repository does not count",
