@@ -129,6 +129,10 @@ func TestExecute_NeverMarksASpaceItDidNotMake(t *testing.T) {
 		change func(*Input, *mockRunner)
 	}{
 		{"the toggle is off (--no-reap)", func(in *Input, _ *mockRunner) { in.MarkReady = false }},
+		{"a worktree with the toggle off", func(in *Input, _ *mockRunner) {
+			in.UseWorktree = true
+			in.MarkReady = false
+		}},
 		{"there is no prompt to carry the instruction", func(in *Input, _ *mockRunner) { in.Prompt = "" }},
 		{"the prompt is a slash command", func(in *Input, _ *mockRunner) { in.Prompt = "/loop 5m check CI" }},
 		{"a tab in the invoking space", func(in *Input, _ *mockRunner) { in.Placement = PlacementTabHere }},
@@ -298,7 +302,8 @@ func TestExecute_BothCaveatsOfAWorktreeStepAreSaid(t *testing.T) {
 // TestExecute_MarksASpaceOnAnotherMachineThere: the space is on dev's
 // server, so the mark goes through the runner Execute scoped to it -- an
 // unscoped write would name a space of this server's, or none -- and a
-// failed one names the machine and the command as it is typed from here.
+// failed one gives the command as it is typed from here. (The machine's
+// name is in the step's own label, so the caveat does not repeat it.)
 func TestExecute_MarksASpaceOnAnotherMachineThere(t *testing.T) {
 	in := remoteInput()
 	in.Prompt, in.MarkReady = reapPrompt, true
@@ -311,7 +316,7 @@ func TestExecute_MarksASpaceOnAnotherMachineThere(t *testing.T) {
 			t.Fatalf("calls = %v, want On(af09) first and the mark after it", m.calls)
 		}
 	})
-	t.Run("a failed mark names the machine", func(t *testing.T) {
+	t.Run("a failed mark's command is routed to the machine", func(t *testing.T) {
 		m := newSpaceRunner()
 		m.failAt, m.failCount, m.failErr = "WorkspaceReportToken", 1, errors.New("herdr said no")
 		_, steps := executeBuilt(t, in, m)
@@ -319,10 +324,8 @@ func TestExecute_MarksASpaceOnAnotherMachineThere(t *testing.T) {
 		if last.State != StepFailedNonFatal || last.Err == nil {
 			t.Fatalf("space step's last progress = %+v, want StepFailedNonFatal", last)
 		}
-		for _, want := range []string{"dev (EC2)", "herdr --machine af09 workspace report-metadata w9 "} {
-			if !strings.Contains(last.Err.Error(), want) {
-				t.Errorf("error = %q, want it to name %q", last.Err, want)
-			}
+		if want := "`herdr --machine af09 workspace report-metadata w9 "; !strings.Contains(last.Err.Error(), want) {
+			t.Errorf("error = %q, want it to give %q", last.Err, want)
 		}
 	})
 }

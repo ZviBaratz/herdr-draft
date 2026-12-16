@@ -62,15 +62,15 @@ func markReapSpace(ctx context.Context, r herdrc.Runner, on Machine, workspaceID
 	if errors.Is(writeCtx.Err(), context.DeadlineExceeded) {
 		reason = fmt.Sprintf("herdr did not answer within %s: %s", spaceTokenWriteTimeout, reason)
 	}
+	// The step's own label already says which machine; the command has
+	// to, since it is typed on this one.
 	herdrCommand := "herdr"
-	where := ""
 	if on.Remote() {
 		herdrCommand = "herdr --machine " + on.ID
-		where = "on " + on.Label + ": "
 	}
 	token := reapSpaceTokenName + "=" + reapSpaceTokenValue
-	return fmt.Errorf("%sspace %s is not marked for pane-reaper, so its last pane will stay open when the agent finishes (%s); `%s workspace report-metadata %s --source %s --token %s` marks it",
-		where, workspaceID, reason, herdrCommand, workspaceID, reapSpaceTokenSource, token)
+	return fmt.Errorf("space %s is not marked for pane-reaper, so its last pane will stay open when the agent finishes (%s); `%s workspace report-metadata %s --source %s --token %s` marks it",
+		workspaceID, reason, herdrCommand, workspaceID, reapSpaceTokenSource, token)
 }
 
 // joinCaveats is both caveats of one step on one line, or whichever there
