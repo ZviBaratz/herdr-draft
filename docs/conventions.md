@@ -205,14 +205,15 @@ Layering, outermost to innermost:
 - **`internal/seattrust`** — reads whether one Claude Code account has
   accepted the folder-trust question for a folder, from the account's own
   `.claude.json`. It reads and never writes, imports nothing else from this
-  module, and its package comment is the record of how the rule was
-  measured, since Claude Code documents none: a folder below a trusted one
-  is not asked about, and a worktree session is asked about its repository's
-  own entry. `internal/create/trust.go` is the one caller: with `[clauth]
-  account_config_dir` set, `create` refuses an account that would be asked,
-  before a pick is spent or anything is made. It is `create`'s alone and
-  adds nothing to `plan.Input`, for the reason `TrustWait` is the popup's
-  alone: only the popup has a person to answer.
+  module, and its package comment says where the rule comes from, which is
+  Claude Code's own documentation checked against accounts' records: a
+  session in a repository, its worktrees included, is asked about the
+  repository's own entry and no folder above it counts, while a plain folder
+  below a trusted one is not asked about. `internal/create/trust.go` is the
+  one caller: with `[clauth] account_config_dir` set, `create` refuses an
+  account that would be asked, before a pick is spent or anything is made. It
+  is `create`'s alone and adds nothing to `plan.Input`, for the reason
+  `TrustWait` is the popup's alone: only the popup has a person to answer.
 - **`internal/workermark`** — runs the user's `[worker] mark_cmd` for
   `create --worker`: one documented invocation (`<mark_cmd...> <pane>
   --lead <lead pane>`), a time limit, and the command's stderr flattened

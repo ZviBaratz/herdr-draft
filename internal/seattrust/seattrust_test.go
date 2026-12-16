@@ -39,6 +39,22 @@ func TestTrusts(t *testing.T) {
 	}{
 		{"the folder's own entry says yes", Question{StartDir: "/home/u/work/repo"}, true},
 		{"a folder below a trusted one is not asked", Question{StartDir: "/home/u/Projects/board/2026"}, true},
+		{
+			"a repository's root below a trusted folder is asked about itself",
+			Question{StartDir: "/home/u/Projects/new", MainRepository: "/home/u/Projects/new"}, false,
+		},
+		{
+			"a folder in a repository below a trusted folder is asked about the repository",
+			Question{StartDir: "/home/u/Projects/new/docs", MainRepository: "/home/u/Projects/new"}, false,
+		},
+		{
+			"a folder in a trusted repository is not asked",
+			Question{StartDir: "/home/u/work/repo/docs", MainRepository: "/home/u/work/repo"}, true,
+		},
+		{
+			"a repository nested in a trusted one is asked about itself",
+			Question{StartDir: "/home/u/work/repo/vendor/lib", MainRepository: "/home/u/work/repo/vendor/lib"}, false,
+		},
 		{"its own no does not undo a yes above it", Question{StartDir: "/home/u/Projects/asked-and-refused"}, true},
 		{"an entry that says no", Question{StartDir: "/home/u"}, false},
 		{"an entry with no answer", Question{StartDir: "/home/u/no-answer-key"}, false},

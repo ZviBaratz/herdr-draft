@@ -1010,6 +1010,17 @@ func TestCommonDir(t *testing.T) {
 		}
 	}
 
+	// A link on the way to the repository is already resolved in the answer:
+	// internal/seattrust looks the repository up by that path alone, and an
+	// account's record holds real paths only.
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(resolvedOrigin, link); err != nil {
+		t.Fatalf("symlink %s: %v", link, err)
+	}
+	if got, err := CommonDir(ctx, link); err != nil || got != want {
+		t.Errorf("CommonDir through a link = %q, %v; want %q", got, err, want)
+	}
+
 	got, err := CommonDir(ctx, t.TempDir())
 	if err != nil || got != "" {
 		t.Errorf("CommonDir outside a repository = %q, %v; want \"\", nil", got, err)

@@ -7,27 +7,34 @@
 // It reads and never writes. Trust is a person's answer, given in Claude
 // Code itself, and nothing here grants one.
 //
-// The rule is read from Claude Code's behaviour and not from a document of
-// its own, on Claude Code 2.1.346 in December 2026: thirteen accounts' files,
-// and six creates that stopped at the question, each compared with the file
-// as it stood before and after the answer.
+// The rule is the one Claude Code documents (code.claude.com/docs/en/permissions,
+// "Project allow rules and workspace trust", read on 2026-12-16), checked
+// against fourteen accounts' files and the sessions of two weeks on Claude
+// Code 2.1.346 to 2.1.348:
 //
 //   - Each account keeps its answers in `.claude.json` in its config
 //     directory, under `projects["<folder>"].hasTrustDialogAccepted`.
-//   - A folder is not asked about when its own entry or the entry of a folder
-//     above it says yes. Claude Code's own messages say the same: "no trust
-//     dialog will appear there because a folder above it is already trusted".
+//   - In a git repository the question is about the repository: "Claude Code
+//     keys the trust on the git repository root". Only the repository's own
+//     entry counts, wherever in it the session starts, and no folder above it
+//     does: a repository nested in a trusted folder "requires its own trust
+//     confirmation" (Claude Code's changelog, 2.1.232). Eight sessions started
+//     in a repository's subfolder each left their answer at its root. A create
+//     at the root of a new repository under a trusted folder stopped at the
+//     question, as three worktrees of repositories like it had.
+//   - A git worktree is asked about the repository it belongs to: "it uses the
+//     main checkout's root". No account had an entry for a worktree's own path.
+//   - Outside a repository a folder is not asked about when its own entry or
+//     the entry of a folder above it says yes: the trust "covers any
+//     subdirectory of that directory apart from a git repository nested inside
+//     it".
 //   - Folders are real paths. Claude Code starts a session in the real
 //     folder and records answers only under real folders: run from a link,
 //     it files the session under the link's target, and no entry in the
 //     fourteen accounts' files runs through a link. A caller resolves links
-//     before asking (internal/create's realStartDir); this package compares
-//     paths and never touches the disk.
-//   - A session in a git worktree is asked about the repository the worktree
-//     belongs to, and its answer is recorded there: no account had an entry
-//     for a worktree's own path. The folders above that repository do not
-//     count. Three of the six stops had the repository's parent trusted and
-//     the repository itself never opened.
+//     before asking (internal/create's realStartDir; git resolves them in the
+//     directory RecordFolder is given); this package compares paths and never
+//     touches the disk.
 //
 // It imports nothing else from this module.
 package seattrust
@@ -57,10 +64,12 @@ type Answers struct {
 // its folder-trust question of a session.
 type Question struct {
 	// StartDir is the folder the session starts in. Empty when it is not
-	// known yet: a worktree that has still to be made.
+	// known yet: a worktree that has still to be made. It settles the
+	// question only outside a repository.
 	StartDir string
 	// MainRepository is the folder Claude Code records a git checkout's
-	// answer under (RecordFolder). Empty outside a repository.
+	// answer under (RecordFolder), and in a repository the only one that
+	// counts. Empty outside a repository.
 	MainRepository string
 }
 
@@ -136,11 +145,11 @@ func projectAccepted(entry json.RawMessage) bool {
 }
 
 // Trusts reports whether the account would start a session for question
-// without being asked: the main repository's own entry says yes, or the
-// entry of the start folder or of a folder above it does.
+// without being asked. In a repository the main repository's own entry says
+// yes; outside one, the entry of the start folder or of a folder above it.
 func (a Answers) Trusts(question Question) bool {
-	if question.MainRepository != "" && a.acceptedFolders[filepath.Clean(question.MainRepository)] {
-		return true
+	if question.MainRepository != "" {
+		return a.acceptedFolders[filepath.Clean(question.MainRepository)]
 	}
 	return question.StartDir != "" && a.acceptedAtOrAbove(question.StartDir)
 }

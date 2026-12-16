@@ -515,21 +515,22 @@ account's files: trust stays an answer a person gives in Claude Code.
 - **No check** for a session that names no account, which includes every
   agent other than Claude and every session on another machine.
 
-**The rule, and where it came from.** It is read from what Claude Code does,
-on version 2.1.346, and not from a document of its own:
+**The rule, and where it came from.** It is the one Claude Code
+[documents](https://code.claude.com/docs/en/permissions#project-allow-rules-and-workspace-trust),
+checked against accounts' own records on versions 2.1.346 and 2.1.348:
 
-- A folder is not asked about when the account's record says yes for it or
-  for a folder above it.
+- In a git repository, the question is about the repository: only a yes
+  recorded for its own folder counts, wherever in it the session starts. A
+  yes for a folder above does not, so an account that trusts `~/src` and has
+  never opened the clone `~/src/thing` is asked there.
+- In a git worktree, the question is about the repository the worktree
+  belongs to, by the same rule.
+- Outside a repository, a folder is not asked about when the account's
+  record says yes for it or for a folder above it.
 - Folders are compared by their real paths. Claude Code starts in the real
   folder and records answers under real folders, so a project given through
   a link (`~/handoffs` for `~/Projects/handoffs`) is judged on the folder the
   link points at, and the refusal names both.
-- A session in a git worktree is asked about the repository the worktree
-  belongs to, and the folders above that repository do not count. So an
-  account that trusts `~/src` and has never opened `~/src/thing` is asked in
-  a worktree of `thing`, and is not asked in `~/src/thing` itself.
-- For a worktree `create` is about to make, only the repository's own record
-  is read: the worktree's path is herdr's to choose, and is not known yet.
 
 If a later Claude Code changes the rule and this check refuses a create that
 would have gone through, remove `account_config_dir` to switch it off.

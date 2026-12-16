@@ -158,7 +158,7 @@ func TestTrust_AnAccountThatDoesNotIsRefusedAndTheOthersAreNamed(t *testing.T) {
 		"alpha-1": {"/projects/other"},
 		"alpha-2": {trustProject},
 		"alpha-3": nil,
-		"beta-1":  {"/projects"},
+		"beta-1":  {trustProject},
 	})
 	code := h.run("--title", "t", "--account", "alpha-1", "--no-worktree")
 	wantTrustRefusal(t, h, code,
@@ -170,6 +170,32 @@ func TestTrust_AnAccountThatDoesNotIsRefusedAndTheOthersAreNamed(t *testing.T) {
 	if strings.Contains(h.stderr.String(), "is spent") {
 		t.Errorf("a named account spends no pick, and the refusal says one is spent:\n%s", h.stderr)
 	}
+}
+
+// A repository is asked about itself, whatever the folder above it says: a
+// create at the root of a new repository under a trusted folder passed its
+// dry run and then stopped at the question with its prompt unsent. Outside a
+// repository the same folder above does count.
+func TestTrust_AFolderAboveCountsOnlyOutsideARepository(t *testing.T) {
+	trustsTheFolderAbove := map[string][]string{"alpha-1": {"/projects"}}
+	for name, startForm := range map[string][]string{
+		"at the repository's root": {"--no-worktree"},
+		"in a new worktree":        nil,
+		"as a dry run":             {"--no-worktree", "--dry-run"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, _ := trustHarness(t, trustsTheFolderAbove)
+			code := h.run(append([]string{"--title", "t", "--account", "alpha-1"}, startForm...)...)
+			wantTrustRefusal(t, h, code, "account alpha-1 "+trustQuestionText+trustProject, "No other account has.")
+		})
+	}
+	t.Run("a plain folder passes", func(t *testing.T) {
+		h, _ := trustHarness(t, trustsTheFolderAbove)
+		h.git.isRepo, h.git.commits = false, nil
+		if code := h.run("--title", "t", "--account", "alpha-1", "--no-worktree"); code != ExitOK {
+			t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitOK, h.stderr)
+		}
+	})
 }
 
 func TestTrust_AFolderNoAccountHasSeen(t *testing.T) {
@@ -462,6 +488,8 @@ func TestTrust_NoCheckWhereItDoesNotApply(t *testing.T) {
 
 // A project reached through a link is judged on its real path, which is the
 // folder Claude Code starts in and records answers under (review 18cr, F1).
+// The project is a plain folder here: a repository is judged on what git says
+// its directory is, which is a real path already (gitx's TestCommonDir).
 func TestTrust_AProjectReachedThroughALinkIsJudgedOnItsRealPath(t *testing.T) {
 	const linkedProject = "/linked/thing"
 	trustedBy := map[string][]string{
@@ -472,6 +500,7 @@ func TestTrust_AProjectReachedThroughALinkIsJudgedOnItsRealPath(t *testing.T) {
 		t.Helper()
 		h, seats := trustHarness(t, trustedBy)
 		seats.links = map[string]string{"/linked": "/projects"}
+		h.git.isRepo, h.git.commits = false, nil
 		return h, h.run("--title", "t", "--account", account, "--no-worktree", "--project", linkedProject)
 	}
 	t.Run("an account that trusts the real folder passes", func(t *testing.T) {
