@@ -52,8 +52,8 @@ fix it, or say so (`skill setup`).
   checkout, so use it only for read-only work.
 - **Uncommitted work does not travel.** If the handoff depends on it, offer
   to commit first.
-- `--title TEXT`: one plain line, cut to 32 characters, so lead with the
-  words a person would search for.
+- `--title TEXT`: one plain line, cut to 32 characters. **Its first word
+  is your workstream's tag.**
 - `--base REF`: decide it. Fetch first (`create` does not). A bare
   `main` is the local branch, often old. Pass `--base origin/main`, unless
   the user means their local branch, or `--base HEAD` to continue from your
@@ -67,10 +67,10 @@ fix it, or say so (`skill setup`).
 
 - **With a worktree, pass neither `--placement` nor `--workspace`**: both
   are refused.
-- **Without one, leave `--placement` off unless you mean it.** The default
-  is a tab in the repository's open space (`tab-in`), else `new-space`.
-  `tab-here` is a tab beside you, `split-here` a split, and
-  `--workspace <id>` a tab in that workspace.
+- **Without one, a workstream's session goes in its space:** `--placement
+  tab-here` from the lead (your successor too), else `--workspace <id>`:
+  `skill placement`. Other work: leave it off (`tab-in` the repository's
+  open space, else `new-space`).
 - **Leave `--machine` off** unless the task needs one; the user's
   config maps projects to them. Pass `--machine local` when the session
   needs this machine's browser or a device plugged in. Never go
