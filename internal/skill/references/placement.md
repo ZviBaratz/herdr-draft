@@ -20,14 +20,19 @@ you are doing right now.
   workstream uses, the same in every session of the workstream, its lead's
   too. Then the role or the row, then the subject: `WF coordinator 3`,
   `WF 7: herdr layout`. Your own title's first word is your tag, unless
-  your brief names one. herdr lists and searches sessions by this name
+  your brief names one; your title is your tab's label (`herdr tab get
+  "$HERDR_TAB_ID"`), or your space's when the tab's is a number. A session
+  whose own title has no tag belongs to no workstream: work you start for
+  it takes no tag either, and its title starts with the words a person
+  would look it up by. With `--issue`, pass `--title` too, or the title is
+  the issue's and has no tag (the branch stays the issue's). herdr lists and searches sessions by this name
   (Go To matches a space's label, a tab's label and an agent's name), the
   cut keeps only its start, and a session with a worktree sits under its
   repository, away from its lead: the title is then all that says whose it
   is. `RSNA L94 next-available` survives the cut. `Follow-up on the review
   comments for RSNA L94` is cut to `Follow-up on the review comments`, and
   what it was about is gone. A title such as `Row 22 delimiters` names a
-  row of no board anyone can tell.
+  row, but not whose board.
 - `--branch NAME` names the branch. Left off, it is derived from the title.
   Where the repository has its own rule for branch names (its `CLAUDE.md`
   or contributing guide says), pass a name that follows it.
@@ -175,7 +180,7 @@ workspace, so a tab in the repository's own space is grouped with it. That
 is the difference between `tab-in` and `new-space` here, and it is not
 visible in the table above.
 
-**Leave `--placement` off unless you mean it.** With nothing passed and no
+**For work of no workstream, leave `--placement` off unless you mean it.** With nothing passed and no
 worktree, `create` picks `tab-in` when `herdr workspace list` already shows a
 workspace on the project's checkout, and `new-space` when it does not — so
 the repository's own space collects its sessions as tabs instead of a new
@@ -198,7 +203,11 @@ keeps the rest in one place.
 
 - **A session without a worktree goes in the workstream's space,** the one
   its lead sits in: `--placement tab-here` when you are the lead,
-  `--workspace <id>` from anywhere else. Leaving `--placement` off does not
+  `--workspace <id>` from anywhere else. Get the id from the lead's pane:
+  `herdr pane get <its pane>` prints its `workspace_id`; a space's label
+  may name a session that is gone, so do not pick one by label. A worker
+  that starts a helper is not the workstream's lead (`confirm.md` uses the
+  word for whoever the session reports to): it passes `--workspace`. Leaving `--placement` off does not
   do it. In a folder that is no repository the default is `new-space`, so
   each helper becomes a bare top-level space; in a repository it is the
   repository's space, which may not be the lead's.
@@ -209,14 +218,20 @@ keeps the rest in one place.
   Never give it a worktree or a space of its own: a chain of successors
   then leaves a trail of spaces, each named for a session that is gone.
   If you have workers, the handoff names their panes and yours and says
-  they are the successor's now (the core's `--worker` rule). Your tab is
-  closed once the successor has taken them.
+  they are the successor's now (the core's `--worker` rule). With no
+  workers you close your own tab once the successor has your handoff; with
+  some, the successor closes it after taking them. It has the checkout to
+  itself once you stop, so it keeps its class's permission mode (within the
+  core's section 5 ceiling) and is not held to `plan` or `manual`.
 - **A session with a worktree has no choice** (above): it opens under its
   repository. Its title carries the tag.
 
-A space keeps the title of the first session in it. So a lead's own title
-is one that will still be true when its successors sit there: the
-workstream's name, not a date or a pass number.
+- **Work nobody watches gets no pane:** a subagent, or a background session
+  that outlives your turn and that nobody will read. Run it where it is
+  needed, not as a session in the workstream's space.
+
+A space keeps the title of the first session in it, so find a lead by its
+pane and not by the label.
 
 ### Which machine
 
