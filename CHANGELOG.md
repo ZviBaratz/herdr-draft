@@ -184,6 +184,12 @@ for why a heading here may read `unreleased`.
 
 ### Changed
 
+- **`create --no-worktree --branch NAME` is refused** (exit 2), naming
+  both flags. Without a worktree no flag checks a branch out, so the name
+  used to be dropped in silence and the session started on whatever its
+  checkout had. `--no-worktree=false`, a request for a worktree, still
+  takes `--branch`. The spawn skill's placement reference says so.
+
 - **The `/spawn` skill asks only when a class does not decide.** An agent
   handing work off names the class of work, dry-runs `create --class` once
   and creates, with no question. It asks once, with the reason as printed,

@@ -1213,7 +1213,7 @@ favorites = ["claude", "codex"]
 		repoConfig:  func(string) config.RepoConfig { return config.RepoConfig{DefaultBase: "release"} },
 		args: []string{
 			"--title", "t", "--no-worktree", "--placement", "split-here",
-			"--agent", "codex", "--base", "main", "--branch", "explicit-branch",
+			"--agent", "codex", "--base", "main",
 		},
 	})
 
@@ -1229,8 +1229,19 @@ favorites = ["claude", "codex"]
 	if in.BaseRef != "main" {
 		t.Errorf("BaseRef = %q, want --base main to win over the repo's default_base", in.BaseRef)
 	}
-	if in.Branch != "explicit-branch" {
-		t.Errorf("Branch = %q, want --branch to win over the title derivation", in.Branch)
+
+	// --branch goes with a worktree alone (--no-worktree beside it is
+	// refused), so its half runs as a second command, with --worktree.
+	withWorktree := commandPlanInput(t, commandCase{
+		configDir:   configDir,
+		stateDir:    stateDir,
+		contextJSON: `{"workspace_id":"wS0","tab_id":"tT0","focused_pane_id":"pP0"}`,
+		projectDir:  "/projects/thing",
+		repoConfig:  func(string) config.RepoConfig { return config.RepoConfig{} },
+		args:        []string{"--title", "t", "--worktree", "--branch", "explicit-branch"},
+	})
+	if withWorktree.Branch != "explicit-branch" {
+		t.Errorf("Branch = %q, want --branch to win over the title derivation", withWorktree.Branch)
 	}
 }
 
