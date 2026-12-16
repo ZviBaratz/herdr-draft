@@ -709,7 +709,11 @@ func TestTrust_AGitEntryGitRejectsStillMakesARepository(t *testing.T) {
 // that one, whatever `.git` the project folder itself holds.
 func TestTrust_ANewWorktreeIsAskedAboutTheRepositoryGitFinds(t *testing.T) {
 	h, seats := trustHarness(t, map[string][]string{"alpha-1": {trustProject}})
-	seats.gitEntries = map[string]gitx.GitEntry{trustProject: {Holder: "/another", IsDirectory: true}}
+	another := gitx.GitEntry{Holder: "/another", IsDirectory: true}
+	// The worktree's own path is not known yet, so a check that looked would
+	// look at "", which on a real disk is the folder create was run from.
+	const unknownStartDir = ""
+	seats.gitEntries = map[string]gitx.GitEntry{trustProject: another, unknownStartDir: another}
 	if code := h.run("--title", "t", "--account", "alpha-1", "--worktree"); code != ExitOK {
 		t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitOK, h.stderr)
 	}
@@ -765,6 +769,10 @@ func TestTrust_AFolderThatGrantsSomethingNeedsAYesOfItsOwn(t *testing.T) {
 			name: "in a repository the repository's yes covers its settings", account: "trusts-the-folder",
 			settings: map[string]string{trustSettings: grantingSettings}, inRepository: true, want: ExitOK,
 		},
+		{
+			name: "in a repository the settings are not read, so a broken file refuses nothing", account: "trusts-the-folder",
+			settings: map[string]string{trustSettings: "{"}, inRepository: true, want: ExitOK,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h, seats := trustHarness(t, trustedBy)
@@ -786,15 +794,27 @@ func TestTrust_AFolderThatGrantsSomethingNeedsAYesOfItsOwn(t *testing.T) {
 			}
 		})
 	}
-	t.Run("a refusal for another reason does not give this one", func(t *testing.T) {
-		h, _ := trustHarness(t, map[string][]string{"trusts-nothing": nil})
-		h.git.isRepo, h.git.commits = false, nil
-		code := h.run("--title", "t", "--account", "trusts-nothing", "--no-worktree")
-		wantTrustRefusal(t, h, code, "account trusts-nothing "+trustQuestionText)
-		if strings.Contains(h.stderr.String(), whyNotAbove) {
-			t.Errorf("stderr blames settings the folder does not have:\n%s", h.stderr)
-		}
-	})
+	for _, tc := range []struct {
+		name         string
+		settings     string
+		inRepository bool
+	}{
+		{name: "a refusal for another reason does not give this one", settings: "{}"},
+		{name: "nor does one in a repository, where no yes above counts anyway", settings: grantingSettings, inRepository: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, seats := trustHarness(t, map[string][]string{"trusts-nothing": nil})
+			if !tc.inRepository {
+				h.git.isRepo, h.git.commits = false, nil
+			}
+			seats.files[trustSettings] = tc.settings
+			code := h.run("--title", "t", "--account", "trusts-nothing", "--no-worktree")
+			wantTrustRefusal(t, h, code, "account trusts-nothing "+trustQuestionText)
+			if strings.Contains(h.stderr.String(), whyNotAbove) {
+				t.Errorf("stderr blames settings that are not the reason:\n%s", h.stderr)
+			}
+		})
+	}
 	t.Run("auto refuses before any pick, and says the same", func(t *testing.T) {
 		h, seats := trustHarness(t, map[string][]string{"trusts-above": {"/projects"}})
 		h.git.isRepo, h.git.commits = false, nil
