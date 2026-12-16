@@ -30,7 +30,11 @@ const (
 // sits between a new space and the agent that is started in it, so a herdr
 // that has stopped answering must not hold the create for it. A local
 // write answers in milliseconds; five seconds also covers one forwarded to
-// another machine. A var only so a test can shorten it.
+// another machine (1.3 s to sol-build, measured). The bound covers the
+// whole call, not only herdr: CLIRunner.WorkspaceReportToken stops waiting
+// on herdr's stderr shortly after herdr exits or is killed, so a child
+// left holding it cannot stretch the wait. A var only so a test can
+// shorten it.
 var spaceTokenWriteTimeout = 5 * time.Second
 
 // markReapSpace marks the space workspaceID, which this run has just made
@@ -39,7 +43,9 @@ var spaceTokenWriteTimeout = 5 * time.Second
 //
 // It returns nil, or a caveat for the step that made the space: never a
 // reason to fail the create, since the session exists either way and what
-// is lost is only that its pane will not close by itself. The caveat says
+// is lost is only that its pane will not close by itself. That is true of
+// a space without a worktree only: Execute drops a worktree step's caveat,
+// since pane-reaper closes a linked worktree's space on that record. The caveat says
 // that, gives herdr's reason, and ends in the command that marks the space
 // by hand, as untrackBase's does.
 func markReapSpace(ctx context.Context, r herdrc.Runner, on Machine, workspaceID string) error {
@@ -71,16 +77,4 @@ func markReapSpace(ctx context.Context, r herdrc.Runner, on Machine, workspaceID
 	token := reapSpaceTokenName + "=" + reapSpaceTokenValue
 	return fmt.Errorf("space %s is not marked for pane-reaper, so its last pane will stay open when the agent finishes (%s); `%s workspace report-metadata %s --source %s --token %s` marks it",
 		workspaceID, reason, herdrCommand, workspaceID, reapSpaceTokenSource, token)
-}
-
-// joinCaveats is both caveats of one step on one line, or whichever there
-// is: `create` prints a step's caveat as a single stderr line.
-func joinCaveats(first, second error) error {
-	switch {
-	case first == nil:
-		return second
-	case second == nil:
-		return first
-	}
-	return fmt.Errorf("%w; and %w", first, second)
 }

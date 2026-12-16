@@ -61,6 +61,17 @@ func withSpaceTokenWriteTimeout(t *testing.T, d time.Duration) {
 	t.Cleanup(func() { spaceTokenWriteTimeout = saved })
 }
 
+// TestSpaceTokenWriteTimeout_IsFiveSeconds pins the token write's bound.
+// The write sits between a new space and the agent started in it, so the
+// bound is what a herdr that never answers costs every create; a bound
+// raised to hours went unnoticed by every other row (review of PR 444,
+// mutant R2).
+func TestSpaceTokenWriteTimeout_IsFiveSeconds(t *testing.T) {
+	if spaceTokenWriteTimeout != 5*time.Second {
+		t.Errorf("spaceTokenWriteTimeout = %v, want 5s", spaceTokenWriteTimeout)
+	}
+}
+
 // TestReapSpaceToken_IsWhatPaneReaperReads pins the contract with
 // pane-reaper's gate (quantivly/dotfiles, pane-reaper's recheck.sh): it
 // closes a space's last pane only when `workspace get` shows
@@ -269,34 +280,55 @@ func TestExecute_AMarkHerdrNeverAnswersIsTheSameCaveat(t *testing.T) {
 	}
 }
 
-// TestExecute_BothCaveatsOfAWorktreeStepAreSaid: the worktree step already
-// had one caveat (#221, a branch still tracking its base). When the mark
-// fails as well, neither displaces the other, and the two stay one line.
-func TestExecute_BothCaveatsOfAWorktreeStepAreSaid(t *testing.T) {
-	repo := upstreamClone(t)
-	path := filepath.Join(t.TempDir(), "wt")
-	m := unsetBlockedRunner(t, repo, path)
-	m.failAt, m.failCount, m.failErr = "WorkspaceReportToken", 1, errors.New("herdr said no")
-	in := worktreeInput(repo, "zvi/session")
-	in.BaseRef = "origin/develop"
-	in.Prompt, in.MarkReady = reapPrompt, true
-	result, steps := executeBuilt(t, in, m)
+// TestExecute_AWorktreeSpaceItCouldNotMarkIsNoCaveat: a worktree session's
+// space is a linked worktree's, and pane-reaper closes a linked space's
+// last pane on that record alone, so a mark that fails there loses nothing.
+// A caveat saying its last pane "will stay open" was false, held the
+// popup's screen for esc, and at 80x12 pushed the branch's own command off
+// it (review of PR 444, finding 1). The branch's caveat (#221) is said as
+// before, alone.
+func TestExecute_AWorktreeSpaceItCouldNotMarkIsNoCaveat(t *testing.T) {
+	t.Run("and the branch was untracked", func(t *testing.T) {
+		in := reapInput()
+		in.UseWorktree = true
+		m := newSpaceRunner()
+		m.failAt, m.failCount, m.failErr = "WorkspaceReportToken", 1, errors.New("herdr said no")
+		result, steps := executeBuilt(t, in, m)
 
-	if result.FailedIndex != -1 {
-		t.Fatalf("FailedIndex = %d, want -1", result.FailedIndex)
-	}
-	last := steps[len(steps)-1]
-	if last.State != StepFailedNonFatal || last.Err == nil {
-		t.Fatalf("worktree step's last progress = %+v, want StepFailedNonFatal", last)
-	}
-	for _, want := range []string{"git branch --unset-upstream zvi/session", "herdr workspace report-metadata ws-1 "} {
-		if !strings.Contains(last.Err.Error(), want) {
-			t.Errorf("error = %q, want it to name %q", last.Err, want)
+		if result.FailedIndex != -1 {
+			t.Fatalf("FailedIndex = %d, want -1", result.FailedIndex)
 		}
-	}
-	if strings.Contains(last.Err.Error(), "\n") {
-		t.Errorf("error = %q spans lines", last.Err)
-	}
+		if !callsInclude(m.calls, markCallPrefix) {
+			t.Fatalf("calls = %v, want the mark tried", m.calls)
+		}
+		if last := steps[len(steps)-1]; last.State != StepDone || last.Err != nil {
+			t.Errorf("worktree step's last progress = %+v, want StepDone with no caveat", last)
+		}
+	})
+	t.Run("and the branch still tracks its base", func(t *testing.T) {
+		repo := upstreamClone(t)
+		path := filepath.Join(t.TempDir(), "wt")
+		m := unsetBlockedRunner(t, repo, path)
+		m.failAt, m.failCount, m.failErr = "WorkspaceReportToken", 1, errors.New("herdr said no")
+		in := worktreeInput(repo, "zvi/session")
+		in.BaseRef = "origin/develop"
+		in.Prompt, in.MarkReady = reapPrompt, true
+		result, steps := executeBuilt(t, in, m)
+
+		if result.FailedIndex != -1 {
+			t.Fatalf("FailedIndex = %d, want -1", result.FailedIndex)
+		}
+		last := steps[len(steps)-1]
+		if last.State != StepFailedNonFatal || last.Err == nil {
+			t.Fatalf("worktree step's last progress = %+v, want StepFailedNonFatal", last)
+		}
+		if !strings.Contains(last.Err.Error(), "git branch --unset-upstream zvi/session") {
+			t.Errorf("error = %q, want the branch's command", last.Err)
+		}
+		if strings.Contains(last.Err.Error(), "report-metadata") {
+			t.Errorf("error = %q names the mark: a linked space loses nothing without it", last.Err)
+		}
+	})
 }
 
 // TestExecute_MarksASpaceOnAnotherMachineThere: the space is on dev's
@@ -308,12 +340,14 @@ func TestExecute_MarksASpaceOnAnotherMachineThere(t *testing.T) {
 	in := remoteInput()
 	in.Prompt, in.MarkReady = reapPrompt, true
 
-	t.Run("after the runner is scoped", func(t *testing.T) {
+	// Each mark must be recorded by the runner On(af09) returned
+	// (machineScopedRunner), and none by the runner Execute was handed.
+	const scopedMark = "On(af09).WorkspaceReportToken(w9,herdr-draft,pane_reaper_space=disposable)"
+	t.Run("a plain space, through the scoped runner", func(t *testing.T) {
 		m := newSpaceRunner()
 		executeBuilt(t, in, m)
-		scoped, marked := callIndex(m.calls, "On(af09)"), callIndex(m.calls, markCallPrefix)
-		if scoped != 0 || marked < 0 {
-			t.Fatalf("calls = %v, want On(af09) first and the mark after it", m.calls)
+		if !containsCall(m.calls, scopedMark) || callsInclude(m.calls, markCallPrefix) {
+			t.Fatalf("calls = %v, want %s and no unscoped mark", m.calls, scopedMark)
 		}
 	})
 	t.Run("a failed mark's command is routed to the machine", func(t *testing.T) {
@@ -328,4 +362,34 @@ func TestExecute_MarksASpaceOnAnotherMachineThere(t *testing.T) {
 			t.Errorf("error = %q, want it to give %q", last.Err, want)
 		}
 	})
+}
+
+// TestExecute_MarksAWorktreeSpaceOnAnotherMachineThere is the worktree twin
+// of the row above: the worktree step marks its space through the scoped
+// runner too. Without it, skipping the worktree step's mark on another
+// machine passed every row (review of PR 444, finding 2, mutant R6). The
+// setup is TestExecuteFetchesOnTheRemoteBeforeCutting's.
+func TestExecute_MarksAWorktreeSpaceOnAnotherMachineThere(t *testing.T) {
+	_, remote := remoteClone(t)
+	fakeSSH(t, "")
+	path := filepath.Join(t.TempDir(), "wt")
+	m := &mockRunner{
+		topo:             createdTopo(path, "zvi/new"),
+		onWorktreeCreate: trackingWorktreeAdd(t, remote, path, "origin/main"),
+	}
+	in := remoteInput()
+	in.UseWorktree = true
+	in.Branch = "zvi/new"
+	in.Machine.Dir = remote
+	in.Prompt, in.MarkReady = reapPrompt, true
+
+	result, failed := executeRemote(t, in, m)
+
+	if result.FailedIndex != -1 {
+		t.Fatalf("FailedIndex = %d: %v", result.FailedIndex, failed)
+	}
+	const scopedMark = "On(af09).WorkspaceReportToken(ws-1,herdr-draft,pane_reaper_space=disposable)"
+	if !containsCall(m.calls, scopedMark) || callsInclude(m.calls, markCallPrefix) {
+		t.Fatalf("calls = %v, want %s and no unscoped mark", m.calls, scopedMark)
+	}
 }
