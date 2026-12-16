@@ -28,6 +28,10 @@ const (
 	additionalDirectoriesKey = "additionalDirectories"
 )
 
+// MaxSettingsBytes is the size of the largest settings file Claude Code reads.
+// It stops at a larger one as at one it cannot parse (2.1.348).
+const MaxSettingsBytes = 2 * 1024 * 1024
+
 // utf8BOM is the byte order mark Claude Code reads past at the start of a
 // settings file, and encoding/json does not.
 var utf8BOM = []byte("\xef\xbb\xbf")
@@ -57,8 +61,11 @@ func SettingsFiles(startDir string, isLink func(path string) (bool, error)) ([]s
 // other key do not count, since it does not ask about them. An empty file is
 // no settings and grants nothing.
 //
-// Contents Claude Code does not accept are an error. It stops at such a file
-// with a dialog of its own, so they are no evidence that a session starts.
+// Contents that are not JSON, or whose permissions or one of those two lists is
+// of the wrong kind, are an error: Claude Code stops at such a file with a
+// dialog of its own, so they are no evidence that a session starts. It stops at
+// a wrong value elsewhere in the file too, and at a rule it rejects, which
+// nothing here looks for.
 func FolderGrants(data []byte) (bool, error) {
 	text := bytes.TrimSpace(bytes.TrimPrefix(data, utf8BOM))
 	if len(text) == 0 {
@@ -74,16 +81,19 @@ func FolderGrants(data []byte) (bool, error) {
 	if err := unmarshalIfPresent(settings[permissionsKey], &permissions); err != nil {
 		return false, fmt.Errorf("not the settings Claude Code reads: %s: %w", permissionsKey, err)
 	}
+	// Both lists are read before the answer, so that what is wrong with the
+	// second is said whatever the first holds.
+	holdsGrant := false
 	for _, key := range []string{allowKey, additionalDirectoriesKey} {
 		var entries []json.RawMessage
 		if err := unmarshalIfPresent(permissions[key], &entries); err != nil {
 			return false, fmt.Errorf("not the settings Claude Code reads: %s.%s: %w", permissionsKey, key, err)
 		}
 		if len(entries) > 0 {
-			return true, nil
+			holdsGrant = true
 		}
 	}
-	return false, nil
+	return holdsGrant, nil
 }
 
 // errNullValue is a JSON null, which encoding/json reads as nothing at all and

@@ -519,8 +519,8 @@ account's files: trust stays an answer a person gives in Claude Code.
 **The rule, and where it came from.** It follows the one Claude Code
 [documents](https://code.claude.com/docs/en/permissions#project-allow-rules-and-workspace-trust),
 checked against accounts' own records on versions 2.1.346 and 2.1.348 and
-against what 2.1.348 asks. It is stricter in one place and leaves two things
-out, all named below:
+against what 2.1.348 asks. It is stricter in one place and leaves three
+things out, all named below:
 
 - In a git repository, the question is about the repository, and its answer
   is recorded for the repository's own folder, wherever in it the session
@@ -552,14 +552,26 @@ out, all named below:
   why. Deny and ask rules, hooks and the settings of a folder between do not
   count. `.claude/settings.local.json` is your own file and counts only when it
   or `.claude` is a link.
-- Claude Code stops at a settings file it cannot read with a dialog about the
-  file, whatever the account trusts. Where this check reads one (outside a
-  repository), it refuses and names the file.
-- **Left out:** Claude Code also asks again in such a folder when its
-  `.mcp.json` names a `headersHelper`. This check does not read that file.
-- **Left out:** every other dialog Claude Code can open with, such as the one
-  about a new server in `.mcp.json`, or about a broken settings file in a
-  repository. This check is about the folder-trust question.
+- Claude Code stops at a settings file it does not accept with a dialog about
+  the file, whatever the account trusts. Where this check reads such a file
+  (outside a repository, the ones named above), it refuses and names it when
+  the file cannot be read, is not a regular file, is larger than 2 MiB or is
+  not JSON, or when its `permissions`, `allow` or `additionalDirectories` is of
+  the wrong kind.
+- **Left out, a question this check passes:** outside a repository, where the
+  yes is for a folder above, Claude Code also asks again when a `.mcp.json` in
+  the start folder **or in any folder above it**, the trusted one and those
+  above that included, names a `headersHelper`. It does so whether or not the
+  account has approved that server. A yes for the start folder itself ends it.
+  This check reads no `.mcp.json`.
+- **Left out, other settings dialogs:** a settings file with a wrong value
+  anywhere else (`"defaultMode": "nonsense"`), with a rule Claude Code rejects
+  (`"Bash("`), or a broken `settings.local.json` that is no link. Claude Code
+  stops at each, and this check passes it. In a repository it reads no
+  settings at all.
+- **Left out, every other dialog** Claude Code can open with, such as the one
+  about a new server in `.mcp.json`. This check is about the folder-trust
+  question.
 - Folders are compared by their real paths. Claude Code starts in the real
   folder and records answers under real folders, so a project given through
   a link (`~/handoffs` for `~/Projects/handoffs`) is judged on the folder the

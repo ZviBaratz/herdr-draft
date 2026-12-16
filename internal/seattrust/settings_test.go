@@ -31,6 +31,7 @@ func TestFolderGrants(t *testing.T) {
 		{name: "cut off", settings: `{"permissions": {"allow": ["Bash(ls:*)"]`, isError: true},
 		{name: "a comment", settings: "// rules\n" + `{"permissions": {"allow": ["Bash(ls:*)"]}}`, isError: true},
 		{name: "allow is not a list", settings: `{"permissions": {"allow": "Bash(ls:*)"}}`, isError: true},
+		{name: "an allow rule beside directories that are not a list", settings: `{"permissions": {"allow": ["Bash(ls:*)"], "additionalDirectories": "/tmp"}}`, isError: true},
 		{name: "allow is null", settings: `{"permissions": {"allow": null}}`, isError: true},
 		{name: "permissions is null", settings: `{"permissions": null}`, isError: true},
 		{name: "the whole file is null", settings: " null\n", isError: true},

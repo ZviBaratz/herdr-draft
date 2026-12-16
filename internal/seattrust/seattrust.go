@@ -49,8 +49,11 @@
 //     or ask rule, a hook or any other key, and not for the settings of a
 //     folder between. `.claude/settings.local.json` counts only when it or
 //     `.claude` is a link (2.1.348, seen in scratch folders; settings.go).
-//   - Not followed here: it also asks again when the folder's `.mcp.json` names
-//     a `headersHelper`.
+//   - Not followed here: with the yes on a folder above, it also asks again when
+//     a `.mcp.json` in the start folder or in any folder above it, be that the
+//     trusted one or higher, names a `headersHelper`, whether or not the account
+//     approved the server. The start folder's own yes ends that, and in a
+//     repository the repository's does (2.1.348, seen in scratch folders).
 //   - Folders are real paths. Claude Code starts a session in the real
 //     folder and records answers only under real folders: run from a link,
 //     it files the session under the link's target, and no entry in the

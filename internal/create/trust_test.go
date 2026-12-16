@@ -1,6 +1,7 @@
 package create
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -9,12 +10,14 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/ZviBaratz/herdr-draft/internal/clauth"
 	"github.com/ZviBaratz/herdr-draft/internal/gitx"
 	"github.com/ZviBaratz/herdr-draft/internal/picker"
+	"github.com/ZviBaratz/herdr-draft/internal/seattrust"
 )
 
 // The project every trust test creates in, and the config key that points
@@ -76,12 +79,19 @@ func (f *fakeSeatTrust) interrupted(method string) error {
 	return f.failures[method]
 }
 
-func (f *fakeSeatTrust) ReadFile(path string) ([]byte, error) {
+func (f *fakeSeatTrust) ReadFile(path string) ([]byte, error) { return f.read("ReadFile", path) }
+
+func (f *fakeSeatTrust) ReadSettingsFile(path string) ([]byte, error) {
+	return f.read("ReadSettingsFile", path)
+}
+
+// read is what files and errs say of path, for the method that asks.
+func (f *fakeSeatTrust) read(method, path string) ([]byte, error) {
 	if f.forbidden {
 		f.t.Errorf("the folder-trust check read %s, and it was not to run", path)
 	}
 	f.reads = append(f.reads, path)
-	if err := f.interrupted("ReadFile"); err != nil {
+	if err := f.interrupted(method); err != nil {
 		return nil, err
 	}
 	if err, fails := f.errs[path]; fails {
@@ -329,6 +339,7 @@ func TestTrust_AQuestionThatNeverAnswersIsATimeout(t *testing.T) {
 		{method: "NearestGitEntry", startForm: "--no-worktree"},
 		{method: "NearestGitEntry", startForm: "--no-worktree", isPlainFolder: true},
 		{method: "IsLink", startForm: "--no-worktree", isPlainFolder: true},
+		{method: "ReadSettingsFile", startForm: "--no-worktree", isPlainFolder: true},
 	} {
 		t.Run(fmt.Sprintf("%s, plain folder %t", tc.method, tc.isPlainFolder), func(t *testing.T) {
 			h, seats := trustHarness(t, map[string][]string{"alpha-1": {trustProject}})
@@ -619,6 +630,14 @@ func TestTrust_AProjectReachedThroughALinkIsJudgedOnItsRealPath(t *testing.T) {
 			t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitOK, h.stderr)
 		}
 	})
+	t.Run("the .git is looked for at the real folder", func(t *testing.T) {
+		h, seats := trustHarness(t, trustedBy)
+		seats.links = map[string]string{"/linked": "/projects"}
+		seats.gitEntries = map[string]gitx.GitEntry{trustProject: {Holder: trustProject, IsDirectory: true}}
+		h.git.isRepo, h.git.commits = false, nil
+		code := h.run("--title", "t", "--account", "trusts-the-real-folder-above", "--no-worktree", "--project", linkedProject)
+		wantTrustRefusal(t, h, code, trustQuestionText+trustProject)
+	})
 	t.Run("a yes recorded for the link alone does not, and the refusal names both paths", func(t *testing.T) {
 		h, code := run(t, "trusts-only-the-link")
 		wantTrustRefusal(t, h, code,
@@ -762,6 +781,14 @@ func TestTrust_AFolderThatGrantsSomethingNeedsAYesOfItsOwn(t *testing.T) {
 			settings: map[string]string{trustLocalSettings: grantingSettings}, want: ExitUsage,
 		},
 		{
+			name: "nor is it when the settings beside it grant nothing", account: "trusts-above", link: trustSettingsDir,
+			settings: map[string]string{trustSettings: "{}", trustLocalSettings: grantingSettings}, want: ExitUsage,
+		},
+		{
+			name: "an allow rule is not undone by a linked local file that grants nothing", account: "trusts-above", link: trustSettingsDir,
+			settings: map[string]string{trustSettings: grantingSettings, trustLocalSettings: "{}"}, want: ExitUsage,
+		},
+		{
 			name: "nor is one that is a link itself", account: "trusts-above", link: trustLocalSettings,
 			settings: map[string]string{trustLocalSettings: grantingSettings}, want: ExitUsage,
 		},
@@ -833,7 +860,11 @@ func TestTrust_SettingsThatCannotBeReadRefuse(t *testing.T) {
 		break_     func(seats *fakeSeatTrust)
 		wantReason string
 	}{
-		"not JSON":             {func(s *fakeSeatTrust) { s.files[trustSettings] = "{" }, trustSettings + ": not the settings Claude Code reads"},
+		"not JSON": {func(s *fakeSeatTrust) { s.files[trustSettings] = "{" }, trustSettings + ": not the settings Claude Code reads"},
+		"a linked .claude whose second file is broken": {func(s *fakeSeatTrust) {
+			s.isLink = map[string]bool{trustSettingsDir: true}
+			s.files[trustSettings], s.files[trustLocalSettings] = grantingSettings, "{"
+		}, trustLocalSettings + ": not the settings Claude Code reads"},
 		"no permission":        {func(s *fakeSeatTrust) { s.errs = map[string]error{trustSettings: fs.ErrPermission} }, "permission denied"},
 		"a .claude that fails": {func(s *fakeSeatTrust) { s.failures = map[string]error{"IsLink": errors.New("the disk exploded")} }, "the disk exploded"},
 	} {
@@ -957,5 +988,84 @@ func TestTrust_WithClauthDisabledARefusalNamesNoAccounts(t *testing.T) {
 	)
 	if strings.Contains(h.stderr.String(), "alpha-2") {
 		t.Errorf("with clauth disabled the refusal named one of its accounts:\n%s", h.stderr)
+	}
+}
+
+// A settings file came with the project folder and can be anything, so the
+// production source refuses at once what Claude Code does not read either: a
+// file that is not a regular one, and one that is too large.
+func TestHostSeatTrust_ReadSettingsFile(t *testing.T) {
+	root := t.TempDir()
+	writeFile := func(name string, size int) string {
+		t.Helper()
+		path := filepath.Join(root, name)
+		if err := os.WriteFile(path, bytes.Repeat([]byte(" "), size), 0o600); err != nil {
+			t.Fatalf("write %s: %v", path, err)
+		}
+		return path
+	}
+	linkTo := func(name, target string) string {
+		t.Helper()
+		path := filepath.Join(root, name)
+		if err := os.Symlink(target, path); err != nil {
+			t.Fatalf("symlink %s: %v", path, err)
+		}
+		return path
+	}
+	fifo := filepath.Join(root, "fifo")
+	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+		t.Fatalf("mkfifo %s: %v", fifo, err)
+	}
+	small := writeFile("small", 1)
+	const notRegular, tooLarge = "not a regular file", "larger than"
+	for _, tc := range []struct {
+		name, path string
+		wantSize   int
+		wantError  string
+	}{
+		{name: "a file", path: small, wantSize: 1},
+		{name: "a link to a file", path: linkTo("link-to-file", small), wantSize: 1},
+		{name: "a file of the largest size", path: writeFile("largest", seattrust.MaxSettingsBytes), wantSize: seattrust.MaxSettingsBytes},
+		{name: "a file one byte larger", path: writeFile("too-large", seattrust.MaxSettingsBytes+1), wantError: tooLarge},
+		{name: "a link to a device", path: linkTo("link-to-device", os.DevNull), wantError: notRegular},
+		{name: "a FIFO nobody writes to", path: fifo, wantError: notRegular},
+		{name: "a folder", path: root, wantError: notRegular},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			type result struct {
+				data []byte
+				err  error
+			}
+			answered := make(chan result, 1)
+			go func() {
+				data, err := hostSeatTrust{}.ReadSettingsFile(tc.path)
+				answered <- result{data, err}
+			}()
+			var got result
+			select {
+			case got = <-answered:
+			case <-time.After(hangLimit):
+				t.Fatalf("no answer within %s", hangLimit)
+			}
+			if tc.wantError == "" {
+				if got.err != nil || len(got.data) != tc.wantSize {
+					t.Fatalf("ReadSettingsFile = %d bytes, %v; want %d bytes", len(got.data), got.err, tc.wantSize)
+				}
+				return
+			}
+			if got.err == nil || !strings.Contains(got.err.Error(), tc.wantError) || !strings.Contains(got.err.Error(), tc.path) {
+				t.Errorf("ReadSettingsFile error = %v, want one that says %q and names %s", got.err, tc.wantError, tc.path)
+			}
+		})
+	}
+	for name, path := range map[string]string{
+		"no file":           filepath.Join(root, "missing"),
+		"a link to nothing": linkTo("link-to-nothing", "/gone"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := (hostSeatTrust{}).ReadSettingsFile(path); !errors.Is(err, fs.ErrNotExist) {
+				t.Errorf("ReadSettingsFile error = %v, want fs.ErrNotExist, which is no settings", err)
+			}
+		})
 	}
 }

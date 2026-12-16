@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -39,8 +40,13 @@ import (
 // and the git questions that name the repository behind a checkout.
 // Production reads the disk and runs git; every test replaces it.
 type SeatTrustSource interface {
-	// ReadFile reads a whole file, as os.ReadFile does.
+	// ReadFile reads a whole file, as os.ReadFile does. It is for an account's
+	// own file, which has no limit.
 	ReadFile(path string) ([]byte, error)
+	// ReadSettingsFile reads a settings file, which came with the project folder
+	// and so can be anything: an error for one that is not a regular file or is
+	// larger than seattrust.MaxSettingsBytes, at both of which Claude Code stops.
+	ReadSettingsFile(path string) ([]byte, error)
 	// CommonDir is gitx.CommonDir: the git directory every checkout of
 	// dir's repository shares, "" outside a repository.
 	CommonDir(ctx context.Context, dir string) (string, error)
@@ -62,6 +68,32 @@ type SeatTrustSource interface {
 type hostSeatTrust struct{}
 
 func (hostSeatTrust) ReadFile(path string) ([]byte, error) { return os.ReadFile(path) }
+
+func (hostSeatTrust) ReadSettingsFile(path string) ([]byte, error) {
+	// Before the open, which waits on a FIFO until something writes to it.
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s: not a regular file", path)
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	// One byte past the limit tells a file that is too large from one that just
+	// fits, and holds for a file that grows while it is read.
+	data, err := io.ReadAll(io.LimitReader(file, seattrust.MaxSettingsBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > seattrust.MaxSettingsBytes {
+		return nil, fmt.Errorf("%s: larger than %d bytes", path, seattrust.MaxSettingsBytes)
+	}
+	return data, nil
+}
 
 func (hostSeatTrust) CommonDir(ctx context.Context, dir string) (string, error) {
 	return gitx.CommonDir(ctx, dir)
@@ -206,8 +238,11 @@ func (c *trustCheck) startDirGrants(ctx context.Context) (bool, error) {
 		if err != nil {
 			return false, err
 		}
+		// Every file is read before the answer: Claude Code stops at a broken
+		// one whatever the others hold.
+		holdsGrant := false
 		for _, file := range files {
-			data, err := c.source.ReadFile(file)
+			data, err := c.source.ReadSettingsFile(file)
 			if errors.Is(err, fs.ErrNotExist) {
 				continue
 			}
@@ -218,11 +253,9 @@ func (c *trustCheck) startDirGrants(ctx context.Context) (bool, error) {
 			if err != nil {
 				return false, fmt.Errorf("%s: %w", file, err)
 			}
-			if grants {
-				return true, nil
-			}
+			holdsGrant = holdsGrant || grants
 		}
-		return false, nil
+		return holdsGrant, nil
 	})
 }
 
