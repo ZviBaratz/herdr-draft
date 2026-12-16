@@ -7,27 +7,60 @@
 // It reads and never writes. Trust is a person's answer, given in Claude
 // Code itself, and nothing here grants one.
 //
-// The rule is read from Claude Code's behaviour and not from a document of
-// its own, on Claude Code 2.1.346 in December 2026: thirteen accounts' files,
-// and six creates that stopped at the question, each compared with the file
-// as it stood before and after the answer.
+// The rule is the one Claude Code documents (code.claude.com/docs/en/permissions,
+// "Project allow rules and workspace trust", read on 2026-12-16), checked
+// against fourteen accounts' files, the sessions of two weeks on Claude Code
+// 2.1.346 to 2.1.348, and what 2.1.348 asked in scratch folders:
 //
 //   - Each account keeps its answers in `.claude.json` in its config
 //     directory, under `projects["<folder>"].hasTrustDialogAccepted`.
-//   - A folder is not asked about when its own entry or the entry of a folder
-//     above it says yes. Claude Code's own messages say the same: "no trust
-//     dialog will appear there because a folder above it is already trusted".
+//   - In a git repository the question is about the repository: "Claude Code
+//     keys the trust on the git repository root". The answer is recorded under
+//     the repository's own folder, wherever in it the session starts, and no
+//     folder above it counts: a repository nested in a trusted folder "requires its own trust
+//     confirmation" (Claude Code's changelog, 2.1.232). Eight sessions started
+//     in a repository's subfolder each left their answer at its root. A create
+//     at the root of a new repository under a trusted folder stopped at the
+//     question, as three worktrees of repositories like it had.
+//   - Stricter than Claude Code on purpose: an entry for a folder inside the
+//     repository, or for a worktree's own path, is not counted. Claude Code
+//     starts there without asking, unless the folder's own settings hold allow
+//     rules, when it asks again. In a repository those settings are not read, so
+//     counting the entry would pass a session that stops; a refusal makes
+//     nothing.
+//   - A `.git` entry makes a repository for Claude Code whether or not git
+//     accepts it (a project folder around a bare `.git`, a worktree whose
+//     repository is gone, an empty `.git` folder inside a repository git
+//     accepts): it asks about the folder that holds the entry, as it does about
+//     one whose `core.worktree` is another folder.
+//   - A git worktree is asked about the repository it belongs to: "it uses the
+//     main checkout's root". No account had an entry for a worktree's own path.
+//   - A submodule is a repository nested in its superproject, and its two ways
+//     in are recorded apart: its own checkout under the checkout's folder, a
+//     worktree of it under its git directory (`.git/modules/<name>`). Accounts
+//     held either without the other.
+//   - Outside a repository a folder is not asked about when its own entry or
+//     the entry of a folder above it says yes: the trust "covers any
+//     subdirectory of that directory apart from a git repository nested inside
+//     it".
+//   - With the yes on a folder above, Claude Code asks again when the start
+//     folder's own `.claude/settings.json` holds an allow rule or an additional
+//     directory, and only the start folder's entry then counts. Not for a deny
+//     or ask rule, a hook or any other key, and not for the settings of a
+//     folder between. `.claude/settings.local.json` counts only when it or
+//     `.claude` is a link (2.1.348, seen in scratch folders; settings.go).
+//   - Not followed here: with the yes on a folder above, it also asks again when
+//     a `.mcp.json` in the start folder or in any folder above it, be that the
+//     trusted one or higher, names a `headersHelper`, whether or not the account
+//     approved the server. The start folder's own yes ends that, and in a
+//     repository the repository's does (2.1.348, seen in scratch folders).
 //   - Folders are real paths. Claude Code starts a session in the real
 //     folder and records answers only under real folders: run from a link,
 //     it files the session under the link's target, and no entry in the
 //     fourteen accounts' files runs through a link. A caller resolves links
-//     before asking (internal/create's realStartDir); this package compares
-//     paths and never touches the disk.
-//   - A session in a git worktree is asked about the repository the worktree
-//     belongs to, and its answer is recorded there: no account had an entry
-//     for a worktree's own path. The folders above that repository do not
-//     count. Three of the six stops had the repository's parent trusted and
-//     the repository itself never opened.
+//     before asking (internal/create's realStartDir; git resolves them in the
+//     directory RecordFolder is given); this package compares paths and never
+//     touches the disk.
 //
 // It imports nothing else from this module.
 package seattrust
@@ -57,10 +90,18 @@ type Answers struct {
 // its folder-trust question of a session.
 type Question struct {
 	// StartDir is the folder the session starts in. Empty when it is not
-	// known yet: a worktree that has still to be made.
+	// known yet: a worktree that has still to be made. It settles the
+	// question only outside a repository.
 	StartDir string
-	// MainRepository is the folder Claude Code records a git checkout's
-	// answer under (RecordFolder). Empty outside a repository.
+	// StartDirGrants says the start folder's own settings hold something a
+	// yes for a folder above does not cover (FolderGrants), so that only the
+	// start folder's own entry counts. It settles nothing in a repository.
+	StartDirGrants bool
+	// MainRepository is the folder Claude Code records the repository's
+	// answer under, and in a repository the only one this package counts: the
+	// top of the repository's own checkout, RecordFolder's answer for a linked
+	// worktree, or the folder that holds a `.git` git does not accept. Empty
+	// outside a repository.
 	MainRepository string
 }
 
@@ -135,14 +176,23 @@ func projectAccepted(entry json.RawMessage) bool {
 	return bytes.Equal(bytes.TrimSpace(project.HasTrustDialogAccepted), jsonTrue)
 }
 
-// Trusts reports whether the account would start a session for question
-// without being asked: the main repository's own entry says yes, or the
-// entry of the start folder or of a folder above it does.
+// Trusts reports whether the account's record is enough for a session for
+// question to start without being asked. In a repository that is the main
+// repository's own entry and nothing else, which refuses some sessions Claude
+// Code would start (the package comment says which and why); outside one, the
+// entry of the start folder or, unless its own settings hold grants, of a
+// folder above it.
 func (a Answers) Trusts(question Question) bool {
-	if question.MainRepository != "" && a.acceptedFolders[filepath.Clean(question.MainRepository)] {
-		return true
+	if question.MainRepository != "" {
+		return a.acceptedFolders[filepath.Clean(question.MainRepository)]
 	}
-	return question.StartDir != "" && a.acceptedAtOrAbove(question.StartDir)
+	switch {
+	case question.StartDir == "":
+		return false
+	case question.StartDirGrants:
+		return a.acceptedFolders[filepath.Clean(question.StartDir)]
+	}
+	return a.acceptedAtOrAbove(question.StartDir)
 }
 
 // acceptedAtOrAbove reports whether folder's entry, or that of any folder
@@ -161,11 +211,11 @@ func (a Answers) acceptedAtOrAbove(folder string) bool {
 	}
 }
 
-// RecordFolder is the folder Claude Code records a git checkout's answer
+// RecordFolder is the folder Claude Code records a linked worktree's answer
 // under, from the git directory every checkout of the repository shares
 // (`git rev-parse --git-common-dir`): the repository's own folder when that
-// is its `.git`, and the directory itself otherwise, which is how a
-// submodule's answers were seen recorded. Empty for an empty commonDir.
+// is its `.git`, and the directory itself otherwise, which is how the answers
+// of a submodule's worktrees were seen recorded. Empty for an empty commonDir.
 func RecordFolder(commonDir string) string {
 	if commonDir == "" {
 		return ""

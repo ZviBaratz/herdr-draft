@@ -509,27 +509,73 @@ account's files: trust stays an answer a person gives in Claude Code.
   Without a class every refusal spends a real pick, so a retry most likely
   lands elsewhere.
 - **`--dry-run`** makes the same check, so a dry run that passes is a create
-  that will not stop at the question.
+  that will not stop at the question, but for what the rule below leaves
+  out.
 - **A record that cannot be read** (no file, no permission, not the JSON
   Claude Code writes) refuses and says why. It is never taken for a yes.
 - **No check** for a session that names no account, which includes every
   agent other than Claude and every session on another machine.
 
-**The rule, and where it came from.** It is read from what Claude Code does,
-on version 2.1.346, and not from a document of its own:
+**The rule, and where it came from.** It follows the one Claude Code
+[documents](https://code.claude.com/docs/en/permissions#project-allow-rules-and-workspace-trust),
+checked against accounts' own records on versions 2.1.346 and 2.1.348 and
+against what 2.1.348 asks. It is stricter in one place and leaves three
+things out, all named below:
 
-- A folder is not asked about when the account's record says yes for it or
-  for a folder above it.
+- In a git repository, the question is about the repository, and its answer
+  is recorded for the repository's own folder, wherever in it the session
+  starts. A yes for a folder above does not count, so an account that trusts
+  `~/src` and has never opened the clone `~/src/thing` is asked there.
+- **Stricter on purpose:** a yes recorded for a folder inside the repository,
+  or for a worktree's own path, does not count here. Claude Code starts there
+  without asking, unless that folder's own settings hold allow rules. In a
+  repository this check does not read those settings, and a refusal makes
+  nothing.
+- A folder that holds a `.git` is a repository to Claude Code even when git
+  does not accept it: a project folder around a bare `.git`, a worktree whose
+  repository is gone, an empty `.git` folder inside another repository. It is
+  asked about itself, and no folder above counts.
+- In a git worktree, the question is about the repository the worktree
+  belongs to, by the same rule.
+- A submodule is a repository of its own. A session in its checkout is asked
+  about that folder, and one in a worktree of it about its git directory
+  (`.git/modules/<name>` in the superproject): a yes for one is not a yes for
+  the other. To give an account the second, say yes in a worktree of the
+  submodule. Claude Code opened in the git directory itself asks about the
+  superproject.
+- Outside a repository, a folder is not asked about when the account's
+  record says yes for it or for a folder above it.
+- **A folder that grants something needs a yes of its own.** Outside a
+  repository, a yes for a folder above is not enough when the start folder's
+  `.claude/settings.json` holds an `allow` rule or an entry in
+  `additionalDirectories`: Claude Code asks again, and the refusal says this is
+  why. Deny and ask rules, hooks and the settings of a folder between do not
+  count. `.claude/settings.local.json` is your own file and counts only when it
+  or `.claude` is a link.
+- Claude Code stops at a settings file it does not accept with a dialog about
+  the file, whatever the account trusts. Where this check reads such a file
+  (outside a repository, the ones named above), it refuses and names it when
+  the file cannot be read, is not a regular file, is larger than 2 MiB or is
+  not JSON, or when its `permissions`, `allow` or `additionalDirectories` is of
+  the wrong kind.
+- **Left out, a question this check passes:** outside a repository, where the
+  yes is for a folder above, Claude Code also asks again when a `.mcp.json` in
+  the start folder **or in any folder above it**, the trusted one and those
+  above that included, names a `headersHelper`. It does so whether or not the
+  account has approved that server. A yes for the start folder itself ends it.
+  This check reads no `.mcp.json`.
+- **Left out, other settings dialogs:** a settings file with a wrong value
+  anywhere else (`"defaultMode": "nonsense"`), with a rule Claude Code rejects
+  (`"Bash("`), or a broken `settings.local.json` that is no link. Claude Code
+  stops at each, and this check passes it. In a repository it reads no
+  settings at all.
+- **Left out, every other dialog** Claude Code can open with, such as the one
+  about a new server in `.mcp.json`. This check is about the folder-trust
+  question.
 - Folders are compared by their real paths. Claude Code starts in the real
   folder and records answers under real folders, so a project given through
   a link (`~/handoffs` for `~/Projects/handoffs`) is judged on the folder the
   link points at, and the refusal names both.
-- A session in a git worktree is asked about the repository the worktree
-  belongs to, and the folders above that repository do not count. So an
-  account that trusts `~/src` and has never opened `~/src/thing` is asked in
-  a worktree of `thing`, and is not asked in `~/src/thing` itself.
-- For a worktree `create` is about to make, only the repository's own record
-  is read: the worktree's path is herdr's to choose, and is not known yet.
 
 If a later Claude Code changes the rule and this check refuses a create that
 would have gone through, remove `account_config_dir` to switch it off.

@@ -1010,10 +1010,144 @@ func TestCommonDir(t *testing.T) {
 		}
 	}
 
+	// A link on the way to the repository is already resolved in the answer:
+	// internal/seattrust looks the repository up by that path alone, and an
+	// account's record holds real paths only.
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(resolvedOrigin, link); err != nil {
+		t.Fatalf("symlink %s: %v", link, err)
+	}
+	if got, err := CommonDir(ctx, link); err != nil || got != want {
+		t.Errorf("CommonDir through a link = %q, %v; want %q", got, err, want)
+	}
+
 	got, err := CommonDir(ctx, t.TempDir())
 	if err != nil || got != "" {
 		t.Errorf("CommonDir outside a repository = %q, %v; want \"\", nil", got, err)
 	}
+}
+
+// TestMainCheckoutTop: the top of the checkout that is the repository's own,
+// resolved through links, and "" for a linked worktree.
+func TestMainCheckoutTop(t *testing.T) {
+	ctx := context.Background()
+	repo, err := filepath.EvalSymlinks(mkRepo(t))
+	if err != nil {
+		t.Fatalf("EvalSymlinks: %v", err)
+	}
+	subfolder := filepath.Join(repo, "docs")
+	if err := os.Mkdir(subfolder, 0o755); err != nil {
+		t.Fatalf("mkdir %s: %v", subfolder, err)
+	}
+	linked := filepath.Join(t.TempDir(), "feature")
+	gitRun(t, repo, "worktree", "add", "-q", "-b", "feature", linked)
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(repo, link); err != nil {
+		t.Fatalf("symlink %s: %v", link, err)
+	}
+	superproject, err := filepath.EvalSymlinks(mkRepo(t))
+	if err != nil {
+		t.Fatalf("EvalSymlinks: %v", err)
+	}
+	gitRun(t, superproject, "-c", "protocol.file.allow=always", "submodule", "add", "-q", repo, "sub")
+	submodule := filepath.Join(superproject, "sub")
+	submoduleLane := filepath.Join(t.TempDir(), "lane")
+	gitRun(t, submodule, "worktree", "add", "-q", "-b", "lane", submoduleLane)
+
+	for _, tc := range []struct{ name, dir, want string }{
+		{"a clone", repo, repo},
+		{"a folder in it", subfolder, repo},
+		{"the clone through a link", link, repo},
+		{"a linked worktree", linked, ""},
+		{"a submodule's checkout", submodule, submodule},
+		{"a linked worktree of a submodule", submoduleLane, ""},
+		{"a plain folder", t.TempDir(), ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := MainCheckoutTop(ctx, tc.dir)
+			if err != nil || got != tc.want {
+				t.Errorf("MainCheckoutTop(%s) = %q, %v; want %q", tc.dir, got, err, tc.want)
+			}
+		})
+	}
+}
+
+// TestNearestGitEntry: the nearest `.git`, whether git accepts the entry or
+// not, and inside a repository git accepts or outside one.
+func TestNearestGitEntry(t *testing.T) {
+	root := t.TempDir()
+	makeDir := func(elements ...string) string {
+		t.Helper()
+		dir := filepath.Join(append([]string{root}, elements...)...)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatalf("mkdir %s: %v", dir, err)
+		}
+		return dir
+	}
+	plain := makeDir("plain", "below")
+	emptyEntry := makeDir("empty-entry")
+	makeDir("empty-entry", ".git")
+	belowEmptyEntry := makeDir("empty-entry", "docs", "deep")
+	insideEntry := makeDir("empty-entry", ".git", "hooks")
+	aroundBare := makeDir("around-bare")
+	gitRun(t, aroundBare, "init", "-q", "--bare", filepath.Join(aroundBare, ".git"))
+	staleWorktree := makeDir("stale-worktree")
+	if err := os.WriteFile(filepath.Join(staleWorktree, ".git"), []byte("gitdir: /gone/.git/worktrees/x\n"), 0o644); err != nil {
+		t.Fatalf("write the stale worktree's .git: %v", err)
+	}
+	danglingLink := makeDir("dangling-link")
+	if err := os.Symlink("/gone/.git", filepath.Join(danglingLink, ".git")); err != nil {
+		t.Fatalf("symlink: %v", err)
+	}
+
+	repo := makeDir("repo")
+	gitRun(t, repo, "init", "-q")
+	gitRun(t, repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", "i")
+	emptyInRepo := makeDir("repo", "empty")
+	makeDir("repo", "empty", ".git")
+	belowEmptyInRepo := makeDir("repo", "empty", "docs")
+	linkToEmptyInRepo := makeDir("repo", "link-to-empty")
+	if err := os.Symlink(makeDir("an-empty-folder"), filepath.Join(linkToEmptyInRepo, ".git")); err != nil {
+		t.Fatalf("symlink: %v", err)
+	}
+	linked := filepath.Join(root, "linked")
+	gitRun(t, repo, "worktree", "add", "-q", "-b", "feature", linked)
+
+	const isDirectory, isFile = true, false
+	for _, tc := range []struct {
+		name, dir string
+		want      GitEntry
+		// isAccepted says git finds a repository from dir, be it another one.
+		isAccepted bool
+	}{
+		{"a plain folder", plain, GitEntry{}, false},
+		{"an empty .git", emptyEntry, GitEntry{emptyEntry, isDirectory}, false},
+		{"a folder below one", belowEmptyEntry, GitEntry{emptyEntry, isDirectory}, false},
+		{"a folder inside a .git", insideEntry, GitEntry{emptyEntry, isDirectory}, false},
+		{"a folder around a bare .git", aroundBare, GitEntry{aroundBare, isDirectory}, false},
+		{"a worktree whose repository is gone", staleWorktree, GitEntry{staleWorktree, isFile}, false},
+		{"a .git that is a link to nothing", danglingLink, GitEntry{}, false},
+		{"a clone", repo, GitEntry{repo, isDirectory}, true},
+		{"a linked worktree", linked, GitEntry{linked, isFile}, true},
+		{"an empty .git inside a clone", emptyInRepo, GitEntry{emptyInRepo, isDirectory}, true},
+		{"a folder below that one", belowEmptyInRepo, GitEntry{emptyInRepo, isDirectory}, true},
+		{"a .git inside a clone that is a link to an empty folder", linkToEmptyInRepo, GitEntry{linkToEmptyInRepo, isDirectory}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := IsGitRepo(tc.dir); got != tc.isAccepted {
+				t.Fatalf("IsGitRepo(%s) = %v, want %v: the row shows something else than it says", tc.dir, got, tc.isAccepted)
+			}
+			got, err := NearestGitEntry(tc.dir)
+			if err != nil || got != tc.want {
+				t.Errorf("NearestGitEntry(%s) = %+v, %v; want %+v", tc.dir, got, err, tc.want)
+			}
+		})
+	}
+	t.Run("a disk that fails is an error and no verdict", func(t *testing.T) {
+		if got, err := NearestGitEntry("/" + strings.Repeat("n", 300)); err == nil {
+			t.Errorf("NearestGitEntry of a name too long to look up = %+v, nil; want an error", got)
+		}
+	})
 }
 
 func TestPrimaryCheckout(t *testing.T) {

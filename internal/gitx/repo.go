@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -377,6 +378,61 @@ func CommonDir(ctx context.Context, dir string) (string, error) {
 		return "", fmt.Errorf("git common dir: %w", err)
 	}
 	return filepath.Clean(out), nil
+}
+
+// MainCheckoutTop is the top of the checkout dir is in, as a real path, when
+// that checkout is the repository's own: a clone, or a submodule in its
+// superproject. It is "" with no error for a linked worktree and outside a
+// git working tree.
+//
+// It is where Claude Code records what it is told about a session in such a
+// checkout, which for a submodule is not the folder CommonDir names
+// (internal/seattrust).
+func MainCheckoutTop(ctx context.Context, dir string) (string, error) {
+	checkout, err := checkoutDirs(ctx, dir)
+	if err != nil {
+		if !IsGitRepo(dir) {
+			return "", nil
+		}
+		return "", fmt.Errorf("main checkout: %w", err)
+	}
+	if checkout.gitDir != checkout.commonDir {
+		return "", nil
+	}
+	return checkout.top, nil
+}
+
+// GitEntry is a `.git` on the disk, whatever git says of it.
+type GitEntry struct {
+	// Holder is the folder it is in. Empty for no entry.
+	Holder string
+	// IsDirectory tells a git directory, or a link to one, from the file a
+	// linked worktree or a submodule's checkout has in its place.
+	IsDirectory bool
+}
+
+// NearestGitEntry is the first `.git` directory or file at or above dir, an
+// absolute path, and a zero GitEntry with no error when there is none. It
+// asks the disk and not git, so it also finds an entry git does not accept:
+// a project folder's bare `.git`, a worktree whose repository is gone, an
+// empty `.git`, which git passes over for a repository further up. Claude
+// Code goes by the entry in each of those (internal/seattrust).
+func NearestGitEntry(dir string) (GitEntry, error) {
+	folder := filepath.Clean(dir)
+	for {
+		entry, err := os.Stat(filepath.Join(folder, ".git"))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return GitEntry{}, fmt.Errorf("git entry: %w", err)
+		}
+		if err == nil && (entry.IsDir() || entry.Mode().IsRegular()) {
+			return GitEntry{Holder: folder, IsDirectory: entry.IsDir()}, nil
+		}
+		parent := filepath.Dir(folder)
+		if parent == folder {
+			return GitEntry{}, nil
+		}
+		folder = parent
+	}
 }
 
 // gitDirs is what `git rev-parse` says about one checkout: its own git
