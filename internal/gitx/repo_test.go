@@ -1072,9 +1072,9 @@ func TestMainCheckoutTop(t *testing.T) {
 	}
 }
 
-// TestGitEntryHolder: the nearest folder with a `.git` in it, whether git
-// accepts the entry or not.
-func TestGitEntryHolder(t *testing.T) {
+// TestNearestGitEntry: the nearest `.git`, whether git accepts the entry or
+// not, and inside a repository git accepts or outside one.
+func TestNearestGitEntry(t *testing.T) {
 	root := t.TempDir()
 	makeDir := func(elements ...string) string {
 		t.Helper()
@@ -1100,28 +1100,52 @@ func TestGitEntryHolder(t *testing.T) {
 		t.Fatalf("symlink: %v", err)
 	}
 
-	for _, tc := range []struct{ name, dir, want string }{
-		{"a plain folder", plain, ""},
-		{"an empty .git", emptyEntry, emptyEntry},
-		{"a folder below one", belowEmptyEntry, emptyEntry},
-		{"a folder inside a .git", insideEntry, emptyEntry},
-		{"a folder around a bare .git", aroundBare, aroundBare},
-		{"a worktree whose repository is gone", staleWorktree, staleWorktree},
-		{"a .git that is a link to nothing", danglingLink, ""},
+	repo := makeDir("repo")
+	gitRun(t, repo, "init", "-q")
+	gitRun(t, repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", "i")
+	emptyInRepo := makeDir("repo", "empty")
+	makeDir("repo", "empty", ".git")
+	belowEmptyInRepo := makeDir("repo", "empty", "docs")
+	linkToEmptyInRepo := makeDir("repo", "link-to-empty")
+	if err := os.Symlink(makeDir("an-empty-folder"), filepath.Join(linkToEmptyInRepo, ".git")); err != nil {
+		t.Fatalf("symlink: %v", err)
+	}
+	linked := filepath.Join(root, "linked")
+	gitRun(t, repo, "worktree", "add", "-q", "-b", "feature", linked)
+
+	const isDirectory, isFile = true, false
+	for _, tc := range []struct {
+		name, dir string
+		want      GitEntry
+		// isAccepted says git finds a repository from dir, be it another one.
+		isAccepted bool
+	}{
+		{"a plain folder", plain, GitEntry{}, false},
+		{"an empty .git", emptyEntry, GitEntry{emptyEntry, isDirectory}, false},
+		{"a folder below one", belowEmptyEntry, GitEntry{emptyEntry, isDirectory}, false},
+		{"a folder inside a .git", insideEntry, GitEntry{emptyEntry, isDirectory}, false},
+		{"a folder around a bare .git", aroundBare, GitEntry{aroundBare, isDirectory}, false},
+		{"a worktree whose repository is gone", staleWorktree, GitEntry{staleWorktree, isFile}, false},
+		{"a .git that is a link to nothing", danglingLink, GitEntry{}, false},
+		{"a clone", repo, GitEntry{repo, isDirectory}, true},
+		{"a linked worktree", linked, GitEntry{linked, isFile}, true},
+		{"an empty .git inside a clone", emptyInRepo, GitEntry{emptyInRepo, isDirectory}, true},
+		{"a folder below that one", belowEmptyInRepo, GitEntry{emptyInRepo, isDirectory}, true},
+		{"a .git inside a clone that is a link to an empty folder", linkToEmptyInRepo, GitEntry{linkToEmptyInRepo, isDirectory}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if IsGitRepo(tc.dir) {
-				t.Fatalf("git accepts %s, so it shows nothing about an entry git rejects", tc.dir)
+			if got := IsGitRepo(tc.dir); got != tc.isAccepted {
+				t.Fatalf("IsGitRepo(%s) = %v, want %v: the row shows something else than it says", tc.dir, got, tc.isAccepted)
 			}
-			got, err := GitEntryHolder(tc.dir)
+			got, err := NearestGitEntry(tc.dir)
 			if err != nil || got != tc.want {
-				t.Errorf("GitEntryHolder(%s) = %q, %v; want %q", tc.dir, got, err, tc.want)
+				t.Errorf("NearestGitEntry(%s) = %+v, %v; want %+v", tc.dir, got, err, tc.want)
 			}
 		})
 	}
 	t.Run("a disk that fails is an error and no verdict", func(t *testing.T) {
-		if got, err := GitEntryHolder("/" + strings.Repeat("n", 300)); err == nil {
-			t.Errorf("GitEntryHolder of a name too long to look up = %q, nil; want an error", got)
+		if got, err := NearestGitEntry("/" + strings.Repeat("n", 300)); err == nil {
+			t.Errorf("NearestGitEntry of a name too long to look up = %+v, nil; want an error", got)
 		}
 	})
 }

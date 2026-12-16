@@ -276,7 +276,9 @@ account_config_dir = "~/.local/state/claude-account-dirs/{account}"
 
 Set it when your launcher gives every account a directory of its own
 (`CLAUDE_CONFIG_DIR`). herdr-draft cannot work that out from the launcher,
-which is your own command.
+which is your own command. Leave it unset with the default launcher: sessions
+of `clauth start` share the answers in `~/.claude.json`, so a yes given in one
+is in no account's own directory.
 
 With it set, `herdr-draft create` reads the account's record before it makes
 anything, and refuses an account that Claude Code would ask its folder-trust

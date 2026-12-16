@@ -402,25 +402,34 @@ func MainCheckoutTop(ctx context.Context, dir string) (string, error) {
 	return checkout.top, nil
 }
 
-// GitEntryHolder is the first folder at or above dir, an absolute path, that
-// holds a `.git` directory or file, and "" with no error when none does. It
+// GitEntry is a `.git` on the disk, whatever git says of it.
+type GitEntry struct {
+	// Holder is the folder it is in. Empty for no entry.
+	Holder string
+	// IsDirectory tells a git directory, or a link to one, from the file a
+	// linked worktree or a submodule's checkout has in its place.
+	IsDirectory bool
+}
+
+// NearestGitEntry is the first `.git` directory or file at or above dir, an
+// absolute path, and a zero GitEntry with no error when there is none. It
 // asks the disk and not git, so it also finds an entry git does not accept:
 // a project folder's bare `.git`, a worktree whose repository is gone, an
-// empty `.git`. Claude Code takes each of those for a repository
-// (internal/seattrust).
-func GitEntryHolder(dir string) (string, error) {
+// empty `.git`, which git passes over for a repository further up. Claude
+// Code goes by the entry in each of those (internal/seattrust).
+func NearestGitEntry(dir string) (GitEntry, error) {
 	folder := filepath.Clean(dir)
 	for {
 		entry, err := os.Stat(filepath.Join(folder, ".git"))
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return "", fmt.Errorf("git entry: %w", err)
+			return GitEntry{}, fmt.Errorf("git entry: %w", err)
 		}
 		if err == nil && (entry.IsDir() || entry.Mode().IsRegular()) {
-			return folder, nil
+			return GitEntry{Holder: folder, IsDirectory: entry.IsDir()}, nil
 		}
 		parent := filepath.Dir(folder)
 		if parent == folder {
-			return "", nil
+			return GitEntry{}, nil
 		}
 		folder = parent
 	}

@@ -193,7 +193,10 @@ account the folder, start a session from the popup where the message says and
 answer the question, or open Claude Code there once on that account. For a
 worktree session that is the repository itself, not the worktree; for a new
 worktree of a submodule it is a worktree of the submodule, not its checkout;
-for a project given through a link it is the folder the link points at. See
+for a project given through a link it is the folder the link points at. When
+the message says a yes for a folder above is not enough, the folder's own
+`.claude/settings.json` holds rules Claude Code asks about: it needs a yes
+given in that folder. See
 [the folder-trust check](create.md#the-folder-trust-check).
 
 ### "prompt not sent" after a submit

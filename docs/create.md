@@ -509,8 +509,8 @@ account's files: trust stays an answer a person gives in Claude Code.
   Without a class every refusal spends a real pick, so a retry most likely
   lands elsewhere.
 - **`--dry-run`** makes the same check, so a dry run that passes is a create
-  that will not stop at the question, but for the one case the rule below
-  leaves out.
+  that will not stop at the question, but for what the rule below leaves
+  out.
 - **A record that cannot be read** (no file, no permission, not the JSON
   Claude Code writes) refuses and says why. It is never taken for a yes.
 - **No check** for a session that names no account, which includes every
@@ -519,8 +519,8 @@ account's files: trust stays an answer a person gives in Claude Code.
 **The rule, and where it came from.** It follows the one Claude Code
 [documents](https://code.claude.com/docs/en/permissions#project-allow-rules-and-workspace-trust),
 checked against accounts' own records on versions 2.1.346 and 2.1.348 and
-against what 2.1.348 asks. It is stricter in one place and leaves one case
-out, both named below:
+against what 2.1.348 asks. It is stricter in one place and leaves two things
+out, all named below:
 
 - In a git repository, the question is about the repository, and its answer
   is recorded for the repository's own folder, wherever in it the session
@@ -528,11 +528,13 @@ out, both named below:
   `~/src` and has never opened the clone `~/src/thing` is asked there.
 - **Stricter on purpose:** a yes recorded for a folder inside the repository,
   or for a worktree's own path, does not count here. Claude Code starts there
-  without asking, unless that folder's own settings hold allow rules. This
-  check does not read those settings, and a refusal makes nothing.
+  without asking, unless that folder's own settings hold allow rules. In a
+  repository this check does not read those settings, and a refusal makes
+  nothing.
 - A folder that holds a `.git` is a repository to Claude Code even when git
   does not accept it: a project folder around a bare `.git`, a worktree whose
-  repository is gone. It is asked about itself, and no folder above counts.
+  repository is gone, an empty `.git` folder inside another repository. It is
+  asked about itself, and no folder above counts.
 - In a git worktree, the question is about the repository the worktree
   belongs to, by the same rule.
 - A submodule is a repository of its own. A session in its checkout is asked
@@ -543,9 +545,21 @@ out, both named below:
   superproject.
 - Outside a repository, a folder is not asked about when the account's
   record says yes for it or for a folder above it.
-- **Left out:** Claude Code asks again in such a folder when the yes is for a
-  folder above and the folder's own settings hold allow rules. This check
-  passes it, and the session stops at the question.
+- **A folder that grants something needs a yes of its own.** Outside a
+  repository, a yes for a folder above is not enough when the start folder's
+  `.claude/settings.json` holds an `allow` rule or an entry in
+  `additionalDirectories`: Claude Code asks again, and the refusal says this is
+  why. Deny and ask rules, hooks and the settings of a folder between do not
+  count. `.claude/settings.local.json` is your own file and counts only when it
+  or `.claude` is a link.
+- Claude Code stops at a settings file it cannot read with a dialog about the
+  file, whatever the account trusts. Where this check reads one (outside a
+  repository), it refuses and names the file.
+- **Left out:** Claude Code also asks again in such a folder when its
+  `.mcp.json` names a `headersHelper`. This check does not read that file.
+- **Left out:** every other dialog Claude Code can open with, such as the one
+  about a new server in `.mcp.json`, or about a broken settings file in a
+  repository. This check is about the folder-trust question.
 - Folders are compared by their real paths. Claude Code starts in the real
   folder and records answers under real folders, so a project given through
   a link (`~/handoffs` for `~/Projects/handoffs`) is judged on the folder the
