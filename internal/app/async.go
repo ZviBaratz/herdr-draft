@@ -2202,9 +2202,10 @@ func (m Model) handleSubmitProgress(msg submitProgressMsg) (Model, tea.Cmd) {
 		case plan.StepFailed:
 			step.Detail = submitStepError(msg.progress.Err, msg.progress.Label)
 		case plan.StepFailedNonFatal:
-			// A worktree step's caveat (#221) already opens with what is
-			// wrong, so it needs no prefix to read as a consequence rather
-			// than a stop.
+			// A space step's caveat (#221's branch, or a space left
+			// unmarked for pane-reaper) already opens with what is wrong,
+			// so it needs no prefix to read as a consequence rather than
+			// a stop.
 			step.Detail = submitStepError(msg.progress.Err, msg.progress.Label)
 		}
 		if note := msg.progress.Note; note != "" {

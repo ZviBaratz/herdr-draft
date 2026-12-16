@@ -15,6 +15,19 @@ for why a heading here may read `unreleased`.
 
 ### Added
 
+- **A reaped session's new space is marked for pane-reaper.** When the
+  popup or `create` makes a space for a session whose prompt ends with
+  pane-reaper's instruction, it writes the token
+  `pane_reaper_space=disposable` on that space (`herdr workspace
+  report-metadata`, source `herdr-draft`). pane-reaper reads it before it
+  closes a space's last pane, so a `--no-worktree` session in a new space
+  can close itself, and one made with `keep` or `--no-reap` never does. (A
+  worktree session's space is a linked worktree's, which pane-reaper closes
+  on that record alone, marked or not.) A space that was already open is
+  never marked: not for a tab, a split or a worktree space herdr reused. A
+  write that fails does not fail the create: without a worktree, the step
+  says the pane will stay open and gives the command to run by hand; a
+  worktree session loses nothing, and its step says nothing of it.
 - **`create --settings FILE` starts one session with a settings file of its
   own.** The agent gets `claude --settings FILE` after everything else on
   its command line, so a caller that starts many sessions can hand each a

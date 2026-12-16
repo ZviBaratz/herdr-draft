@@ -186,6 +186,12 @@ type Runner interface {
 	TabClose(ctx context.Context, tabID string) error
 	WorktreeRemove(ctx context.Context, workspaceID string) error
 	WorkspaceClose(ctx context.Context, workspaceID string) error
+	// WorkspaceReportToken runs `herdr workspace report-metadata`: one
+	// display-only token a source reports on a space, which herdr keeps
+	// with the space and returns in `workspace get` under `tokens`. plan
+	// uses it for one thing: marking a space it made for a reap session
+	// as pane-reaper's to close (plan.ReapSpaceToken).
+	WorkspaceReportToken(ctx context.Context, req WorkspaceTokenReq) error
 	// On returns a Runner that sends every command to the saved herdr
 	// machine id, or to this machine when id is "" (machine spec §8.1).
 	// plan calls it itself, on every op, so no caller can hand a remote
@@ -311,16 +317,26 @@ func (r *CLIRunner) runJSONNamed(ctx context.Context, args, errorArgs []string) 
 // stdout -- see send_ok_request's own body -- so that text still reaches
 // the caller here exactly as it does for every runJSON-backed method).
 func (r *CLIRunner) runOK(ctx context.Context, args ...string) error {
+	return r.runOKWithWaitDelay(ctx, 0, args...)
+}
+
+// runOKWithWaitDelay is runOK with cmd.WaitDelay set to waitDelay (0: wait
+// for stderr to close, as runOK always has). When herdr exited 0 and only
+// the wait for its stderr ran out, the call succeeded: what still held the
+// pipe was a child of herdr's, not the request.
+func (r *CLIRunner) runOKWithWaitDelay(ctx context.Context, waitDelay time.Duration, args ...string) error {
 	args = r.argv(args...)
 	verb := strings.Join(args, " ")
 
 	cmd := exec.CommandContext(ctx, r.Bin, args...)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
-		return cmdError(verb, err, stderr.String())
+	cmd.WaitDelay = waitDelay
+	err := cmd.Run()
+	if err == nil || errors.Is(err, exec.ErrWaitDelay) {
+		return nil
 	}
-	return nil
+	return cmdError(verb, err, stderr.String())
 }
 
 // runText runs `herdr <args...>` for a subcommand that prints its own
@@ -1742,3 +1758,50 @@ func (r *CLIRunner) WorkspaceClose(ctx context.Context, workspaceID string) erro
 	_, err := r.runJSON(ctx, "workspace", "close", workspaceID)
 	return err
 }
+
+// WorkspaceTokenReq is one token a source reports on a workspace: `herdr
+// workspace report-metadata <WorkspaceID> --source <Source> --token
+// <Name>=<Value>`.
+type WorkspaceTokenReq struct {
+	WorkspaceID string
+	// Source names who reports the token; herdr keeps each source's tokens
+	// apart, so two reporters cannot overwrite each other's.
+	Source      string
+	Name, Value string
+}
+
+// WorkspaceReportToken runs `herdr workspace report-metadata <workspace_id>
+// --source <source> --token <name>=<value>`. runOK, not runJSON: it goes
+// through herdr's send_ok_request (herdr:src/cli/workspace.rs at v0.9.0,
+// workspace_report_metadata), so success is the exit code alone.
+//
+// A request with a part missing is refused rather than sent. appendFlag
+// would omit an empty --source or --token, and herdr would then report
+// nothing, or a token no reader looks for, and exit 0; an empty workspace
+// id would leave the next word to be read as the workspace.
+func (r *CLIRunner) WorkspaceReportToken(ctx context.Context, req WorkspaceTokenReq) error {
+	const verb = "workspace report-metadata"
+	if req.WorkspaceID == "" || req.Source == "" || req.Name == "" || req.Value == "" {
+		return fmt.Errorf("%w %s: it needs a workspace id, a source, a token name and a token value, and got %+v", errRefused, verb, req)
+	}
+	if strings.HasPrefix(req.WorkspaceID, "-") {
+		return fmt.Errorf(`%w %s: workspace id %q begins with "-", which would be read as an option`, errRefused, verb, req.WorkspaceID)
+	}
+	args, err := appendFlag([]string{"workspace", "report-metadata", req.WorkspaceID}, "--source", req.Source)
+	if err != nil {
+		return err
+	}
+	token := req.Name + "=" + req.Value
+	if args, err = appendFlag(args, "--token", token); err != nil {
+		return err
+	}
+	return r.runOKWithWaitDelay(ctx, reportTokenWaitDelay, args...)
+}
+
+// reportTokenWaitDelay bounds how long WorkspaceReportToken waits on
+// herdr's stderr once herdr has exited, or been killed at its caller's
+// deadline. Unbounded, os/exec waits until every holder of the pipe closes
+// it, so a child herdr left behind held a create 40 s past a 5 s bound
+// (review of PR 444, finding 3). Long enough for a healthy herdr's last
+// write to land; it only starts once herdr is gone.
+const reportTokenWaitDelay = 100 * time.Millisecond

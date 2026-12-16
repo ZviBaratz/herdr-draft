@@ -174,6 +174,10 @@ type mockRunner struct {
 	// order, as "<method>:<focus>" -- ExecOpts.NoFocus's evidence.
 	focusAsked []string
 
+	// blockingReportToken makes WorkspaceReportToken answer only when its
+	// context ends: a herdr that took the request and never replied.
+	blockingReportToken bool
+
 	// agentWait answers AgentWait. nil answers (false, nil) -- the agent is
 	// not in any of the statuses and does not get there -- which is how
 	// every test that does not model a status runs.
@@ -444,13 +448,54 @@ func (m *mockRunner) WorkspaceClose(ctx context.Context, workspaceID string) err
 	return nil
 }
 
+// WorkspaceReportToken records the whole request. blockingReportToken
+// makes it answer only when its context ends, as CLIRunner's call does
+// against a herdr that has stopped answering.
+func (m *mockRunner) WorkspaceReportToken(ctx context.Context, req herdrc.WorkspaceTokenReq) error {
+	return m.reportToken(ctx, "WorkspaceReportToken", req)
+}
+
+// reportToken is the token write recorded under callName, so a write sent
+// through a machineScopedRunner reads differently from one sent through
+// the runner Execute was handed. A failure is armed by the one name,
+// "WorkspaceReportToken", whichever runner the write went through.
+func (m *mockRunner) reportToken(ctx context.Context, callName string, req herdrc.WorkspaceTokenReq) error {
+	m.record(callName, req.WorkspaceID, req.Source, req.Name+"="+req.Value)
+	if m.blockingReportToken {
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	if m.shouldFail("WorkspaceReportToken") {
+		return m.failErr
+	}
+	return nil
+}
+
 // On, MachineList and NotificationShow: this fake is one machine, and
 // saves none (machine spec §8.1).
 // On records the machine a plan scoped this fake to, so a test can see
 // that nothing reached it first.
 func (m *mockRunner) On(id string) herdrc.Runner {
 	m.record("On", id)
-	return m
+	if id == "" {
+		return m
+	}
+	return machineScopedRunner{mockRunner: m, machineID: id}
+}
+
+// machineScopedRunner is what mockRunner.On(id) hands back: the same fake,
+// recording into the same calls, except that its token write is recorded
+// as "On(<id>).WorkspaceReportToken(...)". With On returning the fake
+// itself, a mark sent through the runner Execute was handed read the same
+// as one sent through the runner it scoped to the session's machine
+// (review of PR 444, finding 2, mutant R1).
+type machineScopedRunner struct {
+	*mockRunner
+	machineID string
+}
+
+func (s machineScopedRunner) WorkspaceReportToken(ctx context.Context, req herdrc.WorkspaceTokenReq) error {
+	return s.reportToken(ctx, "On("+s.machineID+").WorkspaceReportToken", req)
 }
 
 func (m *mockRunner) MachineList(context.Context) ([]herdrc.MachineInfo, error) { return nil, nil }

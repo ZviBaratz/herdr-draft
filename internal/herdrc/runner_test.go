@@ -2163,3 +2163,142 @@ func TestCLIRunnerAgentStartPassesItsTimeout(t *testing.T) {
 		}
 	}
 }
+
+// TestCLIRunnerWorkspaceReportToken pins the argv -- the workspace
+// POSITIONAL, then --source and one --token NAME=VALUE -- and the success
+// shape: `workspace report-metadata` goes through herdr's send_ok_request
+// (herdr:src/cli/workspace.rs at v0.9.0, workspace_report_metadata), so
+// success is the exit code and nothing on stdout.
+func TestCLIRunnerWorkspaceReportToken(t *testing.T) {
+	bin, argvLog := fakeHerdr(t, "")
+	r := &CLIRunner{Bin: bin}
+
+	req := WorkspaceTokenReq{WorkspaceID: "w7", Source: "herdr-draft", Name: "pane_reaper_space", Value: "disposable"}
+	if err := r.WorkspaceReportToken(context.Background(), req); err != nil {
+		t.Fatalf("WorkspaceReportToken: %v", err)
+	}
+	want := "workspace report-metadata w7 --source herdr-draft --token pane_reaper_space=disposable"
+	if got := readArgvLog(t, argvLog); got != want {
+		t.Errorf("argv = %q, want %q", got, want)
+	}
+}
+
+// TestCLIRunnerWorkspaceReportTokenIsRoutedToItsMachine: a space on
+// another machine is marked there. Unprefixed, the same id would name a
+// space of this server's, or none (machine spec §8.1).
+func TestCLIRunnerWorkspaceReportTokenIsRoutedToItsMachine(t *testing.T) {
+	bin, argvLog := fakeHerdr(t, "")
+	r := (&CLIRunner{Bin: bin}).On("af0915ce")
+
+	req := WorkspaceTokenReq{WorkspaceID: "w7", Source: "herdr-draft", Name: "pane_reaper_space", Value: "disposable"}
+	if err := r.WorkspaceReportToken(context.Background(), req); err != nil {
+		t.Fatalf("WorkspaceReportToken: %v", err)
+	}
+	want := "--machine af0915ce workspace report-metadata w7 --source herdr-draft --token pane_reaper_space=disposable"
+	if got := readArgvLog(t, argvLog); got != want {
+		t.Errorf("argv = %q, want %q", got, want)
+	}
+}
+
+// TestCLIRunnerWorkspaceReportTokenReportsAFailedWrite: herdr's refusal is
+// the caller's to report -- a non-zero exit is an error, with herdr's own
+// words in it.
+func TestCLIRunnerWorkspaceReportTokenReportsAFailedWrite(t *testing.T) {
+	bin := fakeHerdrFailEnvelope(t, "workspace_not_found", "workspace w7 not found")
+	r := &CLIRunner{Bin: bin}
+
+	req := WorkspaceTokenReq{WorkspaceID: "w7", Source: "herdr-draft", Name: "pane_reaper_space", Value: "disposable"}
+	err := r.WorkspaceReportToken(context.Background(), req)
+	if err == nil {
+		t.Fatal("WorkspaceReportToken = nil for a herdr that refused, want its error")
+	}
+	if !strings.Contains(err.Error(), "workspace w7 not found") {
+		t.Errorf("error %q does not carry herdr's reason", err)
+	}
+}
+
+// TestCLIRunnerWorkspaceReportTokenRefusesAnIncompleteRequest: with a part
+// missing herdr would mark a space nobody named, or write a token no
+// reader looks for, and say it succeeded.
+func TestCLIRunnerWorkspaceReportTokenRefusesAnIncompleteRequest(t *testing.T) {
+	whole := WorkspaceTokenReq{WorkspaceID: "w7", Source: "herdr-draft", Name: "pane_reaper_space", Value: "disposable"}
+	incomplete := map[string]func(*WorkspaceTokenReq){
+		"no workspace id":               func(q *WorkspaceTokenReq) { q.WorkspaceID = "" },
+		"no source":                     func(q *WorkspaceTokenReq) { q.Source = "" },
+		"no token name":                 func(q *WorkspaceTokenReq) { q.Name = "" },
+		"no token value":                func(q *WorkspaceTokenReq) { q.Value = "" },
+		"an id that reads as an option": func(q *WorkspaceTokenReq) { q.WorkspaceID = "--clear-token" },
+	}
+	for name, strip := range incomplete {
+		t.Run(name, func(t *testing.T) {
+			bin, argvLog := fakeHerdr(t, "")
+			r := &CLIRunner{Bin: bin}
+			req := whole
+			strip(&req)
+
+			if err := r.WorkspaceReportToken(context.Background(), req); !errors.Is(err, errRefused) {
+				t.Fatalf("WorkspaceReportToken(%+v) = %v, want a refusal", req, err)
+			}
+			assertNeverExecuted(t, argvLog)
+		})
+	}
+}
+
+// stderrHoldSeconds is how long the fake herdr's child keeps herdr's stderr
+// open after herdr itself has gone: far past every bound the two rows
+// below assert, so a write that waits for the pipe to close fails them.
+const stderrHoldSeconds = 3
+
+// stderrHeldWithin is how soon a token write must return once herdr has
+// exited, or been killed at its deadline, while a child of it still holds
+// stderr. Well under stderrHoldSeconds, and well over reportTokenWaitDelay.
+const stderrHeldWithin = 1500 * time.Millisecond
+
+// fakeHerdrLeavingAChildOnStderr writes a fake herdr that starts a child
+// holding its stderr for stderrHoldSeconds, then runs tail: "exit 0" for a
+// herdr that answered, "exec sleep 30" for one that never does.
+func fakeHerdrLeavingAChildOnStderr(t *testing.T, tail string) string {
+	t.Helper()
+	bin := filepath.Join(t.TempDir(), "herdr")
+	script := "#!/bin/sh\nsleep " + strconv.Itoa(stderrHoldSeconds) + " &\n" + tail + "\n"
+	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return bin
+}
+
+// TestCLIRunnerWorkspaceReportTokenIsNotHeldByAChildOnStderr: the token
+// write's bound is a bound on the create, not only on herdr. os/exec copies
+// stderr through a pipe and, unbounded, waits for every holder of it to
+// close it, so a child herdr leaves behind would hold the create past the
+// bound (review of PR 444, finding 3: 40 s against a 5 s bound). An
+// answered write is a success: herdr exited 0, and what is left is its
+// child's, not the write's.
+func TestCLIRunnerWorkspaceReportTokenIsNotHeldByAChildOnStderr(t *testing.T) {
+	req := WorkspaceTokenReq{WorkspaceID: "w7", Source: "herdr-draft", Name: "pane_reaper_space", Value: "disposable"}
+
+	t.Run("herdr answered and exited", func(t *testing.T) {
+		r := &CLIRunner{Bin: fakeHerdrLeavingAChildOnStderr(t, "exit 0")}
+		start := time.Now()
+		err := r.WorkspaceReportToken(context.Background(), req)
+		if elapsed := time.Since(start); elapsed > stderrHeldWithin {
+			t.Errorf("WorkspaceReportToken took %v: it waited for herdr's child to close stderr", elapsed)
+		}
+		if err != nil {
+			t.Errorf("WorkspaceReportToken = %v for a herdr that exited 0, want nil", err)
+		}
+	})
+	t.Run("herdr never answered and was killed", func(t *testing.T) {
+		r := &CLIRunner{Bin: fakeHerdrLeavingAChildOnStderr(t, "exec sleep 30")}
+		ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+		defer cancel()
+		start := time.Now()
+		err := r.WorkspaceReportToken(ctx, req)
+		if elapsed := time.Since(start); elapsed > stderrHeldWithin {
+			t.Errorf("WorkspaceReportToken took %v against a 100ms deadline: it waited for herdr's child to close stderr", elapsed)
+		}
+		if err == nil {
+			t.Error("WorkspaceReportToken = nil for a herdr killed at its deadline, want an error")
+		}
+	})
+}

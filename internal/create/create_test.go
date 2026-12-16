@@ -416,6 +416,10 @@ func (r *fakeRunner) WorkspaceClose(_ context.Context, workspaceID string) error
 	return r.record("WorkspaceClose", workspaceID)
 }
 
+func (r *fakeRunner) WorkspaceReportToken(_ context.Context, req herdrc.WorkspaceTokenReq) error {
+	return r.record("WorkspaceReportToken", req.WorkspaceID, req.Source, req.Name+"="+req.Value)
+}
+
 // On records the machine a plan scoped this fake to: everything after it
 // went there. MachineList answers r.machines, and NotificationShow posts
 // nothing (machine spec §8.1).

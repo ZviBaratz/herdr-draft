@@ -789,9 +789,10 @@ func execute(ctx context.Context, resolved resolution, req request, deps Deps, o
 			// Said, and deliberately NOT recorded as rep's failure: the
 			// run goes on, and whether it fails is for a later step to
 			// decide. Only stderr hears about it -- a tab still called
-			// by its number, or a branch still tracking its base (#221),
-			// changes nothing a caller of stdout or --json addresses
-			// next, and the line names the command that fixes the second.
+			// by its number, a branch still tracking its base (#221) or
+			// a space left unmarked for pane-reaper changes nothing a
+			// caller of stdout or --json addresses next, and the line
+			// names the command that fixes each of the last two.
 			fmt.Fprintf(deps.stderr(), "[%d/%d] %s ... failed, continuing: %v%s\n", p.Index+1, total, p.Label, p.Err, note)
 		}
 	}

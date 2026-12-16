@@ -95,7 +95,7 @@ export.
 | `--branch NAME` | worktree branch (default: derived from the title) |
 | `--base REF` | the commit a worktree starts from (default: `HEAD`) |
 | `--worktree` / `--no-worktree` | create a git worktree, or not |
-| `--reap` / `--no-reap` | end the prompt with pane-reaper's instruction, or not (default: off, or `[reaper] mark_ready`) |
+| `--reap` / `--no-reap` | end the prompt with pane-reaper's instruction and mark a new space as pane-reaper's to close, or neither (default: off, or `[reaper] mark_ready`) |
 | `--worker` | the session reports to the pane this command runs in, not to you: once it is up, [`[worker] mark_cmd`](configuration.md#worker) records that. Refused without a `mark_cmd`, outside a herdr pane, and on another machine |
 | `--placement WHERE` | `new-space`, `tab-here`, `split-here` or `tab-in`: where a session without a worktree lands |
 | `--workspace ID` | the space `tab-in` opens its tab in, instead of the one holding the project (implies `--placement tab-in`) |
@@ -345,6 +345,13 @@ A session's branch does not track the remote branch it was cut from.
 first `git push -u`. If removing the upstream fails, the create still
 succeeds, and its worktree line on stderr gives the command that finishes
 the job (`git branch --unset-upstream <branch>`).
+
+A `--reap` session's new space is marked for pane-reaper, with or without a
+worktree: see [`[reaper]`](configuration.md#reaper) for the token and for
+the spaces that are never marked. If the mark fails, the create still
+succeeds and exits 0. Without a worktree, the space's line on stderr
+(`failed, continuing`) gives the command that marks it; a worktree's space
+closes on its linked record anyway, so its line does not mention the mark.
 
 ### Placement
 
