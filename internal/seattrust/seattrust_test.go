@@ -15,6 +15,7 @@ const seatFile = `{
     "/home/u/Projects": {"hasTrustDialogAccepted": true, "lastCost": 1.5},
     "/home/u/Projects/asked-and-refused": {"hasTrustDialogAccepted": false},
     "/home/u/work/repo": {"hasTrustDialogAccepted": true},
+    "/home/u/work/unasked/docs": {"hasTrustDialogAccepted": true},
     "/home/u/work/super/.git/modules/sub": {"hasTrustDialogAccepted": true},
     "/home/u": {"hasTrustDialogAccepted": false},
     "/home/u/no-answer-key": {"lastCost": 2}
@@ -39,11 +40,35 @@ func TestTrusts(t *testing.T) {
 	}{
 		{"the folder's own entry says yes", Question{StartDir: "/home/u/work/repo"}, true},
 		{"a folder below a trusted one is not asked", Question{StartDir: "/home/u/Projects/board/2026"}, true},
+		{
+			"a repository's root below a trusted folder is asked about itself",
+			Question{StartDir: "/home/u/Projects/new", MainRepository: "/home/u/Projects/new"}, false,
+		},
+		{
+			"a folder in a repository below a trusted folder is asked about the repository",
+			Question{StartDir: "/home/u/Projects/new/docs", MainRepository: "/home/u/Projects/new"}, false,
+		},
+		{
+			"a folder in a trusted repository is not asked",
+			Question{StartDir: "/home/u/work/repo/docs", MainRepository: "/home/u/work/repo"}, true,
+		},
+		{
+			"a repository nested in a trusted one is asked about itself",
+			Question{StartDir: "/home/u/work/repo/vendor/lib", MainRepository: "/home/u/work/repo/vendor/lib"}, false,
+		},
 		{"its own no does not undo a yes above it", Question{StartDir: "/home/u/Projects/asked-and-refused"}, true},
 		{"an entry that says no", Question{StartDir: "/home/u"}, false},
 		{"an entry with no answer", Question{StartDir: "/home/u/no-answer-key"}, false},
 		{"a folder never seen", Question{StartDir: "/home/u/elsewhere/new"}, false},
 		{"a trailing slash names the same folder", Question{StartDir: "/home/u/work/repo/"}, true},
+		{
+			"a yes for a folder inside a repository is not counted, stricter than Claude Code on purpose",
+			Question{StartDir: "/home/u/work/unasked/docs", MainRepository: "/home/u/work/unasked"}, false,
+		},
+		{
+			"a yes for a worktree's own path is not counted either",
+			Question{StartDir: "/home/u/Projects", MainRepository: "/home/u/work/unasked"}, false,
+		},
 		{"a worktree is asked about its main repository", Question{MainRepository: "/home/u/work/repo"}, true},
 		{
 			"the folder above a main repository does not count",

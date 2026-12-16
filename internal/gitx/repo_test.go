@@ -1010,10 +1010,120 @@ func TestCommonDir(t *testing.T) {
 		}
 	}
 
+	// A link on the way to the repository is already resolved in the answer:
+	// internal/seattrust looks the repository up by that path alone, and an
+	// account's record holds real paths only.
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(resolvedOrigin, link); err != nil {
+		t.Fatalf("symlink %s: %v", link, err)
+	}
+	if got, err := CommonDir(ctx, link); err != nil || got != want {
+		t.Errorf("CommonDir through a link = %q, %v; want %q", got, err, want)
+	}
+
 	got, err := CommonDir(ctx, t.TempDir())
 	if err != nil || got != "" {
 		t.Errorf("CommonDir outside a repository = %q, %v; want \"\", nil", got, err)
 	}
+}
+
+// TestMainCheckoutTop: the top of the checkout that is the repository's own,
+// resolved through links, and "" for a linked worktree.
+func TestMainCheckoutTop(t *testing.T) {
+	ctx := context.Background()
+	repo, err := filepath.EvalSymlinks(mkRepo(t))
+	if err != nil {
+		t.Fatalf("EvalSymlinks: %v", err)
+	}
+	subfolder := filepath.Join(repo, "docs")
+	if err := os.Mkdir(subfolder, 0o755); err != nil {
+		t.Fatalf("mkdir %s: %v", subfolder, err)
+	}
+	linked := filepath.Join(t.TempDir(), "feature")
+	gitRun(t, repo, "worktree", "add", "-q", "-b", "feature", linked)
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(repo, link); err != nil {
+		t.Fatalf("symlink %s: %v", link, err)
+	}
+	superproject, err := filepath.EvalSymlinks(mkRepo(t))
+	if err != nil {
+		t.Fatalf("EvalSymlinks: %v", err)
+	}
+	gitRun(t, superproject, "-c", "protocol.file.allow=always", "submodule", "add", "-q", repo, "sub")
+	submodule := filepath.Join(superproject, "sub")
+	submoduleLane := filepath.Join(t.TempDir(), "lane")
+	gitRun(t, submodule, "worktree", "add", "-q", "-b", "lane", submoduleLane)
+
+	for _, tc := range []struct{ name, dir, want string }{
+		{"a clone", repo, repo},
+		{"a folder in it", subfolder, repo},
+		{"the clone through a link", link, repo},
+		{"a linked worktree", linked, ""},
+		{"a submodule's checkout", submodule, submodule},
+		{"a linked worktree of a submodule", submoduleLane, ""},
+		{"a plain folder", t.TempDir(), ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := MainCheckoutTop(ctx, tc.dir)
+			if err != nil || got != tc.want {
+				t.Errorf("MainCheckoutTop(%s) = %q, %v; want %q", tc.dir, got, err, tc.want)
+			}
+		})
+	}
+}
+
+// TestGitEntryHolder: the nearest folder with a `.git` in it, whether git
+// accepts the entry or not.
+func TestGitEntryHolder(t *testing.T) {
+	root := t.TempDir()
+	makeDir := func(elements ...string) string {
+		t.Helper()
+		dir := filepath.Join(append([]string{root}, elements...)...)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatalf("mkdir %s: %v", dir, err)
+		}
+		return dir
+	}
+	plain := makeDir("plain", "below")
+	emptyEntry := makeDir("empty-entry")
+	makeDir("empty-entry", ".git")
+	belowEmptyEntry := makeDir("empty-entry", "docs", "deep")
+	insideEntry := makeDir("empty-entry", ".git", "hooks")
+	aroundBare := makeDir("around-bare")
+	gitRun(t, aroundBare, "init", "-q", "--bare", filepath.Join(aroundBare, ".git"))
+	staleWorktree := makeDir("stale-worktree")
+	if err := os.WriteFile(filepath.Join(staleWorktree, ".git"), []byte("gitdir: /gone/.git/worktrees/x\n"), 0o644); err != nil {
+		t.Fatalf("write the stale worktree's .git: %v", err)
+	}
+	danglingLink := makeDir("dangling-link")
+	if err := os.Symlink("/gone/.git", filepath.Join(danglingLink, ".git")); err != nil {
+		t.Fatalf("symlink: %v", err)
+	}
+
+	for _, tc := range []struct{ name, dir, want string }{
+		{"a plain folder", plain, ""},
+		{"an empty .git", emptyEntry, emptyEntry},
+		{"a folder below one", belowEmptyEntry, emptyEntry},
+		{"a folder inside a .git", insideEntry, emptyEntry},
+		{"a folder around a bare .git", aroundBare, aroundBare},
+		{"a worktree whose repository is gone", staleWorktree, staleWorktree},
+		{"a .git that is a link to nothing", danglingLink, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if IsGitRepo(tc.dir) {
+				t.Fatalf("git accepts %s, so it shows nothing about an entry git rejects", tc.dir)
+			}
+			got, err := GitEntryHolder(tc.dir)
+			if err != nil || got != tc.want {
+				t.Errorf("GitEntryHolder(%s) = %q, %v; want %q", tc.dir, got, err, tc.want)
+			}
+		})
+	}
+	t.Run("a disk that fails is an error and no verdict", func(t *testing.T) {
+		if got, err := GitEntryHolder("/" + strings.Repeat("n", 300)); err == nil {
+			t.Errorf("GitEntryHolder of a name too long to look up = %q, nil; want an error", got)
+		}
+	})
 }
 
 func TestPrimaryCheckout(t *testing.T) {
