@@ -379,6 +379,28 @@ func CommonDir(ctx context.Context, dir string) (string, error) {
 	return filepath.Clean(out), nil
 }
 
+// MainCheckoutTop is the top of the checkout dir is in, as a real path, when
+// that checkout is the repository's own: a clone, or a submodule in its
+// superproject. It is "" with no error for a linked worktree and outside a
+// git working tree.
+//
+// It is where Claude Code records what it is told about a session in such a
+// checkout, which for a submodule is not the folder CommonDir names
+// (internal/seattrust).
+func MainCheckoutTop(ctx context.Context, dir string) (string, error) {
+	checkout, err := checkoutDirs(ctx, dir)
+	if err != nil {
+		if !IsGitRepo(dir) {
+			return "", nil
+		}
+		return "", fmt.Errorf("main checkout: %w", err)
+	}
+	if checkout.gitDir != checkout.commonDir {
+		return "", nil
+	}
+	return checkout.top, nil
+}
+
 // gitDirs is what `git rev-parse` says about one checkout: its own git
 // directory, the common one, and the top of its work tree.
 type gitDirs struct{ gitDir, commonDir, top string }

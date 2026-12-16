@@ -24,6 +24,10 @@
 //     question, as three worktrees of repositories like it had.
 //   - A git worktree is asked about the repository it belongs to: "it uses the
 //     main checkout's root". No account had an entry for a worktree's own path.
+//   - A submodule is a repository nested in its superproject, and its two ways
+//     in are recorded apart: its own checkout under the checkout's folder, a
+//     worktree of it under its git directory (`.git/modules/<name>`). Accounts
+//     held either without the other.
 //   - Outside a repository a folder is not asked about when its own entry or
 //     the entry of a folder above it says yes: the trust "covers any
 //     subdirectory of that directory apart from a git repository nested inside
@@ -67,9 +71,10 @@ type Question struct {
 	// known yet: a worktree that has still to be made. It settles the
 	// question only outside a repository.
 	StartDir string
-	// MainRepository is the folder Claude Code records a git checkout's
-	// answer under (RecordFolder), and in a repository the only one that
-	// counts. Empty outside a repository.
+	// MainRepository is the folder Claude Code records the repository's
+	// answer under, and in a repository the only one that counts: the top of
+	// the repository's own checkout, or RecordFolder's answer for a linked
+	// worktree. Empty outside a repository.
 	MainRepository string
 }
 
@@ -170,11 +175,11 @@ func (a Answers) acceptedAtOrAbove(folder string) bool {
 	}
 }
 
-// RecordFolder is the folder Claude Code records a git checkout's answer
+// RecordFolder is the folder Claude Code records a linked worktree's answer
 // under, from the git directory every checkout of the repository shares
 // (`git rev-parse --git-common-dir`): the repository's own folder when that
-// is its `.git`, and the directory itself otherwise, which is how a
-// submodule's answers were seen recorded. Empty for an empty commonDir.
+// is its `.git`, and the directory itself otherwise, which is how the answers
+// of a submodule's worktrees were seen recorded. Empty for an empty commonDir.
 func RecordFolder(commonDir string) string {
 	if commonDir == "" {
 		return ""

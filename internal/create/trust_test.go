@@ -34,6 +34,10 @@ type fakeSeatTrust struct {
 	// commonDirs overrides a directory's git common dir, which is otherwise
 	// its own `.git`: a clone's.
 	commonDirs map[string]string
+	// mainCheckoutTops overrides the top of the main checkout a directory is
+	// in, which is otherwise the directory itself, or "" (a linked worktree)
+	// for one commonDirs names.
+	mainCheckoutTops map[string]string
 	// commonDirErr fails every git question with its error.
 	commonDirErr error
 	// links maps a link's path to the folder it points at; realPathErr
@@ -75,6 +79,22 @@ func (f *fakeSeatTrust) CommonDir(_ context.Context, dir string) (string, error)
 		return commonDir, nil
 	}
 	return filepath.Join(dir, ".git"), nil
+}
+
+func (f *fakeSeatTrust) MainCheckoutTop(_ context.Context, dir string) (string, error) {
+	if f.forbidden {
+		f.t.Errorf("the folder-trust check asked git about %s, and it was not to run", dir)
+	}
+	if f.commonDirErr != nil {
+		return "", f.commonDirErr
+	}
+	if top, set := f.mainCheckoutTops[dir]; set {
+		return top, nil
+	}
+	if _, isLinked := f.commonDirs[dir]; isLinked {
+		return "", nil
+	}
+	return dir, nil
 }
 
 // RealPath resolves the first link that path runs through, or returns path
@@ -315,6 +335,39 @@ func TestTrust_ASessionInALinkedCheckoutIsAskedAboutItsRepository(t *testing.T) 
 	})
 }
 
+// A submodule keeps its git directory in its superproject's, and Claude Code
+// records the two ways into it apart: its own checkout under that checkout's
+// folder, a worktree of it under the git directory.
+func TestTrust_ASubmodulesCheckoutAndItsWorktreesAreAskedAboutApart(t *testing.T) {
+	const submoduleGitDir = "/projects/.git/modules/thing"
+	trustedBy := map[string][]string{
+		"trusts-the-checkout":      {trustProject},
+		"trusts-the-git-directory": {submoduleGitDir},
+	}
+	for _, tc := range []struct {
+		account, startForm string
+		want               int
+	}{
+		{"trusts-the-checkout", "--no-worktree", ExitOK},
+		{"trusts-the-checkout", "--worktree", ExitUsage},
+		{"trusts-the-git-directory", "--no-worktree", ExitUsage},
+		{"trusts-the-git-directory", "--worktree", ExitOK},
+	} {
+		t.Run(tc.account+" "+tc.startForm, func(t *testing.T) {
+			h, seats := trustHarness(t, trustedBy)
+			seats.commonDirs = map[string]string{trustProject: submoduleGitDir}
+			seats.mainCheckoutTops = map[string]string{trustProject: trustProject}
+			code := h.run("--title", "t", "--account", tc.account, tc.startForm)
+			if code != tc.want {
+				t.Fatalf("exit = %d, want %d\nstderr: %s", code, tc.want, h.stderr)
+			}
+			if tc.want == ExitUsage {
+				wantTrustRefusal(t, h, code, "account "+tc.account+" has not accepted")
+			}
+		})
+	}
+}
+
 // A dry run that passes is a create that will not stop at the question, so
 // a dry run refuses what the create would.
 func TestTrust_ADryRunRefusesTheSame(t *testing.T) {
@@ -482,7 +535,8 @@ func TestTrust_NoCheckWhereItDoesNotApply(t *testing.T) {
 // A project reached through a link is judged on its real path, which is the
 // folder Claude Code starts in and records answers under (review 18cr, F1).
 // The project is a plain folder here: a repository is judged on what git says
-// its directory is, which is a real path already (gitx's TestCommonDir).
+// its directory is, which is a real path already (gitx's TestCommonDir
+// and TestMainCheckoutTop).
 func TestTrust_AProjectReachedThroughALinkIsJudgedOnItsRealPath(t *testing.T) {
 	const linkedProject = "/linked/thing"
 	trustedBy := map[string][]string{

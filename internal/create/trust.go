@@ -35,7 +35,7 @@ import (
 // machine.
 
 // SeatTrustSource is what the folder-trust check reads: an account's file,
-// and the one git question that names the repository behind a checkout.
+// and the git questions that name the repository behind a checkout.
 // Production reads the disk and runs git; every test replaces it.
 type SeatTrustSource interface {
 	// ReadFile reads a whole file, as os.ReadFile does.
@@ -43,6 +43,9 @@ type SeatTrustSource interface {
 	// CommonDir is gitx.CommonDir: the git directory every checkout of
 	// dir's repository shares, "" outside a repository.
 	CommonDir(ctx context.Context, dir string) (string, error)
+	// MainCheckoutTop is gitx.MainCheckoutTop: the top of the checkout dir
+	// is in when that is the repository's own, "" for a linked worktree.
+	MainCheckoutTop(ctx context.Context, dir string) (string, error)
 	// RealPath is filepath.EvalSymlinks: path with every link in it
 	// resolved.
 	RealPath(path string) (string, error)
@@ -55,6 +58,10 @@ func (hostSeatTrust) ReadFile(path string) ([]byte, error) { return os.ReadFile(
 
 func (hostSeatTrust) CommonDir(ctx context.Context, dir string) (string, error) {
 	return gitx.CommonDir(ctx, dir)
+}
+
+func (hostSeatTrust) MainCheckoutTop(ctx context.Context, dir string) (string, error) {
+	return gitx.MainCheckoutTop(ctx, dir)
 }
 
 func (hostSeatTrust) RealPath(path string) (string, error) { return filepath.EvalSymlinks(path) }
@@ -117,12 +124,11 @@ func newTrustCheck(ctx context.Context, resolved resolution, deps Deps, cl *clau
 		},
 	}
 	if resolved.tiers.isGitRepo {
-		commonDir, err := boundedErr(ctx, check.deadline, "finding the git directory of "+in.ProjectDir,
-			func(ctx context.Context) (string, error) { return check.source.CommonDir(ctx, in.ProjectDir) })
+		repository, err := check.repositoryAskedAbout(ctx, in.ProjectDir, in.UseWorktree)
 		if err != nil {
 			return nil, fmt.Errorf("cannot tell which folder Claude Code's folder-trust question is about: %w", err)
 		}
-		check.question.MainRepository = seattrust.RecordFolder(commonDir)
+		check.question.MainRepository = repository
 	}
 	// A new worktree's own path is herdr's to choose, and is not known
 	// until it is made: the question is then about the repository alone.
@@ -137,6 +143,27 @@ func newTrustCheck(ctx context.Context, resolved resolution, deps Deps, cl *clau
 		}
 	}
 	return check, nil
+}
+
+// repositoryAskedAbout is the folder Claude Code records the answer under for
+// a session in projectDir's repository. In the repository's own checkout that
+// is the checkout's top. In a linked worktree, the one this create is about to
+// make among them, it is the folder the shared git directory names. The two
+// differ for a submodule, whose git directory is in its superproject's.
+func (c *trustCheck) repositoryAskedAbout(ctx context.Context, projectDir string, isNewWorktree bool) (string, error) {
+	if !isNewWorktree {
+		checkoutTop, err := boundedErr(ctx, c.deadline, "finding the checkout "+projectDir+" is in",
+			func(ctx context.Context) (string, error) { return c.source.MainCheckoutTop(ctx, projectDir) })
+		if err != nil || checkoutTop != "" {
+			return checkoutTop, err
+		}
+	}
+	commonDir, err := boundedErr(ctx, c.deadline, "finding the git directory of "+projectDir,
+		func(ctx context.Context) (string, error) { return c.source.CommonDir(ctx, projectDir) })
+	if err != nil {
+		return "", err
+	}
+	return seattrust.RecordFolder(commonDir), nil
 }
 
 // realStartDir is the folder a session given projectDir starts in, as

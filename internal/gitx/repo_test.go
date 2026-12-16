@@ -1027,6 +1027,51 @@ func TestCommonDir(t *testing.T) {
 	}
 }
 
+// TestMainCheckoutTop: the top of the checkout that is the repository's own,
+// resolved through links, and "" for a linked worktree.
+func TestMainCheckoutTop(t *testing.T) {
+	ctx := context.Background()
+	repo, err := filepath.EvalSymlinks(mkRepo(t))
+	if err != nil {
+		t.Fatalf("EvalSymlinks: %v", err)
+	}
+	subfolder := filepath.Join(repo, "docs")
+	if err := os.Mkdir(subfolder, 0o755); err != nil {
+		t.Fatalf("mkdir %s: %v", subfolder, err)
+	}
+	linked := filepath.Join(t.TempDir(), "feature")
+	gitRun(t, repo, "worktree", "add", "-q", "-b", "feature", linked)
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(repo, link); err != nil {
+		t.Fatalf("symlink %s: %v", link, err)
+	}
+	superproject, err := filepath.EvalSymlinks(mkRepo(t))
+	if err != nil {
+		t.Fatalf("EvalSymlinks: %v", err)
+	}
+	gitRun(t, superproject, "-c", "protocol.file.allow=always", "submodule", "add", "-q", repo, "sub")
+	submodule := filepath.Join(superproject, "sub")
+	submoduleLane := filepath.Join(t.TempDir(), "lane")
+	gitRun(t, submodule, "worktree", "add", "-q", "-b", "lane", submoduleLane)
+
+	for _, tc := range []struct{ name, dir, want string }{
+		{"a clone", repo, repo},
+		{"a folder in it", subfolder, repo},
+		{"the clone through a link", link, repo},
+		{"a linked worktree", linked, ""},
+		{"a submodule's checkout", submodule, submodule},
+		{"a linked worktree of a submodule", submoduleLane, ""},
+		{"a plain folder", t.TempDir(), ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := MainCheckoutTop(ctx, tc.dir)
+			if err != nil || got != tc.want {
+				t.Errorf("MainCheckoutTop(%s) = %q, %v; want %q", tc.dir, got, err, tc.want)
+			}
+		})
+	}
+}
+
 func TestPrimaryCheckout(t *testing.T) {
 	ctx := context.Background()
 	origin := mkRepo(t)

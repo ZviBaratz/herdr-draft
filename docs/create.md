@@ -525,6 +525,10 @@ checked against accounts' own records on versions 2.1.346 and 2.1.348:
   never opened the clone `~/src/thing` is asked there.
 - In a git worktree, the question is about the repository the worktree
   belongs to, by the same rule.
+- A submodule is a repository of its own. A session in its checkout is asked
+  about that folder, and one in a worktree of it about its git directory
+  (`.git/modules/<name>` in the superproject): a yes for one is not a yes for
+  the other.
 - Outside a repository, a folder is not asked about when the account's
   record says yes for it or for a folder above it.
 - Folders are compared by their real paths. Claude Code starts in the real
