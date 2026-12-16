@@ -310,6 +310,13 @@ func (r *submitFakeRunner) WorkspaceClose(context.Context, string) error {
 	return nil
 }
 
+func (r *submitFakeRunner) WorkspaceReportToken(context.Context, herdrc.WorkspaceTokenReq) error {
+	if r.shouldFail("WorkspaceReportToken") {
+		return r.failErr
+	}
+	return nil
+}
+
 // On, MachineList and NotificationShow: this fake is one machine, and
 // saves none (machine spec §8.1).
 func (r *submitFakeRunner) On(string) herdrc.Runner { return r }

@@ -186,6 +186,12 @@ type Runner interface {
 	TabClose(ctx context.Context, tabID string) error
 	WorktreeRemove(ctx context.Context, workspaceID string) error
 	WorkspaceClose(ctx context.Context, workspaceID string) error
+	// WorkspaceReportToken runs `herdr workspace report-metadata`: one
+	// display-only token a source reports on a space, which herdr keeps
+	// with the space and returns in `workspace get` under `tokens`. plan
+	// uses it for one thing: marking a space it made for a reap session
+	// as pane-reaper's to close (plan.ReapSpaceToken).
+	WorkspaceReportToken(ctx context.Context, req WorkspaceTokenReq) error
 	// On returns a Runner that sends every command to the saved herdr
 	// machine id, or to this machine when id is "" (machine spec §8.1).
 	// plan calls it itself, on every op, so no caller can hand a remote
@@ -1741,4 +1747,20 @@ func (r *CLIRunner) WorktreeRemove(ctx context.Context, workspaceID string) erro
 func (r *CLIRunner) WorkspaceClose(ctx context.Context, workspaceID string) error {
 	_, err := r.runJSON(ctx, "workspace", "close", workspaceID)
 	return err
+}
+
+// WorkspaceTokenReq is one token a source reports on a workspace: `herdr
+// workspace report-metadata <WorkspaceID> --source <Source> --token
+// <Name>=<Value>`.
+type WorkspaceTokenReq struct {
+	WorkspaceID string
+	// Source names who reports the token; herdr keeps each source's tokens
+	// apart, so two reporters cannot overwrite each other's.
+	Source      string
+	Name, Value string
+}
+
+// WorkspaceReportToken is not written yet: the rows that pin it come first.
+func (r *CLIRunner) WorkspaceReportToken(ctx context.Context, req WorkspaceTokenReq) error {
+	return nil
 }

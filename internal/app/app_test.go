@@ -95,6 +95,9 @@ func (r *fakeRunner) PaneProcessInfo(context.Context, string) (herdrc.ProcessInf
 func (r *fakeRunner) TabClose(context.Context, string) error       { return nil }
 func (r *fakeRunner) WorktreeRemove(context.Context, string) error { return nil }
 func (r *fakeRunner) WorkspaceClose(context.Context, string) error { return nil }
+func (r *fakeRunner) WorkspaceReportToken(context.Context, herdrc.WorkspaceTokenReq) error {
+	return nil
+}
 
 // fakeGit implements gitSource, defaulting to "a usable git repo with no
 // duplicate branch" so most tests only need to override what they care

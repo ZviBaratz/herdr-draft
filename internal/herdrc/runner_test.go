@@ -2163,3 +2163,83 @@ func TestCLIRunnerAgentStartPassesItsTimeout(t *testing.T) {
 		}
 	}
 }
+
+// TestCLIRunnerWorkspaceReportToken pins the argv -- the workspace
+// POSITIONAL, then --source and one --token NAME=VALUE -- and the success
+// shape: `workspace report-metadata` goes through herdr's send_ok_request
+// (herdr:src/cli/workspace.rs at v0.9.0, workspace_report_metadata), so
+// success is the exit code and nothing on stdout.
+func TestCLIRunnerWorkspaceReportToken(t *testing.T) {
+	bin, argvLog := fakeHerdr(t, "")
+	r := &CLIRunner{Bin: bin}
+
+	req := WorkspaceTokenReq{WorkspaceID: "w7", Source: "herdr-draft", Name: "pane_reaper_space", Value: "disposable"}
+	if err := r.WorkspaceReportToken(context.Background(), req); err != nil {
+		t.Fatalf("WorkspaceReportToken: %v", err)
+	}
+	want := "workspace report-metadata w7 --source herdr-draft --token pane_reaper_space=disposable"
+	if got := readArgvLog(t, argvLog); got != want {
+		t.Errorf("argv = %q, want %q", got, want)
+	}
+}
+
+// TestCLIRunnerWorkspaceReportTokenIsRoutedToItsMachine: a space on
+// another machine is marked there. Unprefixed, the same id would name a
+// space of this server's, or none (machine spec §8.1).
+func TestCLIRunnerWorkspaceReportTokenIsRoutedToItsMachine(t *testing.T) {
+	bin, argvLog := fakeHerdr(t, "")
+	r := (&CLIRunner{Bin: bin}).On("af0915ce")
+
+	req := WorkspaceTokenReq{WorkspaceID: "w7", Source: "herdr-draft", Name: "pane_reaper_space", Value: "disposable"}
+	if err := r.WorkspaceReportToken(context.Background(), req); err != nil {
+		t.Fatalf("WorkspaceReportToken: %v", err)
+	}
+	want := "--machine af0915ce workspace report-metadata w7 --source herdr-draft --token pane_reaper_space=disposable"
+	if got := readArgvLog(t, argvLog); got != want {
+		t.Errorf("argv = %q, want %q", got, want)
+	}
+}
+
+// TestCLIRunnerWorkspaceReportTokenReportsAFailedWrite: herdr's refusal is
+// the caller's to report -- a non-zero exit is an error, with herdr's own
+// words in it.
+func TestCLIRunnerWorkspaceReportTokenReportsAFailedWrite(t *testing.T) {
+	bin := fakeHerdrFailEnvelope(t, "workspace_not_found", "workspace w7 not found")
+	r := &CLIRunner{Bin: bin}
+
+	req := WorkspaceTokenReq{WorkspaceID: "w7", Source: "herdr-draft", Name: "pane_reaper_space", Value: "disposable"}
+	err := r.WorkspaceReportToken(context.Background(), req)
+	if err == nil {
+		t.Fatal("WorkspaceReportToken = nil for a herdr that refused, want its error")
+	}
+	if !strings.Contains(err.Error(), "workspace w7 not found") {
+		t.Errorf("error %q does not carry herdr's reason", err)
+	}
+}
+
+// TestCLIRunnerWorkspaceReportTokenRefusesAnIncompleteRequest: with a part
+// missing herdr would mark a space nobody named, or write a token no
+// reader looks for, and say it succeeded.
+func TestCLIRunnerWorkspaceReportTokenRefusesAnIncompleteRequest(t *testing.T) {
+	whole := WorkspaceTokenReq{WorkspaceID: "w7", Source: "herdr-draft", Name: "pane_reaper_space", Value: "disposable"}
+	incomplete := map[string]func(*WorkspaceTokenReq){
+		"no workspace id":               func(q *WorkspaceTokenReq) { q.WorkspaceID = "" },
+		"no source":                     func(q *WorkspaceTokenReq) { q.Source = "" },
+		"no token name":                 func(q *WorkspaceTokenReq) { q.Name = "" },
+		"no token value":                func(q *WorkspaceTokenReq) { q.Value = "" },
+		"an id that reads as an option": func(q *WorkspaceTokenReq) { q.WorkspaceID = "--clear-token" },
+	}
+	for name, strip := range incomplete {
+		t.Run(name, func(t *testing.T) {
+			bin, argvLog := fakeHerdr(t, "")
+			r := &CLIRunner{Bin: bin}
+			req := whole
+			strip(&req)
+
+			if err := r.WorkspaceReportToken(context.Background(), req); !errors.Is(err, errRefused) {
+				t.Fatalf("WorkspaceReportToken(%+v) = %v, want a refusal", req, err)
+			}
+			assertNeverExecuted(t, argvLog)
+		})
+	}
+}

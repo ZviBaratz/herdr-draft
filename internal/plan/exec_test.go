@@ -174,6 +174,10 @@ type mockRunner struct {
 	// order, as "<method>:<focus>" -- ExecOpts.NoFocus's evidence.
 	focusAsked []string
 
+	// blockingReportToken makes WorkspaceReportToken answer only when its
+	// context ends: a herdr that took the request and never replied.
+	blockingReportToken bool
+
 	// agentWait answers AgentWait. nil answers (false, nil) -- the agent is
 	// not in any of the statuses and does not get there -- which is how
 	// every test that does not model a status runs.
@@ -439,6 +443,21 @@ func (m *mockRunner) WorktreeRemove(ctx context.Context, workspaceID string) err
 func (m *mockRunner) WorkspaceClose(ctx context.Context, workspaceID string) error {
 	m.record("WorkspaceClose", workspaceID)
 	if m.shouldFail("WorkspaceClose") {
+		return m.failErr
+	}
+	return nil
+}
+
+// WorkspaceReportToken records the whole request. blockingReportToken
+// makes it answer only when its context ends, as CLIRunner's call does
+// against a herdr that has stopped answering.
+func (m *mockRunner) WorkspaceReportToken(ctx context.Context, req herdrc.WorkspaceTokenReq) error {
+	m.record("WorkspaceReportToken", req.WorkspaceID, req.Source, req.Name+"="+req.Value)
+	if m.blockingReportToken {
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	if m.shouldFail("WorkspaceReportToken") {
 		return m.failErr
 	}
 	return nil

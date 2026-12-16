@@ -7,7 +7,10 @@
 // the plan sends bare.
 package plan
 
-import "strings"
+import (
+	"strings"
+	"time"
+)
 
 // ReapInstruction asks an agent to mark its own pane ready for pane-reaper
 // once its work is saved. It is byte-identical to the dotfiles'
@@ -46,3 +49,6 @@ func PromptText(in Input) string {
 	}
 	return strings.TrimRight(in.Prompt, " \t\r\n") + reapSeparator + ReapInstruction
 }
+
+// spaceTokenWriteTimeout bounds the token write. A var for the tests.
+var spaceTokenWriteTimeout = 5 * time.Second
