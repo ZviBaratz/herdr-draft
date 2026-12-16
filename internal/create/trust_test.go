@@ -3,6 +3,7 @@ package create
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"path/filepath"
 	"sort"
@@ -22,6 +23,11 @@ const (
 	trustQuestionText = "has not accepted Claude Code's folder-trust question for "
 )
 
+// hangLimit ends a fake's hang: far past the deadline a test sets, so a
+// question asked without one fails its test in seconds instead of holding the
+// whole run to `go test`'s own limit.
+const hangLimit = 5 * time.Second
+
 // fakeSeatTrust implements SeatTrustSource from maps: files holds each
 // account's .claude.json by path, and a path with no entry does not exist.
 type fakeSeatTrust struct {
@@ -30,7 +36,7 @@ type fakeSeatTrust struct {
 	// errs fails the read of a path with its error.
 	errs map[string]error
 	// failures fails every call of a method, by the method's name; hangs
-	// makes every call of one method block until the test ends.
+	// makes every call of one method block for hangLimit.
 	failures map[string]error
 	hangs    string
 	// commonDirs overrides a directory's git common dir, which is otherwise
@@ -53,11 +59,15 @@ type fakeSeatTrust struct {
 }
 
 // interrupted is the error a call of method ends with before it answers: the
-// one failures gives it, or the test's end when the method hangs.
+// one failures gives it, or hangLimit's when the method hangs.
 func (f *fakeSeatTrust) interrupted(method string) error {
 	if f.hangs == method {
-		<-f.t.Context().Done()
-		return f.t.Context().Err()
+		select {
+		case <-f.t.Context().Done():
+			return f.t.Context().Err()
+		case <-time.After(hangLimit):
+			return fmt.Errorf("%s hung for %s and nobody gave up on it", method, hangLimit)
+		}
 	}
 	return f.failures[method]
 }
