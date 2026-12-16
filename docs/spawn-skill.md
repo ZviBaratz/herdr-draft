@@ -51,6 +51,8 @@ The skill is written for the agent, not for you. It covers:
 - the `HERDR_PLUGIN_*` exports `create` needs, and what resolving without
   them costs (see [Export the plugin environment](create.md#export-the-plugin-environment));
 - whether the new session gets a worktree, and what does not travel into one;
+- naming a session: its title's first word is its workstream's tag, which
+  herdr's search finds;
 - which placement to pick;
 - naming the [class of work](create.md#classes), which sets the model, the
   effort and the permission mode, and never a permission mode looser than

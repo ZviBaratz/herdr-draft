@@ -66,6 +66,18 @@ func TestSkillSettlesTheHandoffGaps(t *testing.T) {
 			},
 		},
 		{
+			name: "the placement reference's workstream rules", document: "placement",
+			from: "**One workstream, one tag, one space.**", to: "### Which machine",
+			inOrder: []pinnedPhrase{
+				{"the lead's space is found by label", "`herdr pane get <its pane>` prints its `workspace_id`"},
+				{"the helper of a worker is placed as if its starter led", "A worker that starts a helper is not the workstream's lead"},
+				{"a lead that hands over closes itself", "You do not close yourself: your successor closes your pane, and only that pane"},
+				{"a successor stops for an approval", "it keeps its class's permission mode"},
+				{"unwatched work gets a pane", "**Work nobody watches gets no pane:**"},
+				{"a lead is found by its stale label", "find a lead by its pane and not by the label"},
+			},
+		},
+		{
 			name: "the placement reference's three flags", document: "placement",
 			from: "### Work on a branch that exists", to: "**1. Find it.**",
 			inOrder: []pinnedPhrase{

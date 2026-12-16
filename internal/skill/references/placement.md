@@ -15,12 +15,25 @@ you are doing right now.
   opens. It is kept to what the form's title row holds: a tab, CR or LF
   becomes a space, other control characters and invalid UTF-8 are
   dropped, and it is cut to 32 runes. One line on stderr gives the title
-  used whenever that changes it, so write one plain line that fits. Put
-  first the words a person would look the session up by: herdr lists and
-  searches sessions by this name, and the cut keeps only its start. `RSNA
-  L94 next-available` survives it. `Follow-up on the review comments for
-  RSNA L94` is cut to `Follow-up on the review comments`, and what it was
-  about is gone.
+  used whenever that changes it, so write one plain line that fits.
+  **Its first word is the workstream's tag:** one word that no other
+  workstream uses, the same in every session of the workstream, its lead's
+  too. Then the role or the row, then the subject: `WF coordinator 3`,
+  `WF 7: herdr layout`. Your own title's first word is your tag, unless
+  your brief names one; your title is your tab's label (`herdr tab get
+  "$HERDR_TAB_ID"`), or your space's when the tab's is a number. Work
+  that is not your workstream's takes no tag, and a session whose own title
+  has no tag belongs to none: that title starts with the words a person
+  would look it up by. With `--issue`, pass `--title` too, or the title is
+  the issue's and has no tag (the branch stays the issue's). herdr lists
+  and searches sessions by this name
+  (Go To matches a space's label, a tab's label and an agent's name), the
+  cut keeps only its start, and a session with a worktree sits under its
+  repository, away from its lead: the title is then all that says whose it
+  is. `RSNA L94 next-available` survives the cut. `Follow-up on the review
+  comments for RSNA L94` is cut to `Follow-up on the review comments`, and
+  what it was about is gone. A title such as `Row 22 delimiters` names a
+  row, but not whose board.
 - `--branch NAME` names the branch. Left off, it is derived from the title.
   Where the repository has its own rule for branch names (its `CLAUDE.md`
   or contributing guide says), pass a name that follows it.
@@ -168,7 +181,7 @@ workspace, so a tab in the repository's own space is grouped with it. That
 is the difference between `tab-in` and `new-space` here, and it is not
 visible in the table above.
 
-**Leave `--placement` off unless you mean it.** With nothing passed and no
+**For work of no workstream, leave `--placement` off unless you mean it.** With nothing passed and no
 worktree, `create` picks `tab-in` when `herdr workspace list` already shows a
 workspace on the project's checkout, and `new-space` when it does not — so
 the repository's own space collects its sessions as tabs instead of a new
@@ -182,6 +195,41 @@ without the other is what this flag is offering.
 (ids from `herdr workspace list`) puts the tab in that workspace and implies
 `tab-in`. A script running in one space can therefore start a session in
 another without pretending to be a pane there.
+
+**One workstream, one tag, one space.** A workstream is a lead and the
+sessions started for its work. herdr groups spaces by git worktree and by
+nothing else, so it cannot keep a workstream together: the tag in the title
+(section 3) is what finds its sessions, and these four rules are what
+keeps the rest in one place.
+
+- **A session without a worktree goes in the workstream's space,** the one
+  its lead sits in: `--placement tab-here` when you are the lead,
+  `--workspace <id>` from anywhere else. Get the id from the lead's pane:
+  `herdr pane get <its pane>` prints its `workspace_id`; a space's label
+  may name a session that is gone, so do not pick one by label. A worker
+  that starts a helper is not the workstream's lead (`confirm.md` uses the
+  word for whoever the session reports to): it passes `--workspace`. Leaving `--placement` off does not
+  do it. In a folder that is no repository the default is `new-space`, so
+  each helper becomes a bare top-level space; in a repository it is the
+  repository's space, which may not be the lead's.
+- **Your successor takes your place:**
+  `--no-worktree --project "$PWD" --placement tab-here`, with your title and
+  the next number. It works in your checkout, which you are leaving, and it
+  opens beside you, so the workstream's space stays the one the user knows.
+  Never give it a worktree or a space of its own: a chain of successors
+  then leaves a trail of spaces, each named for a session that is gone.
+  If you have workers, the handoff names their panes and yours and says
+  they are the successor's now (the core's `--worker` rule). You do not
+  close yourself: your successor closes your pane, and only that pane, once
+  it has your handoff and your workers. It has the checkout to
+  itself once you stop, so it keeps its class's permission mode (within the
+  core's section 5 ceiling) and is not held to `plan` or `manual`.
+- **A session with a worktree has no choice** (above): it opens under its
+  repository. Its title carries the tag.
+- **Work nobody watches gets no pane:** a subagent, or a background session.
+
+A space keeps the title of the first session in it, so find a lead by its
+pane and not by the label.
 
 ### Which machine
 

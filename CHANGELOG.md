@@ -190,6 +190,15 @@ for why a heading here may read `unreleased`.
 
 ### Changed
 
+- **The spawn skill names a session for its workstream and places it
+  there.** A title's first word is the workstream's tag, the same in every
+  session of one lead's work, so herdr's search finds them all. Without a
+  worktree, a workstream's session opens in the workstream's space
+  (`--placement tab-here` from the lead, `--workspace <id>` from anywhere
+  else), and a successor opens beside the session it replaces, never in a
+  space or a worktree of its own. The placement reference has the reasons.
+  The skill's text changed, so `skill --check` calls an installed copy
+  stale until it is regenerated. `create` itself is unchanged.
 - **`create --no-worktree --branch NAME` is refused** (exit 2), naming
   both flags. Without a worktree no flag checks a branch out, so the name
   used to be dropped in silence and the session started on whatever its

@@ -82,6 +82,8 @@ func TestCoreHoldsTheOperativeRules(t *testing.T) {
 		{"ids belong to the machine", "start each command `herdr --machine <machine.id>`"},
 		{"a kept branch may hold work", "never delete a `kept_branch` without reading `kept_branch_reason`"},
 		{"the pane is the proof", "**Finish by looking at the pane**"},
+		{"a title starts with the workstream's tag", "**Its first word is your workstream's tag**, if any (`skill placement`)"},
+		{"a workstream's session goes in its space", "**Without one, a workstream's session goes in its space:** `--placement tab-here` from the lead (your successor too), else `--workspace <id>`"},
 		{"a dialog is not answered", "Never press Enter on any of them"},
 	} {
 		if !strings.Contains(core, rule.line) {
