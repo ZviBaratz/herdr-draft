@@ -1017,6 +1017,56 @@ func TestExitTwo_BadEnumValues(t *testing.T) {
 	}
 }
 
+// worktreeOffByDefault is a config.toml that turns the worktree off without
+// the --no-worktree flag, for the tests of what a branch does then.
+const worktreeOffByDefault = "default_worktree = false\n"
+
+// TestExitTwo_BranchWithoutAWorktree: --branch names a worktree's branch,
+// so asking for no worktree and a branch at once is a contradiction, refused
+// before anything reaches herdr. It used to be dropped in silence, and a
+// session meant for branch NAME started on whatever its checkout had.
+func TestExitTwo_BranchWithoutAWorktree(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		args []string
+	}{
+		{"no-worktree first", []string{"--title", "t", "--no-worktree", "--branch", "you/fix"}},
+		{"branch first", []string{"--title", "t", "--branch", "you/fix", "--no-worktree"}},
+		{"worktree=false", []string{"--title", "t", "--worktree=false", "--branch", "you/fix"}},
+		{"empty branch", []string{"--title", "t", "--no-worktree", "--branch", ""}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t)
+			if code := h.run(tc.args...); code != ExitUsage {
+				t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitUsage, h.stderr)
+			}
+			if h.runner.called("WorkspaceList") {
+				t.Errorf("the refused pair reached herdr: %v", h.runner.calls)
+			}
+			for _, flagName := range []string{"--branch", "--no-worktree"} {
+				if !strings.Contains(h.stderr.String(), flagName) {
+					t.Errorf("stderr = %q, want it to name %s", h.stderr, flagName)
+				}
+			}
+		})
+	}
+}
+
+// TestBranchWithAWorktreeRequestIsNotRefused: --no-worktree=false is the
+// mirror of --worktree, a request FOR a worktree, so --branch belongs with
+// it. Guards the refusal above against reading the flag's presence rather
+// than its value.
+func TestBranchWithAWorktreeRequestIsNotRefused(t *testing.T) {
+	const branch = "you/fix"
+	h := newHarness(t)
+	if code := h.run("--title", "t", "--no-worktree=false", "--branch", branch, "--dry-run", "--json"); code != ExitOK {
+		t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitOK, h.stderr)
+	}
+	if got := decodeReport(t, h.stdout.String()).Branch; got != branch {
+		t.Errorf("report's branch = %q, want %q", got, branch)
+	}
+}
+
 // TestExitTwo_NoTitle: the one value nothing can default.
 func TestExitTwo_NoTitle(t *testing.T) {
 	h := newHarness(t)
@@ -3278,11 +3328,15 @@ func TestCreateRefusesAWorktreeOnAnExistingBranch(t *testing.T) {
 
 // The branch only matters when a worktree would create it: without one no
 // branch is made at all, which is the same condition the form's check has.
+// The worktree is off by config.toml's default here, since an explicit
+// --no-worktree beside --branch is refused before any of this
+// (TestExitTwo_BranchWithoutAWorktree).
 func TestCreateIgnoresAnExistingBranchWithoutAWorktree(t *testing.T) {
 	h := newHarness(t)
+	writeConfig(t, h.env.ConfigDir, worktreeOffByDefault)
 	h.git.branches = map[string]bool{"feature/login": true}
 
-	if code := h.run("--title", "fix login", "--branch", "feature/login", "--no-worktree"); code != ExitOK {
+	if code := h.run("--title", "fix login", "--branch", "feature/login"); code != ExitOK {
 		t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitOK, h.stderr)
 	}
 }
@@ -3387,11 +3441,13 @@ func TestCreateRefusesAnIssueBranchGitCannotHold(t *testing.T) {
 }
 
 // Without a worktree no branch is made, so there is nothing to refuse: the
-// condition the duplicate check has, and the form's (#199).
+// condition the duplicate check has, and the form's (#199). Off by default,
+// for TestCreateIgnoresAnExistingBranchWithoutAWorktree's reason.
 func TestCreateIgnoresAnInvalidBranchWithoutAWorktree(t *testing.T) {
 	h := newHarness(t)
+	writeConfig(t, h.env.ConfigDir, worktreeOffByDefault)
 
-	if code := h.run("--title", "fix login", "--branch", "zvi/a b", "--no-worktree"); code != ExitOK {
+	if code := h.run("--title", "fix login", "--branch", "zvi/a b"); code != ExitOK {
 		t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitOK, h.stderr)
 	}
 }
@@ -3461,11 +3517,13 @@ func TestCreateRefusesAnEmptyBranch(t *testing.T) {
 }
 
 // Without a worktree an empty --branch names nothing that would be made, so
-// it is not refused -- the rule every other branch refusal follows.
+// it is not refused -- the rule every other branch refusal follows. Off by
+// default, for TestCreateIgnoresAnExistingBranchWithoutAWorktree's reason.
 func TestCreateIgnoresAnEmptyBranchWithoutAWorktree(t *testing.T) {
 	h := newHarness(t)
+	writeConfig(t, h.env.ConfigDir, worktreeOffByDefault)
 
-	if code := h.run("--title", "fix login", "--branch", "", "--no-worktree"); code != ExitOK {
+	if code := h.run("--title", "fix login", "--branch", ""); code != ExitOK {
 		t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitOK, h.stderr)
 	}
 }

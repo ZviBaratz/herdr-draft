@@ -168,7 +168,8 @@ flags:
                      one --issue seeds, keeps tabs and line breaks (a
                      CRLF or a lone CR becomes one line break); other
                      control characters and invalid UTF-8 are dropped
-  --branch NAME      worktree branch (default: derived from the title)
+  --branch NAME      worktree branch (default: derived from the title);
+                     refused with --no-worktree
   --base REF         worktree base ref (default: HEAD). Inside a linked
                      worktree it is resolved there, so HEAD is the commit
                      that worktree is on. With a worktree, a REF that
@@ -393,6 +394,14 @@ func parseArgs(args []string) (request, error) {
 		// mirror.
 		v := !worktreeOff
 		req.worktree = &v
+	}
+	// --branch names the worktree's branch, and no flag checks an existing
+	// branch out, so with no worktree it had nothing to do and used to be
+	// dropped in silence. Read from the tri-state, not the flag's presence:
+	// --no-worktree=false asks for a worktree and keeps its --branch.
+	isWorktreeTurnedOff := req.worktree != nil && !*req.worktree
+	if isWorktreeTurnedOff && req.set["branch"] {
+		return request{}, errors.New("--branch names a worktree's branch, so it does not go with --no-worktree: to work on a branch that exists, pass --no-worktree with --project set to a checkout already on it")
 	}
 
 	if req.set["reap"] && req.set["no-reap"] {

@@ -92,7 +92,7 @@ export.
 | `--project DIR` | project directory (default: the working directory) |
 | `--title TEXT` | session title; required unless `--issue` supplies one |
 | `--prompt TEXT` | initial prompt; `-` reads it from stdin |
-| `--branch NAME` | worktree branch (default: derived from the title) |
+| `--branch NAME` | worktree branch (default: derived from the title); refused with `--no-worktree` |
 | `--base REF` | the commit a worktree starts from (default: `HEAD`) |
 | `--worktree` / `--no-worktree` | create a git worktree, or not |
 | `--reap` / `--no-reap` | end the prompt with pane-reaper's instruction and mark a new space as pane-reaper's to close, or neither (default: off, or `[reaper] mark_ready`) |
@@ -308,7 +308,8 @@ popup does, so the popup's next open defaults to it too.
 
 `create` refuses what the form refuses, before anything is created (exit 2):
 a worktree branch that already exists, a title an open space already
-carries, a branch name git cannot use, an empty `--branch`, and a pinned
+carries, a branch name git cannot use, an empty `--branch`, a `--branch`
+beside `--no-worktree` (no flag checks a branch out), and a pinned
 account whose credential clauth reports as revoked. Keys a repository's
 `.herdr-draft.toml` is not allowed to set are listed on stderr.
 

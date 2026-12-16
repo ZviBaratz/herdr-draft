@@ -71,8 +71,8 @@ branch that is already there. No flag of `create` checks one out:
 
 - `--worktree --branch NAME` is refused with exit 2 when the branch exists,
   here or on a remote as of the last fetch.
-- `--no-worktree --branch NAME` is **not** refused. The name is ignored, and
-  the session starts on whatever its checkout has.
+- `--no-worktree --branch NAME` is refused with exit 2 whatever NAME is:
+  without a worktree there is no branch for `--branch` to name.
 - `--worktree --base NAME` cuts a new branch from it. That is right for work
   stacked on top of the branch, and wrong for work on the branch itself.
 
