@@ -62,8 +62,12 @@ func TestTrusts(t *testing.T) {
 		{"a folder never seen", Question{StartDir: "/home/u/elsewhere/new"}, false},
 		{"a trailing slash names the same folder", Question{StartDir: "/home/u/work/repo/"}, true},
 		{
-			"a yes for a folder inside a repository is not one for the repository",
+			"a yes for a folder inside a repository is not counted, stricter than Claude Code on purpose",
 			Question{StartDir: "/home/u/work/unasked/docs", MainRepository: "/home/u/work/unasked"}, false,
+		},
+		{
+			"a yes for a worktree's own path is not counted either",
+			Question{StartDir: "/home/u/Projects", MainRepository: "/home/u/work/unasked"}, false,
 		},
 		{"a worktree is asked about its main repository", Question{MainRepository: "/home/u/work/repo"}, true},
 		{

@@ -27,10 +27,12 @@ const (
 type fakeSeatTrust struct {
 	t     *testing.T
 	files map[string]string
-	// errs fails the read of a path with its error; hang makes every read
-	// block until the test ends.
+	// errs fails the read of a path with its error.
 	errs map[string]error
-	hang bool
+	// failures fails every call of a method, by the method's name; hangs
+	// makes every call of one method block until the test ends.
+	failures map[string]error
+	hangs    string
 	// commonDirs overrides a directory's git common dir, which is otherwise
 	// its own `.git`: a clone's.
 	commonDirs map[string]string
@@ -38,8 +40,9 @@ type fakeSeatTrust struct {
 	// in, which is otherwise the directory itself, or "" (a linked worktree)
 	// for one commonDirs names.
 	mainCheckoutTops map[string]string
-	// commonDirErr fails every git question with its error.
-	commonDirErr error
+	// gitEntryHolders is the folder holding the nearest .git for a directory
+	// outside git, which is otherwise under none.
+	gitEntryHolders map[string]string
 	// links maps a link's path to the folder it points at; realPathErr
 	// fails every resolve with its error.
 	links       map[string]string
@@ -49,14 +52,23 @@ type fakeSeatTrust struct {
 	reads     []string
 }
 
+// interrupted is the error a call of method ends with before it answers: the
+// one failures gives it, or the test's end when the method hangs.
+func (f *fakeSeatTrust) interrupted(method string) error {
+	if f.hangs == method {
+		<-f.t.Context().Done()
+		return f.t.Context().Err()
+	}
+	return f.failures[method]
+}
+
 func (f *fakeSeatTrust) ReadFile(path string) ([]byte, error) {
 	if f.forbidden {
 		f.t.Errorf("the folder-trust check read %s, and it was not to run", path)
 	}
 	f.reads = append(f.reads, path)
-	if f.hang {
-		<-f.t.Context().Done()
-		return nil, f.t.Context().Err()
+	if err := f.interrupted("ReadFile"); err != nil {
+		return nil, err
 	}
 	if err, fails := f.errs[path]; fails {
 		return nil, err
@@ -72,8 +84,8 @@ func (f *fakeSeatTrust) CommonDir(_ context.Context, dir string) (string, error)
 	if f.forbidden {
 		f.t.Errorf("the folder-trust check asked git about %s, and it was not to run", dir)
 	}
-	if f.commonDirErr != nil {
-		return "", f.commonDirErr
+	if err := f.interrupted("CommonDir"); err != nil {
+		return "", err
 	}
 	if commonDir, set := f.commonDirs[dir]; set {
 		return commonDir, nil
@@ -85,8 +97,8 @@ func (f *fakeSeatTrust) MainCheckoutTop(_ context.Context, dir string) (string, 
 	if f.forbidden {
 		f.t.Errorf("the folder-trust check asked git about %s, and it was not to run", dir)
 	}
-	if f.commonDirErr != nil {
-		return "", f.commonDirErr
+	if err := f.interrupted("MainCheckoutTop"); err != nil {
+		return "", err
 	}
 	if top, set := f.mainCheckoutTops[dir]; set {
 		return top, nil
@@ -95,6 +107,16 @@ func (f *fakeSeatTrust) MainCheckoutTop(_ context.Context, dir string) (string, 
 		return "", nil
 	}
 	return dir, nil
+}
+
+func (f *fakeSeatTrust) GitEntryHolder(dir string) (string, error) {
+	if f.forbidden {
+		f.t.Errorf("the folder-trust check looked for a .git above %s, and it was not to run", dir)
+	}
+	if err := f.interrupted("GitEntryHolder"); err != nil {
+		return "", err
+	}
+	return f.gitEntryHolders[dir], nil
 }
 
 // RealPath resolves the first link that path runs through, or returns path
@@ -270,18 +292,33 @@ func TestTrust_ARefusalDoesNotSpeakForAccountsItCouldNotRead(t *testing.T) {
 	}
 }
 
-// A read that never answers is the check running out of time, exit 5, and
-// not a verdict about the account.
-func TestTrust_AnAccountFileThatNeverAnswersIsATimeout(t *testing.T) {
-	h, seats := trustHarness(t, map[string][]string{"alpha-1": {trustProject}})
-	seats.hang = true
-	h.deps.CheckDeadline = 20 * time.Millisecond
-	code := h.run("--title", "t", "--account", "alpha-1", "--no-worktree")
-	if code != ExitCheckTimedOut {
-		t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitCheckTimedOut, h.stderr)
-	}
-	if h.createdAnything() {
-		t.Errorf("a create whose check timed out reached herdr: %v", h.runner.calls)
+// A question that never answers is the check running out of time, exit 5,
+// and not a verdict about the account: a file's, git's and the disk's alike.
+func TestTrust_AQuestionThatNeverAnswersIsATimeout(t *testing.T) {
+	for _, tc := range []struct {
+		method, startForm string
+		isPlainFolder     bool
+	}{
+		{method: "ReadFile", startForm: "--no-worktree"},
+		{method: "MainCheckoutTop", startForm: "--no-worktree"},
+		{method: "CommonDir", startForm: "--worktree"},
+		{method: "GitEntryHolder", startForm: "--no-worktree", isPlainFolder: true},
+	} {
+		t.Run(tc.method, func(t *testing.T) {
+			h, seats := trustHarness(t, map[string][]string{"alpha-1": {trustProject}})
+			if tc.isPlainFolder {
+				h.git.isRepo, h.git.commits = false, nil
+			}
+			seats.hangs = tc.method
+			h.deps.CheckDeadline = 20 * time.Millisecond
+			code := h.run("--title", "t", "--account", "alpha-1", tc.startForm)
+			if code != ExitCheckTimedOut {
+				t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitCheckTimedOut, h.stderr)
+			}
+			if h.createdAnything() {
+				t.Errorf("a create whose check timed out reached herdr: %v", h.runner.calls)
+			}
+		})
 	}
 }
 
@@ -572,13 +609,108 @@ func TestTrust_AProjectReachedThroughALinkIsJudgedOnItsRealPath(t *testing.T) {
 	})
 }
 
-// A git question that fails refuses the create: it never switches the check
-// off (review 18cr, F7).
-func TestTrust_AGitErrorRefusesAndDoesNotSwitchTheCheckOff(t *testing.T) {
-	h, seats := trustHarness(t, map[string][]string{"alpha-1": {trustProject}})
-	seats.commonDirErr = errors.New("git exploded")
-	code := h.run("--title", "t", "--account", "alpha-1", "--no-worktree")
-	wantTrustRefusal(t, h, code, "cannot tell which folder Claude Code's folder-trust question is about", "git exploded")
+// A question about the folder that fails refuses the create: it never
+// switches the check off (review 18cr, F7), and is never passed over for the
+// next question, whose answer may be about another folder (review 3j2r, F5).
+func TestTrust_AFailedQuestionRefusesAndDoesNotSwitchTheCheckOff(t *testing.T) {
+	for _, tc := range []struct {
+		method, startForm string
+		isPlainFolder     bool
+	}{
+		{method: "MainCheckoutTop", startForm: "--no-worktree"},
+		{method: "CommonDir", startForm: "--worktree"},
+		{method: "GitEntryHolder", startForm: "--no-worktree", isPlainFolder: true},
+	} {
+		t.Run(tc.method, func(t *testing.T) {
+			h, seats := trustHarness(t, map[string][]string{"alpha-1": {trustProject}})
+			if tc.isPlainFolder {
+				h.git.isRepo, h.git.commits = false, nil
+			}
+			seats.failures = map[string]error{tc.method: errors.New("the question exploded")}
+			code := h.run("--title", "t", "--account", "alpha-1", tc.startForm)
+			wantTrustRefusal(t, h, code,
+				"cannot tell which folder Claude Code's folder-trust question is about", "the question exploded")
+		})
+	}
+}
+
+// Claude Code takes a folder that holds a `.git` for a repository whatever
+// git says of it, so where git finds none the folder above still does not
+// count (review 3j2r, F2).
+func TestTrust_AGitEntryGitRejectsStillMakesARepository(t *testing.T) {
+	const aroundTheProject = "/projects"
+	trustedBy := map[string][]string{
+		"trusts-the-project":     {trustProject},
+		"trusts-only-above-them": {"/", aroundTheProject},
+	}
+	for _, tc := range []struct {
+		name, account, holder string
+		want                  int
+	}{
+		{"its own yes passes", "trusts-the-project", trustProject, ExitOK},
+		{"the folder above does not count", "trusts-only-above-them", trustProject, ExitUsage},
+		{"below the folder that holds it, that folder's yes passes", "trusts-only-above-them", aroundTheProject, ExitOK},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, seats := trustHarness(t, trustedBy)
+			h.git.isRepo, h.git.commits = false, nil
+			seats.gitEntryHolders = map[string]string{trustProject: tc.holder}
+			code := h.run("--title", "t", "--account", tc.account, "--no-worktree")
+			if code != tc.want {
+				t.Fatalf("exit = %d, want %d\nstderr: %s", code, tc.want, h.stderr)
+			}
+			if tc.want == ExitUsage {
+				wantTrustRefusal(t, h, code, "account "+tc.account+" "+trustQuestionText+trustProject)
+			}
+		})
+	}
+}
+
+// A refusal's advice names a place where Claude Code asks and records the
+// answer this check reads. That is the repository and not a start folder
+// inside it, and for a submodule's git directory a worktree of it: opened
+// there itself, Claude Code records the superproject (review 3j2r, F3).
+func TestTrust_ARefusalSaysWhereTheAnswerIsRecorded(t *testing.T) {
+	const submoduleGitDir = "/projects/.git/modules/thing"
+	for _, tc := range []struct {
+		name, startForm  string
+		mainCheckoutTops map[string]string
+		commonDirs       map[string]string
+		want, wantNot    string
+	}{
+		{
+			name: "at the repository's root", startForm: "--no-worktree",
+			want: "start a session there from the popup, which waits for the answer, or open Claude Code in it once on that account",
+		},
+		{
+			name: "in a folder of the repository", startForm: "--no-worktree",
+			mainCheckoutTops: map[string]string{trustProject: "/projects"},
+			want:             "start a session in /projects from the popup, which waits for the answer, or open Claude Code there once on that account",
+			wantNot:          "open Claude Code in it",
+		},
+		{
+			name: "in a linked worktree", startForm: "--no-worktree",
+			commonDirs: map[string]string{trustProject: "/main/.git"},
+			want:       "start a session in /main from the popup",
+			wantNot:    "open Claude Code in it",
+		},
+		{
+			name: "a new worktree of a submodule", startForm: "--worktree",
+			commonDirs: map[string]string{trustProject: submoduleGitDir},
+			want:       "open Claude Code once on that account in a linked worktree of it",
+			wantNot:    "open Claude Code in it",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, seats := trustHarness(t, map[string][]string{"alpha-1": nil})
+			seats.mainCheckoutTops, seats.commonDirs = tc.mainCheckoutTops, tc.commonDirs
+			code := h.run("--title", "t", "--account", "alpha-1", tc.startForm)
+			wantTrustRefusal(t, h, code, "To give alpha-1 the folder, ", tc.want)
+			if tc.wantNot != "" && strings.Contains(h.stderr.String(), tc.wantNot) {
+				t.Errorf("stderr says %q, where no answer this check reads is recorded:\n%s", tc.wantNot, h.stderr)
+			}
+		})
+	}
 }
 
 // The accounts a refusal names come out sorted whatever order clauth lists

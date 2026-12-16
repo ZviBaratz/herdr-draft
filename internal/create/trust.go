@@ -46,6 +46,9 @@ type SeatTrustSource interface {
 	// MainCheckoutTop is gitx.MainCheckoutTop: the top of the checkout dir
 	// is in when that is the repository's own, "" for a linked worktree.
 	MainCheckoutTop(ctx context.Context, dir string) (string, error)
+	// GitEntryHolder is gitx.GitEntryHolder: the first folder at or above
+	// dir that holds a `.git`, whether or not git accepts it, "" for none.
+	GitEntryHolder(dir string) (string, error)
 	// RealPath is filepath.EvalSymlinks: path with every link in it
 	// resolved.
 	RealPath(path string) (string, error)
@@ -63,6 +66,8 @@ func (hostSeatTrust) CommonDir(ctx context.Context, dir string) (string, error) 
 func (hostSeatTrust) MainCheckoutTop(ctx context.Context, dir string) (string, error) {
 	return gitx.MainCheckoutTop(ctx, dir)
 }
+
+func (hostSeatTrust) GitEntryHolder(dir string) (string, error) { return gitx.GitEntryHolder(dir) }
 
 func (hostSeatTrust) RealPath(path string) (string, error) { return filepath.EvalSymlinks(path) }
 
@@ -82,6 +87,11 @@ type trustCheck struct {
 	// typedStartDir is the start folder as the create was given it, when
 	// that path runs through a link and so differs from question.StartDir.
 	typedStartDir string
+	// isRecordedUnderGitDir says question.MainRepository is a git directory
+	// and no checkout: a submodule's or a bare repository's, for a linked
+	// worktree of it. Opened by itself, it is not asked about as that
+	// repository.
+	isRecordedUnderGitDir bool
 	// configDirTemplate is `[clauth] account_config_dir`, already validated.
 	configDirTemplate string
 	home              string
@@ -92,13 +102,10 @@ type trustCheck struct {
 	knownAccounts func(ctx context.Context) (accounts []string, whyUnknown string)
 }
 
-// How a refusal ends, and what a person does about it. One wording, so the
-// three refusals cannot drift apart.
+// How a refusal ends. One wording, so the three refusals cannot drift apart.
 const (
 	trustNothingCreated = "nothing was created"
-	trustHowToGive      = "start a session there from the popup, which waits for the answer, " +
-		"or open Claude Code in it once on that account"
-	trustKeyHint = "`[clauth] account_config_dir` in config.toml says where each account's answers are"
+	trustKeyHint        = "`[clauth] account_config_dir` in config.toml says where each account's answers are"
 )
 
 // newTrustCheck is the folder-trust check for resolved, or nil when the
@@ -123,13 +130,6 @@ func newTrustCheck(ctx context.Context, resolved resolution, deps Deps, cl *clau
 			return accountsClauthReports(ctx, resolved, deps, cl)
 		},
 	}
-	if resolved.tiers.isGitRepo {
-		repository, err := check.repositoryAskedAbout(ctx, in.ProjectDir, in.UseWorktree)
-		if err != nil {
-			return nil, fmt.Errorf("cannot tell which folder Claude Code's folder-trust question is about: %w", err)
-		}
-		check.question.MainRepository = repository
-	}
 	// A new worktree's own path is herdr's to choose, and is not known
 	// until it is made: the question is then about the repository alone.
 	if !in.UseWorktree {
@@ -142,7 +142,29 @@ func newTrustCheck(ctx context.Context, resolved resolution, deps Deps, cl *clau
 			check.typedStartDir = in.ProjectDir
 		}
 	}
+	var repository string
+	var err error
+	if resolved.tiers.isGitRepo {
+		repository, err = check.repositoryAskedAbout(ctx, in.ProjectDir, in.UseWorktree)
+	} else {
+		repository, err = check.rejectedRepositoryAskedAbout(ctx)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("cannot tell which folder Claude Code's folder-trust question is about: %w", err)
+	}
+	check.question.MainRepository = repository
 	return check, nil
+}
+
+// rejectedRepositoryAskedAbout is the folder Claude Code takes for a
+// repository where git says there is none, "" for a plain folder. Claude Code
+// goes by the `.git` entry alone: a project folder around a bare `.git`, a
+// worktree whose repository is gone and an empty `.git` are each asked about
+// the folder that holds the entry, and no folder above it counts.
+func (c *trustCheck) rejectedRepositoryAskedAbout(ctx context.Context) (string, error) {
+	startDir := c.question.StartDir
+	return boundedErr(ctx, c.deadline, "looking for a .git at or above "+startDir,
+		func(context.Context) (string, error) { return c.source.GitEntryHolder(startDir) })
 }
 
 // repositoryAskedAbout is the folder Claude Code records the answer under for
@@ -163,7 +185,9 @@ func (c *trustCheck) repositoryAskedAbout(ctx context.Context, projectDir string
 	if err != nil {
 		return "", err
 	}
-	return seattrust.RecordFolder(commonDir), nil
+	recordFolder := seattrust.RecordFolder(commonDir)
+	c.isRecordedUnderGitDir = recordFolder != "" && recordFolder == filepath.Clean(commonDir)
+	return recordFolder, nil
 }
 
 // realStartDir is the folder a session given projectDir starts in, as
@@ -230,6 +254,24 @@ func (c *trustCheck) folder() string {
 	return c.question.StartDir
 }
 
+// howToGive is what a person does to give an account the folder: where to
+// open Claude Code so that it asks, and records the answer where this check
+// looks. That is the repository's own folder and not always the start folder:
+// Claude Code does not ask in a subfolder or a worktree with a yes of its own,
+// which this check does not count (seattrust.Trusts).
+func (c *trustCheck) howToGive() string {
+	switch {
+	case c.isRecordedUnderGitDir:
+		return "start a session in a new worktree of that repository from the popup, which waits for the answer, " +
+			"or open Claude Code once on that account in a linked worktree of it, and not in the repository's own folder"
+	case c.question.StartDir != "" && c.question.MainRepository != "" && c.question.StartDir != c.question.MainRepository:
+		return "start a session in " + c.question.MainRepository + " from the popup, which waits for the answer, " +
+			"or open Claude Code there once on that account"
+	}
+	return "start a session there from the popup, which waits for the answer, " +
+		"or open Claude Code in it once on that account"
+}
+
 // trusts reports whether account would start the session without being
 // asked. An error is a record that could not be read, and never a no.
 func (c *trustCheck) trusts(ctx context.Context, account string) (bool, error) {
@@ -281,7 +323,7 @@ func (c *trustCheck) beforePick(ctx context.Context, accountPin string) error {
 	return fmt.Errorf("no account has accepted Claude Code's folder-trust question for %s, so whichever one "+
 		"the account picker chose, the session would stop at it with nobody to answer; %s, and no pick was made. "+
 		"To give an account the folder, %s",
-		c.folder(), trustNothingCreated, trustHowToGive)
+		c.folder(), trustNothingCreated, c.howToGive())
 }
 
 // refusalFor is why a create on account must stop, or nil when the account
@@ -308,7 +350,7 @@ func (c *trustCheck) refusalFor(ctx context.Context, account string, isPickSpent
 	}
 	return fmt.Errorf("account %s has not accepted Claude Code's folder-trust question for %s, so the session "+
 		"would stop at it with nobody to answer; %s. %s To give %s the folder, %s",
-		account, c.folder(), outcome, c.othersSentence(ctx), account, trustHowToGive)
+		account, c.folder(), outcome, c.othersSentence(ctx), account, c.howToGive())
 }
 
 // othersSentence says which accounts would not be asked: the ones a caller

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -399,6 +400,30 @@ func MainCheckoutTop(ctx context.Context, dir string) (string, error) {
 		return "", nil
 	}
 	return checkout.top, nil
+}
+
+// GitEntryHolder is the first folder at or above dir, an absolute path, that
+// holds a `.git` directory or file, and "" with no error when none does. It
+// asks the disk and not git, so it also finds an entry git does not accept:
+// a project folder's bare `.git`, a worktree whose repository is gone, an
+// empty `.git`. Claude Code takes each of those for a repository
+// (internal/seattrust).
+func GitEntryHolder(dir string) (string, error) {
+	folder := filepath.Clean(dir)
+	for {
+		entry, err := os.Stat(filepath.Join(folder, ".git"))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return "", fmt.Errorf("git entry: %w", err)
+		}
+		if err == nil && (entry.IsDir() || entry.Mode().IsRegular()) {
+			return folder, nil
+		}
+		parent := filepath.Dir(folder)
+		if parent == folder {
+			return "", nil
+		}
+		folder = parent
+	}
 }
 
 // gitDirs is what `git rev-parse` says about one checkout: its own git
