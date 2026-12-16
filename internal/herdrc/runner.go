@@ -317,16 +317,26 @@ func (r *CLIRunner) runJSONNamed(ctx context.Context, args, errorArgs []string) 
 // stdout -- see send_ok_request's own body -- so that text still reaches
 // the caller here exactly as it does for every runJSON-backed method).
 func (r *CLIRunner) runOK(ctx context.Context, args ...string) error {
+	return r.runOKWithWaitDelay(ctx, 0, args...)
+}
+
+// runOKWithWaitDelay is runOK with cmd.WaitDelay set to waitDelay (0: wait
+// for stderr to close, as runOK always has). When herdr exited 0 and only
+// the wait for its stderr ran out, the call succeeded: what still held the
+// pipe was a child of herdr's, not the request.
+func (r *CLIRunner) runOKWithWaitDelay(ctx context.Context, waitDelay time.Duration, args ...string) error {
 	args = r.argv(args...)
 	verb := strings.Join(args, " ")
 
 	cmd := exec.CommandContext(ctx, r.Bin, args...)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
-		return cmdError(verb, err, stderr.String())
+	cmd.WaitDelay = waitDelay
+	err := cmd.Run()
+	if err == nil || errors.Is(err, exec.ErrWaitDelay) {
+		return nil
 	}
-	return nil
+	return cmdError(verb, err, stderr.String())
 }
 
 // runText runs `herdr <args...>` for a subcommand that prints its own
@@ -1785,5 +1795,13 @@ func (r *CLIRunner) WorkspaceReportToken(ctx context.Context, req WorkspaceToken
 	if args, err = appendFlag(args, "--token", token); err != nil {
 		return err
 	}
-	return r.runOK(ctx, args...)
+	return r.runOKWithWaitDelay(ctx, reportTokenWaitDelay, args...)
 }
+
+// reportTokenWaitDelay bounds how long WorkspaceReportToken waits on
+// herdr's stderr once herdr has exited, or been killed at its caller's
+// deadline. Unbounded, os/exec waits until every holder of the pipe closes
+// it, so a child herdr left behind held a create 40 s past a 5 s bound
+// (review of PR 444, finding 3). Long enough for a healthy herdr's last
+// write to land; it only starts once herdr is gone.
+const reportTokenWaitDelay = 100 * time.Millisecond
