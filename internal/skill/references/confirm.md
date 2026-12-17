@@ -75,8 +75,9 @@ gone idle. Pass it when both of these hold, and leave it off otherwise:
   `- pane-reaper` and says `enabled`. For a session on another machine it
   must be enabled there: if you cannot tell, leave the flag off.
 - **Nobody will write to the session after its first prompt.** Reading is
-  not steering. A worker whose result you read from a file, a branch or a
-  pull request qualifies, with or without `--worker`, and its brief must
+  not steering. Neither is approving its plan, once. A worker whose result
+  you read from a file, a branch or a pull request qualifies, with or
+  without `--worker`, and its brief must
   say where to save that result, because the pane will be gone. A session
   whose answer stays in its pane does not qualify, nor does one that waits
   for a review or a reply, nor one that leaves the user a next step they may

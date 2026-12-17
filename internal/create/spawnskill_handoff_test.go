@@ -159,6 +159,7 @@ func TestSkillSettlesTheHandoffGaps(t *testing.T) {
 				{"one condition is taken to be enough", "Pass it when both of these hold"},
 				{"this machine's plugins decide for another one", "For a session on another machine it must be enabled there"},
 				{"a lead that reads a result is taken to be steering", "Reading is not steering."},
+				{"the condition itself rules out a session whose plan is approved", "Neither is approving its plan, once."},
 				{"the result closes with the pane", "its brief must say where to save that result"},
 				{"a user who said they would read the branch cannot ask for the push", "Commits left unpushed are always such a step"},
 				{"a planned session the user goes on steering closes itself", "A `plan`-mode session is one when the user goes on working with it after they approve its plan."},
