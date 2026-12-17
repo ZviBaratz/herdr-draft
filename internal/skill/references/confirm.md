@@ -77,24 +77,30 @@ gone idle. Pass it when both of these hold, and leave it off otherwise:
 - **Nobody will write to the session after its first prompt.** Reading is
   not steering. Neither is approving its plan, once. A worker whose result
   you read from a file, a branch or a pull request qualifies, with or
-  without `--worker`, and its brief must
-  say where to save that result, because the pane will be gone. A session
-  whose answer stays in its pane does not qualify, nor does one that waits
-  for a review or a reply, nor one that leaves the user a next step they may
-  ask it for. Commits left unpushed are always such a step, even when the
-  user says they will only read the branch. An orchestrator or a `/loop` session
-  never does: they must not close themselves.
+  without `--worker`, and its brief must say where to save that result,
+  because the pane will be gone. A session whose answer stays in its pane
+  does not qualify, nor does one that waits for a review or a reply (a work
+  board's row is the exception, below), nor one that leaves the user a next
+  step they may ask it for. Commits left unpushed are always such a step,
+  even when the user says they will only read the branch. An orchestrator or
+  a `/loop` session never does: they must not close themselves.
 
 When you are unsure of either, leave it off: a pane left open costs less
 than one closed too early. It adds nothing to an empty prompt or a slash
 command. `--no-reap` turns it off where the user's configuration turned it
 on. With neither, that configuration decides, and the dry run's
 `mark_ready` says which way it went (section 7; absent means off). When
-that is `true` for a session someone will steer, pass `--no-reap`. A
-`plan`-mode session is one when the user goes on working with it after they
-approve its plan. One that works alone from then on, such as a row of a
-work board, is not: that one approval is not steering, and it keeps
-`--reap`.
+that is `true`, leaving `--reap` off is not enough: pass `--no-reap` for a
+session that fails either condition, and for one you are unsure of.
+
+A `plan`-mode session fails when the user goes on working with it after they
+approve its plan. It is one to be unsure of when nobody said what follows
+the plan ("it should come back to me with a plan first"). One that works
+alone once its plan is approved, such as a row of a work board, keeps
+`--reap` when it meets both conditions: that one approval does not count
+against it. Nor does such a row's wait for its own review. The instruction
+`--reap` adds tells the session to mark its pane at its very end, and "never
+while you are still waiting on a background job, a review, or a reply".
 
 `--worker` says the new session reports to **you**: you will read what it
 produces and pass on what matters, and the user is not expected to open
@@ -165,7 +171,7 @@ adds to it:
 with the dry run's `account`. Then run the same command without
 `--dry-run`, and do not ask the user to confirm it. The one change the dry run can call for is
 section 6's `--no-reap`, when its `mark_ready` is true for a session
-someone will steer. What a question used to show the user before the
+that fails section 6's conditions, or may. What a question used to show the user before the
 create, your report shows after it (section 8): the class, the model,
 effort and mode it started with, the account, and any fallback. When the
 mode is below the class's, because you passed your own or `--no-worktree`

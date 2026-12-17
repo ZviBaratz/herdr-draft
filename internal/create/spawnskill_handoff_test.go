@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/ZviBaratz/herdr-draft/internal/plan"
 )
 
 // branchThatExists is the branch the two tests below say is already there.
@@ -148,8 +150,8 @@ func TestSkillSettlesTheHandoffGaps(t *testing.T) {
 				{"a lead that reads a result is taken to be steering", "only read its saved result"},
 				{"a session that leaves the user a push closes before they ask for it", "nor one leaving commits unpushed"},
 				{"a doubtful session closes itself", "If unsure, do not."},
-				{"a planned session the user goes on steering closes itself", "for a session that fails this, as a steered `plan`-mode one does"},
-				{"a board's row is never closed once it is done", "One that works alone once approved (a board row) keeps `--reap`"},
+				{"a doubtful or a steered session closes itself where the configuration reaps", "for a session that fails this or might, as a steered `plan`-mode one does"},
+				{"a board's row is never closed once it is done", "One that works alone once approved (a board row) keeps `--reap`, even awaiting a review."},
 			},
 		},
 		{
@@ -161,9 +163,13 @@ func TestSkillSettlesTheHandoffGaps(t *testing.T) {
 				{"a lead that reads a result is taken to be steering", "Reading is not steering."},
 				{"the condition itself rules out a session whose plan is approved", "Neither is approving its plan, once."},
 				{"the result closes with the pane", "its brief must say where to save that result"},
+				{"a board's row that waits for its review is never closed", "nor does one that waits for a review or a reply (a work board's row is the exception, below)"},
 				{"a user who said they would read the branch cannot ask for the push", "Commits left unpushed are always such a step"},
-				{"a planned session the user goes on steering closes itself", "A `plan`-mode session is one when the user goes on working with it after they approve its plan."},
-				{"the one approval is taken to be steering", "that one approval is not steering, and it keeps `--reap`"},
+				{"leaving both flags off reaps a doubtful session", "When that is `true`, leaving `--reap` off is not enough: pass `--no-reap` for a session that fails either condition, and for one you are unsure of."},
+				{"a planned session the user goes on steering closes itself", "A `plan`-mode session fails when the user goes on working with it after they approve its plan."},
+				{"a session that brings its plan back closes itself", "It is one to be unsure of when nobody said what follows the plan"},
+				{"the one approval is taken to be steering", "One that works alone once its plan is approved, such as a row of a work board, keeps `--reap` when it meets both conditions: that one approval does not count against it."},
+				{"a board's row is kept open for its review", "Nor does such a row's wait for its own review."},
 			},
 		},
 	} {
@@ -182,4 +188,18 @@ func TestSkillLetsTheReportHoldWhatTheSkillAsksFor(t *testing.T) {
 			{"the report drops a stale copy, a failed mark or an added checkout", "Add only what this skill asks."},
 		},
 	})
+}
+
+// TestSkillQuotesWhyAReapedSessionMayWait: the confirm reference lets a work
+// board's row wait for its review under `--reap` because of one clause of the
+// instruction the flag adds. Without that clause the advice closes the pane
+// on a session somebody is about to answer.
+func TestSkillQuotesWhyAReapedSessionMayWait(t *testing.T) {
+	const neverWhileWaiting = "never while you are still waiting on a background job, a review, or a reply"
+	if !strings.Contains(plan.ReapInstruction, neverWhileWaiting) {
+		t.Errorf("the reap instruction no longer says %q: the confirm reference's exception for a board's row rests on it", neverWhileWaiting)
+	}
+	if !strings.Contains(passageText(t, "confirm", "`--reap` ends the prompt", "`--worker` says"), neverWhileWaiting) {
+		t.Errorf("the confirm reference no longer quotes %q", neverWhileWaiting)
+	}
 }

@@ -49,7 +49,7 @@ fix it, or say so (`skill setup`).
 ## 3. What the session starts from
 
 - `--worktree` for anything that edits files. `--no-worktree` shares your
-  checkout, so use it only for read-only work.
+  checkout: use it only for read-only work.
 - **Uncommitted work does not travel.** If the handoff depends on it, offer
   to commit first.
 - `--title TEXT`: one line, cut to 32 characters. **Its first word is
@@ -73,9 +73,9 @@ fix it, or say so (`skill setup`).
   open space, else `new-space`).
 - **Leave `--machine` off** unless the task needs one; the user's
   config maps projects to them. Pass `--machine local` when the session
-  needs this machine's browser or a device plugged in. Never go
-  looking for other machines.
-- **When the dry run's `machine` names another machine, read
+  needs this machine's browser or a device plugged in. Never
+  look for other machines.
+- **When the dry run's `machine` names another, read
   `skill placement` first.** That session sees only what is pushed, and an
   unset `--base`, or `HEAD`, is origin's default branch there, not your
   commit: push, then pass `--base origin/<your-branch>`. It uses
@@ -161,15 +161,15 @@ path, and what it misses.
   `plan`-mode session, and your own successor. Handing over while workers
   run, name their panes and yours in the handoff, and say they are
   the successor's now. If it is refused for want of a `[worker] mark_cmd`,
-  drop the flag and carry on; if the refusal says config.toml was not read,
+  drop the flag and carry on; if it says config.toml was not read,
   section 2's exports are missing.
 - `--reap` lets pane-reaper close the finished pane. Pass it when
   `herdr plugin list` shows `pane-reaper` enabled and nobody will write to
   the session again, only read its saved result; never an orchestrator, a
   coordinator or a `/loop` session, nor one leaving commits unpushed. If unsure, do not. Pass
   `--no-reap` when the dry run's `mark_ready` is true for a session that
-  fails this, as a steered `plan`-mode one does. One that works alone once
-  approved (a board row) keeps `--reap`.
+  fails this or might, as a steered `plan`-mode one does. One that works
+  alone once approved (a board row) keeps `--reap`, even awaiting a review.
 
 ## 7. Dry-run once, create, ask only on an exception
 
@@ -203,7 +203,7 @@ for word. Never swap an account silently. If the user already chose
 everything, dry-run once and create, unless `agent_args` holds more than
 the three option flags: then ask.
 
-**When the user's words asked for a document** ("write a handoff", "a prompt
+**When the user asked for a document** ("write a handoff", "a prompt
 I can paste"), offer "write the brief to a file and create nothing", with
 its path: in the no-class question, or with a class as one question
 before the dry run.
@@ -249,8 +249,8 @@ and 6 created nothing.
 herdr agent read <pane_id> --source detection --format text
 ```
 
-If no agent ever started (a detection timeout), use `herdr pane read` with
-the same arguments. The session can still sit on a trust
+If no agent started (a detection timeout), use `herdr pane read` with
+the same arguments. A created session can still sit on a trust
 dialog, a login chooser, a permission prompt or `You've hit your monthly
 spend limit`. Never press Enter on any of them: it takes the highlighted
 option, which can end the agent or raise the user's spending. Tell the user
