@@ -190,6 +190,13 @@ for why a heading here may read `unreleased`.
 
 ### Changed
 
+- **The spawn skill lets a planned session that then works alone close its
+  pane.** It told an agent to pass `--no-reap` for every `plan`-mode
+  session. Now a session that gets one approval and then works alone, such
+  as a row of a work board, keeps `--reap`, also while it waits for its
+  review. `--no-reap` is for a session somebody goes on steering, and for
+  one the agent is unsure of where the configuration turns the reap on.
+  Regenerate an installed copy to get it. `create` itself is unchanged.
 - **The spawn skill names a session for its workstream and places it
   there.** A title's first word is the workstream's tag, the same in every
   session of one lead's work, so herdr's search finds them all. Without a
