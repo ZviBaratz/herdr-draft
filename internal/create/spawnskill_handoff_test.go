@@ -148,6 +148,8 @@ func TestSkillSettlesTheHandoffGaps(t *testing.T) {
 				{"a lead that reads a result is taken to be steering", "only read its saved result"},
 				{"a session that leaves the user a push closes before they ask for it", "nor one leaving commits unpushed"},
 				{"a doubtful session closes itself", "If unsure, do not."},
+				{"a planned session the user goes on steering closes itself", "for a session that fails this, as a steered `plan`-mode one does"},
+				{"a board's row is never closed once it is done", "One that works alone once approved (a board row) keeps `--reap`"},
 			},
 		},
 		{
@@ -159,6 +161,8 @@ func TestSkillSettlesTheHandoffGaps(t *testing.T) {
 				{"a lead that reads a result is taken to be steering", "Reading is not steering."},
 				{"the result closes with the pane", "its brief must say where to save that result"},
 				{"a user who said they would read the branch cannot ask for the push", "Commits left unpushed are always such a step"},
+				{"a planned session the user goes on steering closes itself", "A `plan`-mode session is one when the user goes on working with it after they approve its plan."},
+				{"the one approval is taken to be steering", "that one approval is not steering, and it keeps `--reap`"},
 			},
 		},
 	} {

@@ -89,8 +89,11 @@ than one closed too early. It adds nothing to an empty prompt or a slash
 command. `--no-reap` turns it off where the user's configuration turned it
 on. With neither, that configuration decides, and the dry run's
 `mark_ready` says which way it went (section 7; absent means off). When
-that is `true` for a session someone will steer, pass `--no-reap`. Every
-`plan`-mode session is one: it stops to wait for the user's approval.
+that is `true` for a session someone will steer, pass `--no-reap`. A
+`plan`-mode session is one when the user goes on working with it after they
+approve its plan. One that works alone from then on, such as a row of a
+work board, is not: that one approval is not steering, and it keeps
+`--reap`.
 
 `--worker` says the new session reports to **you**: you will read what it
 produces and pass on what matters, and the user is not expected to open

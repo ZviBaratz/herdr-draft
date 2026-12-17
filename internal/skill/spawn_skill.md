@@ -14,7 +14,7 @@ tell the user where it is:
 ```
 
 `create --help` is the authority on the flags. Reasons and rare cases are
-in five references: `"{{HERDR_DRAFT_BIN}}" skill <topic>`, with `setup`,
+in references: `"{{HERDR_DRAFT_BIN}}" skill <topic>`, with `setup`,
 `placement`, `accounts`, `confirm` or `result`. Read one when a line
 sends you there.
 
@@ -78,24 +78,24 @@ fix it, or say so (`skill setup`).
 - **When the dry run's `machine` names another machine, read
   `skill placement` first.** That session sees only what is pushed, and an
   unset `--base`, or `HEAD`, is origin's default branch there, not your
-  current commit: push, then pass `--base origin/<your-branch>`. It uses
+  commit: push, then pass `--base origin/<your-branch>`. It uses
   that machine's login and takes no `--account`, `--worker`, `--settings`, or placement but a new space.
 
 ## 5. Agent, account and session options
 
 - **Leave `--agent` and `--account` off unless the user asked.**
   `--account auto` spends a pick from their account picker: never pass it
-  speculatively, or where no picker is configured.
+  speculatively, or with no picker configured.
 - **Probe a launch you have not seen succeed**, before the first create and
-  before a new account or launcher (not for another machine). Probe the dry
+  a new account or launcher (not for another machine). Probe the dry
   run's `account`, or with none pinned its `account_usage` `profile`. Run
-  it bare, with nothing in front of it, then `type clauth`:
+  it bare, nothing in front, then `type clauth`:
 
   ```sh
   clauth start <account> -- --version
   ```
 
-  If it refuses, report the refusal as printed and stop: never work around
+  If it refuses, report it as printed and stop: never work around
   it. One that names no account rules out every account. A version counts
   only when `type clauth` says function or alias; when it says a path, the
   launch is *unknown*, not clear. With a `[clauth] launcher` or
@@ -114,9 +114,9 @@ when no class fits or the user named them. If they said to use their
 defaults, pass none. They are claude's: for another `agent_kind`, pass no
 class and no option, and say so.
 
-- `--model NAME` — `fable`, `opus`, `sonnet`, `haiku`, or a full model id.
-- `--effort LEVEL` — `low`, `medium`, `high`, `xhigh` or `max`.
-- `--permission-mode MODE` — `manual`, `plan`, `acceptEdits` or `auto`.
+- `--model NAME`: `fable`, `opus`, `sonnet`, `haiku`, or a full model id.
+- `--effort LEVEL`: `low`, `medium`, `high`, `xhigh` or `max`.
+- `--permission-mode MODE`: `manual`, `plan`, `acceptEdits` or `auto`.
 
 {{MODEL_GUIDANCE}}
 
@@ -168,7 +168,8 @@ path, and what it misses.
   the session again, only read its saved result; never an orchestrator, a
   coordinator or a `/loop` session, nor one leaving commits unpushed. If unsure, do not. Pass
   `--no-reap` when the dry run's `mark_ready` is true for a session that
-  fails this, as `plan`-mode ones do.
+  fails this, as a steered `plan`-mode one does. One that works alone once
+  approved (a board row) keeps `--reap`.
 
 ## 7. Dry-run once, create, ask only on an exception
 
@@ -249,7 +250,7 @@ herdr agent read <pane_id> --source detection --format text
 ```
 
 If no agent ever started (a detection timeout), use `herdr pane read` with
-the same arguments. A created session can still be sitting on a trust
+the same arguments. The session can still sit on a trust
 dialog, a login chooser, a permission prompt or `You've hit your monthly
 spend limit`. Never press Enter on any of them: it takes the highlighted
 option, which can end the agent or raise the user's spending. Tell the user
@@ -260,7 +261,7 @@ skill asks.
 ## Precedence over herdr's own skill
 
 When the ask is "hand this work to another agent", this skill wins over
-herdr's default of a sibling pane. An explicit request for a sibling pane
+herdr's default of a sibling pane. An explicit request for one
 is honoured: `--no-worktree --placement split-here`. `herdr agent start` is
 still right for an existing pane.
 
