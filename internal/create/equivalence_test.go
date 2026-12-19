@@ -1541,6 +1541,104 @@ func TestFormAndCommandRefuseAnEmptyBranch(t *testing.T) {
 	}
 }
 
+// TestFormAndCommandAgreeWhenABranchOrBaseAsksForAWorktree is the v2 spec §13
+// amendment of 2026-12-19, driven from both sides over a default that turns
+// the worktree off. The command is given --branch alone, or --base alone.
+// The form reaches its branch input and its base list only with the worktree
+// on, so what a person does there -- ⇥ ⇥ ⇥ from the title to the worktree
+// row, → to turn it on, ↓ to the branch -- is the form's counterpart of
+// either flag. Both must build one plan.Input, with a worktree in it.
+//
+// It couples to the key grammar, for TestFormAndCommandMarkReadyTheSameWay's
+// reason: the claim under test is that the flag and the control a person
+// would use agree.
+func TestFormAndCommandAgreeWhenABranchOrBaseAsksForAWorktree(t *testing.T) {
+	const projectDir = "/projects/thing"
+	const title = "fix login redirect loop"
+	const derivedBranch = "zvi/fix-login-redirect-loop"
+	const typedBranch = "zvi/explicit"
+	const pickedBase = "main"
+	const worktreeOffConfig = "branch_prefix = \"zvi/\"\ndefault_worktree = false\n[agents]\nfavorites = [\"claude\"]\n"
+	contextJSON := `{"workspace_id":"wS0","workspace_cwd":"` + projectDir +
+		`","tab_id":"tT0","focused_pane_id":"pP0"}`
+	repoConfig := func(string) config.RepoConfig { return config.RepoConfig{} }
+
+	for _, tc := range []struct {
+		name string
+		args []string
+		// afterTheBranchInput is what a person does once the worktree is on
+		// and the cursor is in the branch input.
+		afterTheBranchInput func(m app.Model) app.Model
+		wantBranch          string
+		wantBase            string
+	}{
+		{
+			name: "--branch, against the branch typed",
+			args: []string{"--title", title, "--branch", typedBranch},
+			afterTheBranchInput: func(m app.Model) app.Model {
+				for range derivedBranch {
+					m = send(m, tea.KeyPressMsg{Code: tea.KeyBackspace})
+				}
+				for _, r := range typedBranch {
+					m = send(m, tea.KeyPressMsg{Code: r, Text: string(r)})
+				}
+				return m
+			},
+			wantBranch: typedBranch,
+		},
+		{
+			name: "--base, against the base picked",
+			args: []string{"--title", title, "--base", pickedBase},
+			// ↓ to the base list, which opens on its HEAD row, and ↓ once
+			// more to the first branch formGit lists.
+			afterTheBranchInput: func(m app.Model) app.Model {
+				m = send(m, tea.KeyPressMsg{Code: tea.KeyDown})
+				return send(m, tea.KeyPressMsg{Code: tea.KeyDown})
+			},
+			wantBranch: derivedBranch,
+			wantBase:   pickedBase,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			configDir, stateDir := t.TempDir(), t.TempDir()
+			writeConfig(t, configDir, worktreeOffConfig)
+
+			fromCommand := commandPlanInput(t, commandCase{
+				configDir: configDir, stateDir: stateDir, contextJSON: contextJSON,
+				projectDir: projectDir, repoConfig: repoConfig, args: tc.args,
+			})
+
+			m := formModel(t, formCase{
+				configDir: configDir, stateDir: stateDir, contextJSON: contextJSON,
+				repoConfig: repoConfig, title: title,
+			})
+			if before := m.PlanInput(); before.UseWorktree || before.Branch != derivedBranch {
+				t.Fatalf("test setup: the form holds worktree %v, branch %q; want the worktree off by default and the derived branch",
+					before.UseWorktree, before.Branch)
+			}
+			for range 3 {
+				m = send(m, tea.KeyPressMsg{Code: tea.KeyTab})
+			}
+			// Turning the worktree on is what lists the bases, so what the
+			// key schedules is run, not dropped.
+			turnedOn, listing := m.Update(tea.KeyPressMsg{Code: tea.KeyRight})
+			m = pump(t, turnedOn.(app.Model), listing)
+			m = send(m, tea.KeyPressMsg{Code: tea.KeyDown})
+			m = tc.afterTheBranchInput(m)
+			fromForm := withRemoteBase(t, withLinkedCommit(t, m)).PlanInput()
+
+			if !reflect.DeepEqual(fromCommand, fromForm) {
+				t.Fatalf("the command and the form disagree.\ncommand: %s\nform:    %s",
+					showInput(fromCommand), showInput(fromForm))
+			}
+			if !fromCommand.UseWorktree || fromCommand.Branch != tc.wantBranch || fromCommand.BaseRef != tc.wantBase {
+				t.Errorf("worktree = %v, branch = %q, base = %q; want a worktree on %q cut from %q",
+					fromCommand.UseWorktree, fromCommand.Branch, fromCommand.BaseRef, tc.wantBranch, tc.wantBase)
+			}
+		})
+	}
+}
+
 // TestFormAndCommandResolveAutoTheSameWay extends the promise above to the
 // account picker. A plan.Input field only ONE path can fill is exactly the
 // drift TestFormAndCommandProduceTheSamePlan exists to catch, and `auto` adds
