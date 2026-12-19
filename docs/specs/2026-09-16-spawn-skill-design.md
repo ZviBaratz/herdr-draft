@@ -118,6 +118,12 @@ XDG path, which is the repository guessing at a layout herdr owns.
 So this is not a missing capability. It is a correct, well-guarded
 behaviour whose instruction reaches nobody at the moment they need it.
 
+> **Amended (2026-12-19): the line became a refusal.** A `create` without
+> the three variables, or with another plugin's, no longer resolves from
+> built-in defaults: it exits 2 with nothing made, and its line gives the
+> three assignments (the v2 spec's §13, amended the same day). The recipe
+> and §5's reasoning stand.
+
 ### 2.2 The binary is not reachable by name
 
 `command -v herdr-draft` finds nothing. The binary is built by

@@ -819,9 +819,10 @@ func TestSkillSaysWhenASessionIsAWorker(t *testing.T) {
 			"`--worker` says the new session reports to **you**", "## 7. Dry-run once, create, ask only on an exception",
 			// Whose session it is; the one mode that is never a worker's;
 			// what the flag needs; and what to do when that is missing.
-			// And the one refusal that is NOT a reason to drop it: a
-			// config.toml that was never read says nothing about what is in it.
-			[]string{"you will read", "`plan`-mode", "`[worker] mark_cmd`", "drop the flag", "was not read"},
+			// The skill names no second refusal here: a create whose
+			// config.toml was never read is refused for the plugin's
+			// environment before --worker is looked at.
+			[]string{"you will read", "`plan`-mode", "`[worker] mark_cmd`", "drop the flag"},
 		},
 		{
 			"the first dry run's reading list", "confirm",

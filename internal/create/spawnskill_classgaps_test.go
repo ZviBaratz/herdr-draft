@@ -1,7 +1,6 @@
 package create
 
 import (
-	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
@@ -144,33 +143,59 @@ func TestCoreNamesTheRefusalOfAFlagAboveTheClass(t *testing.T) {
 	}
 }
 
-// TestCoreQuotesTheWarningsCreatePrints holds the two stderr warnings
-// section 2 of the core quotes to usablePluginEnv, which prints them. An
-// agent recognises a create that did not read the user's configuration by
-// these words, so a reworded warning is one it reads past.
-func TestCoreQuotesTheWarningsCreatePrints(t *testing.T) {
+// TestCoreAndCreateAgreeOnThePluginEnvironment holds section 2 of the core,
+// and the setup reference behind it, to refuseUnusablePluginEnv. The core
+// says a create without the exports is refused and that the refusal ends
+// with the block's three assignments; the reference names the words each
+// refusal is recognised by. A reworded refusal, or a block that sets
+// something else, is an agent following one and reading the other.
+func TestCoreAndCreateAgreeOnThePluginEnvironment(t *testing.T) {
 	const (
-		quotedWhenTheIDIsMissing   = "resolving from built-in defaults"
-		quotedWhenTheDirsAreUnset  = "resolving without your config.toml"
-		someConfigDir, someStateDr = "/cfg", "/state"
+		exportPrefix                = "export "
+		coreSaysRefused             = "the create is refused, exit 2"
+		someConfigDir, someStateDir = "/cfg", "/state"
 	)
 	core := renderedCore()
+	setupReference := renderedReference("setup")
+	if !strings.Contains(core, coreSaysRefused) {
+		t.Errorf("the core no longer says %q of a create without the exports", coreSaysRefused)
+	}
 
-	for _, warning := range []struct {
-		name   string
-		env    Env
-		quoted string
-	}{
-		{"the plugin environment names no plugin", Env{ConfigDir: someConfigDir, StateDir: someStateDr}, quotedWhenTheIDIsMissing},
-		{"the plugin directories are not exported", Env{}, quotedWhenTheDirsAreUnset},
-	} {
-		var stderr bytes.Buffer
-		usablePluginEnv(warning.env, &stderr)
-		if !strings.Contains(stderr.String(), warning.quoted) {
-			t.Errorf("%s: create no longer prints %q, which the core quotes:\n%s", warning.name, warning.quoted, stderr.String())
+	var blockAssignments []string
+	for _, line := range strings.Split(core, "\n") {
+		if assignment, isExport := strings.CutPrefix(line, exportPrefix); isExport {
+			blockAssignments = append(blockAssignments, assignment)
 		}
-		if !strings.Contains(core, "`"+warning.quoted+"`") {
-			t.Errorf("%s: the core no longer quotes create's warning `%s`", warning.name, warning.quoted)
+	}
+	const wantAssignments = 3
+	if len(blockAssignments) != wantAssignments {
+		t.Fatalf("the core's block exports %d variables, want %d: %q", len(blockAssignments), wantAssignments, blockAssignments)
+	}
+
+	for _, refused := range []struct {
+		name string
+		env  Env
+		// recognisedBy is the words the setup reference names this refusal by.
+		recognisedBy string
+	}{
+		{"nothing exported", Env{}, "not set"},
+		{"another plugin's directories and no id", Env{ConfigDir: someConfigDir, StateDir: someStateDir}, "does not say whose it is"},
+		{"another plugin's id", Env{PluginID: "someone.else", ConfigDir: someConfigDir, StateDir: someStateDir}, "belongs to plugin"},
+	} {
+		err := refuseUnusablePluginEnv(refused.env)
+		if err == nil {
+			t.Fatalf("%s: create no longer refuses, and the core says it does", refused.name)
+		}
+		for _, assignment := range blockAssignments {
+			if !strings.Contains(err.Error(), assignment) {
+				t.Errorf("%s: the refusal does not give the block's %q:\n%v", refused.name, assignment, err)
+			}
+		}
+		if !strings.Contains(err.Error(), refused.recognisedBy) {
+			t.Errorf("%s: the refusal no longer says %q:\n%v", refused.name, refused.recognisedBy, err)
+		}
+		if !strings.Contains(setupReference, "**"+refused.recognisedBy+"**") {
+			t.Errorf("%s: the setup reference no longer names the refusal's words **%s**", refused.name, refused.recognisedBy)
 		}
 	}
 }

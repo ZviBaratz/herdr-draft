@@ -190,6 +190,23 @@ for why a heading here may read `unreleased`.
 
 ### Changed
 
+- **`create` is refused without the plugin's environment.** A `create`
+  reads `config.toml` and the remembered defaults from
+  `HERDR_PLUGIN_CONFIG_DIR` and `HERDR_PLUGIN_STATE_DIR`, which herdr sets
+  for the popup and for no ordinary pane. Without them, or with another
+  plugin's, it used to print one line on stderr and go on from built-in
+  defaults: a pinned account was then started through the built-in `clauth
+  start` whatever `[clauth] launcher` said, and the folder-trust check did
+  not run. It now exits 2 before it reads or makes anything, a dry run too,
+  unless `HERDR_PLUGIN_ID` names this plugin and both directories are set.
+  The line names what is missing, or whose the environment is, and gives
+  the three assignments. **A script that ran `create` without them now
+  fails**: set them in the same command
+  ([Export the plugin environment](docs/create.md#export-the-plugin-environment)).
+  To run on built-in defaults on purpose, point both directories at empty
+  ones, with the id. The spawn skill's section 2 says the same, so an
+  installed copy is stale until regenerated.
+
 - **The spawn skill lets a planned session that then works alone close its
   pane.** It told an agent to pass `--no-reap` for every `plan`-mode
   session. Now a session that gets one approval and then works alone, such

@@ -8,7 +8,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"slices"
 	"strings"
 	"time"
@@ -91,10 +90,10 @@ type resolution struct {
 	input      plan.Input
 	tiers      tiers
 	provenance map[string]string
-	// env is the environment the tiers were actually loaded from --
-	// usablePluginEnv's answer, not the raw one. The post-success state
-	// write must use THIS one, or a create that refused another plugin's
-	// state directory as a source would still write to it as a sink.
+	// env is the environment the tiers were loaded from, which
+	// refuseUnusablePluginEnv has shown to be this plugin's own: the
+	// post-success state write goes to the directory the tiers were read
+	// from, and never to another plugin's.
 	env Env
 
 	// machine is the machine the session runs on, resolved from --machine
@@ -145,9 +144,11 @@ type resolution struct {
 // known before any tier can be loaded, because two of the five tiers
 // (.herdr-draft.toml and projects.json) are per-project.
 func resolveRequest(ctx context.Context, req request, env Env, deps Deps) (resolution, error) {
-	env = usablePluginEnv(env, deps.stderr())
+	if err := refuseUnusablePluginEnv(env); err != nil {
+		return resolution{}, err
+	}
 
-	cfg, err := loadUserConfig(env.ConfigDir)
+	cfg, err := config.Load(env.ConfigDir)
 	if err != nil {
 		return resolution{}, err
 	}
@@ -453,36 +454,10 @@ func loadTiers(ctx context.Context, cfg config.Config, env Env, deps Deps, proje
 	return t, nil
 }
 
-// loadUserConfig reads the user's config.toml, and exists for one reason:
-// the plugin directories are NOT set for this command in its own headline
-// scenario.
-//
-// herdr exports HERDR_WORKSPACE_ID/HERDR_TAB_ID/HERDR_PANE_ID into every
-// pane's shell (herdr:src/pane.rs, apply_pane_launch_env) but exports
-// HERDR_PLUGIN_CONFIG_DIR/HERDR_PLUGIN_STATE_DIR only to a launched PLUGIN
-// (herdr:src/app/api/plugins/env.rs) -- which is exactly the difference
-// v2 spec §13 is about. So an empty config directory is the normal case here,
-// and it must mean "there is none": config.Load joins its argument with
-// "config.toml", so passing "" would read a file of that name out of the
-// caller's own working directory -- a project's own config.toml, parsed as
-// this plugin's, and a parse failure in it would refuse the create
-// outright.
-//
-// config.Load handles the empty case itself, returning its own defaults,
-// so this is a pass-through kept for the doc comment above it. It used to
-// fake that outcome with an empty temporary directory, because Load had no
-// defaults-only entry point and would otherwise have joined "" into a
-// relative "config.toml"; the guard now lives in Load, where every caller
-// gets it -- including internal/app's Bootstrap, which never had one.
-func loadUserConfig(configDir string) (config.Config, error) {
-	return config.Load(configDir)
-}
-
-// loadMemory reads last-used.json and projects.json, or answers with
-// empties when there is no state directory -- see loadUserConfig for why
-// that is the normal case. Both loaders now refuse an empty directory
-// themselves rather than joining it into a relative path, so this no
-// longer needs a guard of its own.
+// loadMemory reads last-used.json and projects.json. refuseUnusablePluginEnv
+// has refused a create with no state directory before this runs, and both
+// loaders refuse an empty directory themselves rather than join it into a
+// path relative to the caller's working directory.
 //
 // Neither loader ever returns a non-nil error (spec §12: state is
 // loss-tolerant); their error returns exist for API symmetry.
@@ -492,19 +467,44 @@ func loadMemory(stateDir string) (config.State, config.Projects) {
 	return state, projects
 }
 
-// usablePluginEnv keeps the plugin-invocation half of env only when it is
-// DEMONSTRABLY ours, and says, once, when this create is therefore
-// resolving against less than the form would.
+// pluginEnvRemedy is how every refusal of refuseUnusablePluginEnv ends: the
+// three assignments, spelled as the spawn skill's block and docs/create.md
+// spell them (TestCoreAndCreateAgreeOnThePluginEnvironment holds the two
+// together), so that the line can be followed without opening either.
+var pluginEnvRemedy = fmt.Sprintf(
+	"Run it with the plugin's environment in the same command: "+
+		`HERDR_PLUGIN_ID="%[1]s" HERDR_PLUGIN_CONFIG_DIR="$(herdr plugin config-dir %[1]s)" `+
+		`HERDR_PLUGIN_STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/herdr/plugins/%[1]s" `+
+		`(docs/create.md, "Export the plugin environment")`,
+	pluginID)
+
+// refuseUnusablePluginEnv refuses a create that does not have the plugin's
+// whole environment, demonstrably this plugin's own: $HERDR_PLUGIN_ID naming
+// it, and both directories. It is the first thing a create checks, so a
+// refused one has read nothing, asked herdr nothing and made nothing.
 //
-// Two ways it can be less. The plainer one is that the variables are
-// simply unset, which is the normal headless case (see loadUserConfig).
-// The other is that they are not ours: a shell started inside another
-// plugin's pane can inherit its whole HERDR_PLUGIN_* environment. Using
-// them would read that plugin's config.toml as ours, write our state
-// files into its state directory, and -- worse -- take its invocation
-// context, whose pane and workspace ids are not necessarily where this
-// command is running. Dropping all four together is the only coherent
-// answer: they are one environment, not four variables.
+// herdr exports HERDR_WORKSPACE_ID/HERDR_TAB_ID/HERDR_PANE_ID into every
+// pane's shell (herdr:src/pane.rs, apply_pane_launch_env) but the plugin
+// variables only to a plugin it launched (herdr:src/app/api/plugins/env.rs),
+// so a create typed into a pane has them only when its caller sets them.
+//
+// It used to go on without them, from built-in defaults, behind one line on
+// stderr (v2 spec §13, amended 2026-12-19). That was a different session
+// from the one the form makes, in the two ways that cost most: a pinned
+// account launched through the built-in `clauth start` whatever `[clauth]
+// launcher` said, and the folder-trust check, which `[clauth]
+// account_config_dir` switches on, did not run. Nine real creates ran that
+// way in a month, eight of them a coordinator's successor, and two of their
+// callers had filtered the line out of what they read. A refusal is what a
+// caller cannot read past.
+//
+// Two ways the environment can be unusable, with different words because
+// the reader's next step differs. The plainer one is that a variable is
+// unset. The other is that the variables are not ours: a shell started
+// inside another plugin's pane can inherit its whole HERDR_PLUGIN_*
+// environment. Using it would read that plugin's config.toml as ours, write
+// our state files into its state directory, and take its invocation context,
+// whose pane and workspace ids are not necessarily where this command runs.
 //
 // $HERDR_PLUGIN_ID is the only variable that says whose the other three
 // are, so the test is that it MATCHES -- not merely that it does not
@@ -512,10 +512,8 @@ func loadMemory(stateDir string) (config.State, config.Projects) {
 // `PluginID != "" && PluginID != pluginID`, and the leak this command
 // actually meets does not carry one. Observed live, with the directories
 // pointing at another plugin: three of our state files written into its
-// state directory, its projects.json read back into a resolution and
-// reported truthfully as `"placement": "projects.json"`, and its (empty)
-// config.toml standing in for the user's own, which silently dropped
-// [agents.extra_args] and launched on the wrong model.
+// state directory, its projects.json read back into a resolution, and its
+// (empty) config.toml standing in for the user's own.
 //
 // Absent is not the same as matching, and treating it as ours costs
 // nothing to give up: herdr never produces that shape for a plugin it
@@ -524,46 +522,48 @@ func loadMemory(stateDir string) (config.State, config.Projects) {
 // callers, and both push HERDR_PLUGIN_ID in the same function
 // (https://github.com/herdrdev/herdr/blob/b1ff4582/src/app/api/plugins/panes.rs#L251
 // for a plugin pane, .../runtime.rs#L39 for an action, event or link
-// command). So "the directories are set" is evidence of nothing on its
-// own, and the id is what makes it evidence.
+// command).
 //
-// The one caller who has to change is the person following this project's
-// own advice: exporting the two directories by hand into a plain shell
-// (docs/create.md, docs/manual-smoke.md's Route B) now needs HERDR_PLUGIN_ID
-// beside them. Both messages below say so, because advice that does not
-// survive being followed is worse than none.
+// Both directories are required, not the config directory alone: with only
+// that one the remembered defaults are not read, and the create again
+// resolves from other inputs than the form (the coordinator of 2026-12-16
+// asked herdr for a state directory, got none, and created so). To run on
+// built-in defaults on purpose, point both at empty directories, with the
+// id.
 //
-// Silence in any case would be worse than a line on stderr: the whole
-// point of v2 spec §13 is that the command and the form produce the same
-// session, and one that quietly resolved from different inputs would
-// produce a different session with nothing anywhere saying why.
-func usablePluginEnv(env Env, stderr io.Writer) Env {
-	pluginEnvSet := env.ConfigDir != "" || env.StateDir != "" || env.ContextJSON != ""
-	if pluginEnvSet && env.PluginID != pluginID {
+// Finding the directories here instead was set aside: herdr has a command
+// for the config directory and none for the state directory, which it owns
+// and can move (spawn-skill spec §5).
+func refuseUnusablePluginEnv(env Env) error {
+	isAnyPluginVariableSet := env.ConfigDir != "" || env.StateDir != "" || env.ContextJSON != ""
+	if isAnyPluginVariableSet && env.PluginID != pluginID {
 		whose := fmt.Sprintf("belongs to plugin %q, not to %q", env.PluginID, pluginID)
 		if env.PluginID == "" {
-			whose = fmt.Sprintf("does not say whose it is -- HERDR_PLUGIN_ID is not set, so it is not demonstrably %q's", pluginID)
+			whose = fmt.Sprintf("does not say whose it is: HERDR_PLUGIN_ID is not set, so it is not demonstrably %q's", pluginID)
 		}
-		fmt.Fprintf(stderr,
-			"herdr-draft create: the HERDR_PLUGIN_* environment here %s -- ignoring it and resolving from built-in defaults; export HERDR_PLUGIN_ID=%s together with HERDR_PLUGIN_CONFIG_DIR=$(herdr plugin config-dir %s) and HERDR_PLUGIN_STATE_DIR to resolve exactly what the form resolves\n",
-			whose, pluginID, pluginID)
-		env.PluginID, env.ConfigDir, env.StateDir, env.ContextJSON = "", "", "", ""
-		return env
+		return fmt.Errorf("the HERDR_PLUGIN_* environment here %s, so it is not used, and your config.toml "+
+			"and remembered defaults cannot be read; nothing was created. %s", whose, pluginEnvRemedy)
 	}
 
-	var missing []string
+	var missingVariables, unreadSources []string
 	if env.ConfigDir == "" {
-		missing = append(missing, "HERDR_PLUGIN_CONFIG_DIR")
+		missingVariables = append(missingVariables, "HERDR_PLUGIN_CONFIG_DIR")
+		unreadSources = append(unreadSources, "config.toml")
 	}
 	if env.StateDir == "" {
-		missing = append(missing, "HERDR_PLUGIN_STATE_DIR")
+		missingVariables = append(missingVariables, "HERDR_PLUGIN_STATE_DIR")
+		unreadSources = append(unreadSources, "remembered defaults")
 	}
-	if len(missing) > 0 {
-		fmt.Fprintf(stderr,
-			"herdr-draft create: %s not set -- resolving without your config.toml and remembered defaults; export them, and HERDR_PLUGIN_ID=%s beside them (herdr plugin config-dir %s), to resolve exactly what the form resolves\n",
-			strings.Join(missing, " and "), pluginID, pluginID)
+	if len(missingVariables) == 0 {
+		return nil
 	}
-	return env
+	verb := "is"
+	if len(missingVariables) > 1 {
+		verb = "are"
+	}
+	const joiner = " and "
+	return fmt.Errorf("%s %s not set, so your %s cannot be read; nothing was created. %s",
+		strings.Join(missingVariables, joiner), verb, strings.Join(unreadSources, joiner), pluginEnvRemedy)
 }
 
 // projectMemoryKey mirrors internal/app's function of the same name: the

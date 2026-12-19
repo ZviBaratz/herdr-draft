@@ -806,6 +806,36 @@ Run from a plain shell inside a herdr pane there is no
 need it; a new space or a worktree needs neither. Require it lazily and name
 the missing variable exactly.
 
+> **Amended (2026-12-19; approved by the owner): a `create` runs with the
+> plugin's environment or not at all.** "The command and the form produce
+> the same session from the same inputs" holds only when the command can
+> read those inputs, and it reads `config.toml` and the remembered defaults
+> from `HERDR_PLUGIN_CONFIG_DIR` and `HERDR_PLUGIN_STATE_DIR`, which herdr
+> gives a plugin it launched and no ordinary pane. A create without them
+> used to say so in one line on stderr and go on from built-in defaults.
+> That was a different session in the two ways that cost most: a pinned
+> account launched through the built-in `clauth start`, whatever `[clauth]
+> launcher` said, and the folder-trust check, which `[clauth]
+> account_config_dir` switches on, did not run. Nine real creates ran that
+> way in the month before this amendment, eight of them a coordinator's
+> successor typed by hand, and two of their callers had filtered the line
+> out of what they read.
+>
+> A `create` is now refused, exit 2, before it reads or makes anything,
+> unless `HERDR_PLUGIN_ID` names this plugin and both directories are set.
+> A dry run is refused the same way. The refusal is one line: it names the
+> variables that are not set, or says the environment here is another
+> plugin's (#91's rule, which used to drop such an environment and go on),
+> and gives the three assignments. The context paragraph above is
+> untouched: `HERDR_PLUGIN_CONTEXT_JSON` stays optional. A create that is
+> meant to run on built-in defaults points both directories at empty ones,
+> with the id.
+>
+> Having `create` find the directories itself was set aside. herdr has a
+> command for the config directory and none for the state directory, which
+> it owns and can move, so the command would be guessing one of its two
+> inputs (the spawn-skill spec's §5).
+
 Progress to stderr, one line per step; result to stdout, or a single object
 with `--json`. Exit codes: 0 created, 1 failed after the topology was created
 (with `--on-failure` applied), 2 bad usage, 3 herdr unreachable. Never

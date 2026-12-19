@@ -74,10 +74,10 @@ export HERDR_PLUGIN_STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/herdr/plugi
 
 **Run that whole block as one command.** Your shell does not survive
 between tool calls — environment variables set in one call are gone by the
-next, even though the working directory persists. Exporting in one call and
-running the create in the next gets you exactly the failure the exports
-exist to prevent, quietly enough that you would report success. Every
-example further down is the last line of this block; keep them together.
+next, even though the working directory persists. Export in one call and
+run the create in the next, and that create is refused: exit 2, nothing
+made. Run it again with the block. Every example further down is the last
+line of this block; keep them together.
 
 `HERDR_PLUGIN_ID` is the load-bearing one. It is the only variable that
 says *whose* the other two directories are, and without it herdr-draft
@@ -85,18 +85,20 @@ refuses to trust them — a directory inherited from another plugin's pane
 would otherwise have that plugin's configuration read as this one's. A
 missing id and a wrong id are treated identically, on purpose.
 
-**What skipping it costs.** No `config.toml`, no `last-used.json`, no
-`projects.json`: no pinned account, no remembered placement for this
-project, no Linear key, no configured agent arguments or session options,
-no configured timeouts. The session is still made — from built-in defaults, which are
-almost certainly not what the user configured.
+**Without it the create is refused.** Exit 2, nothing on stdout, nothing
+made and no account pick spent, and a dry run is refused the same way.
+These directories hold the user's `config.toml`, `last-used.json` and
+`projects.json`. Without them a create would launch from built-in defaults:
+another launcher for a pinned account, no folder-trust check, no remembered
+placement, no configured agent arguments. It used to, behind a warning.
 
-You are told, on the first line of stderr, but the wording depends on which
+The refusal is one line on stderr, and its wording depends on which
 variables were wrong, so match on the shared part rather than on a whole
-sentence. The line begins `herdr-draft create:` and says it is **resolving
-from built-in defaults** or **resolving without your config.toml and
-remembered defaults**, then names what to export. If you see it, the
-session you just made ignored the user's configuration — say so.
+sentence. The line begins `herdr-draft create:`, says which variables are
+**not set**, or that the environment here **does not say whose it is** or
+**belongs to plugin** another one, and ends with the three assignments
+above. Run the same command again with the block: nothing was made, so
+there is nothing to clean up first.
 
 ## Precedence over herdr's own skill
 
