@@ -95,6 +95,33 @@ func unusablePluginEnvs() []unusablePluginEnv {
 			wantInRefusal: []string{"HERDR_PLUGIN_ID is not set", "does not say whose it is"},
 		},
 		{
+			// Either directory alone is an inherited environment. The rows
+			// above set both, so neither half of that test was held by
+			// itself: without this row and the next, a directory alone and
+			// no id could be reported as the OTHER directory being unset.
+			name: "the state directory of another plugin alone and no id",
+			arrange: func(t *testing.T, h *harness) []string {
+				clearAll(h)
+				foreignStateDir := t.TempDir()
+				h.env.StateDir = foreignStateDir
+				return []string{foreignStateDir}
+			},
+			wantInRefusal:     []string{"HERDR_PLUGIN_ID is not set", "does not say whose it is"},
+			unwantedInRefusal: []string{"HERDR_PLUGIN_CONFIG_DIR is not set"},
+		},
+		{
+			name: "the config directory of another plugin alone and no id",
+			arrange: func(t *testing.T, h *harness) []string {
+				clearAll(h)
+				foreignConfigDir := t.TempDir()
+				writeConfig(t, foreignConfigDir, foreignConfigTOML)
+				h.env.ConfigDir = foreignConfigDir
+				return nil
+			},
+			wantInRefusal:     []string{"HERDR_PLUGIN_ID is not set", "does not say whose it is"},
+			unwantedInRefusal: []string{"HERDR_PLUGIN_STATE_DIR is not set"},
+		},
+		{
 			name: "another plugin's id",
 			arrange: func(t *testing.T, h *harness) []string {
 				clearAll(h)
