@@ -74,10 +74,10 @@ export HERDR_PLUGIN_STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/herdr/plugi
 
 **Run that whole block as one command.** Your shell does not survive
 between tool calls — environment variables set in one call are gone by the
-next, even though the working directory persists. Exporting in one call and
-running the create in the next gets you exactly the failure the exports
-exist to prevent, quietly enough that you would report success. Every
-example further down is the last line of this block; keep them together.
+next, even though the working directory persists. Export in one call and
+run the create in the next, and that create is refused: exit 2, nothing
+made. Run it again with the block. Every example further down is the last
+line of this block; keep them together.
 
 `HERDR_PLUGIN_ID` is the load-bearing one. It is the only variable that
 says *whose* the other two directories are, and without it herdr-draft
