@@ -708,6 +708,31 @@ channel send.
 `--on-failure keep|clean`. Unset flags resolve through §10's resolver, so the
 command and the form produce the same session from the same inputs.
 
+> **Amended (2026-12-19; approved by the owner): `--branch` and `--base`
+> ask for a worktree.** The sentence above let the worktree toggle resolve
+> through §10 whenever neither `--worktree` nor `--no-worktree` was given,
+> whatever else the command line said. Where a tier had turned the worktree
+> off, a `--branch` or a `--base` was then dropped in silence: exit 0, and a
+> session on whatever its checkout had. Every tier that holds the toggle
+> could do it (`projects.json`, `.herdr-draft.toml`, `last-used.json`,
+> `config.toml`), and every create rewrites `last-used.json`.
+>
+> Either flag, given with neither worktree flag, now turns the worktree on
+> over every tier, and `--json` gives the worktree's provenance as `flag`.
+> This is the form's own rule. Its branch input and its base list are
+> reached only with the worktree on, so turning it on is the only way a
+> person gets either, and "the same session from the same inputs" has a
+> `--branch` mean what typing a branch means.
+> `TestFormAndCommandAgreeWhenABranchOrBaseAsksForAWorktree` drives both.
+> Refusing instead, and naming the tier, was set aside: the same command
+> line would be accepted or refused by what the last create anywhere had
+> remembered.
+>
+> Two refusals follow from it (exit 2). Outside a git repository no worktree
+> can be made, and the refusal names the flag and the directory. Beside
+> `--no-worktree`, `--base` is refused as `--branch` already was, since each
+> asks for what that flag declines; it used to be accepted and dropped.
+
 > **Extended, reap spec (2026-09-17).** `--reap` / `--no-reap` (that
 > document's §7).
 

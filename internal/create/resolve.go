@@ -586,7 +586,9 @@ func projectMemoryKey(projectDir, repoRoot string) string {
 // otherwise the resolver's answer applies, in the same shape the form
 // would have applied it (a worktree only where one is possible, a
 // placement that only applies without one -- placement spec §14 -- an
-// agent kind falling through to the first favorite).
+// agent kind falling through to the first favorite). The worktree toggle
+// has one more source: --branch or --base given without it asks for a
+// worktree, as turning the toggle on is the form's only way to either.
 func buildInput(req request, t tiers, res defaults.Resolved, kinds []string, issue *linear.Issue, prompt explicitPrompt, hctx herdrc.Context, deps Deps, on machine.Choice) (plan.Input, map[string]string, error) {
 	prov := provenanceOf(res)
 
@@ -667,9 +669,29 @@ func buildInput(req request, t tiers, res defaults.Resolved, kinds []string, iss
 	// it with a message naming the directory, which is a better answer to
 	// "create a worktree here" than silently not creating one.
 	useWorktree := res.UseWorktree && t.isGitRepo
-	if req.worktree != nil {
+	// worktreeFrom is what decided the toggle, for refuseWorktreePlacement
+	// to name: the tier, the worktree flag, or the flag that asked for one.
+	worktreeFrom := prov[defaults.FieldWorktree]
+	worktreeAsker := req.flagAskingForWorktree()
+	switch {
+	case req.worktree != nil:
 		useWorktree = *req.worktree
 		prov[defaults.FieldWorktree] = provenanceFlag
+		worktreeFrom = provenanceFlag
+	case worktreeAsker != "":
+		// --branch or --base given with neither worktree flag asks for a
+		// worktree over every default (v2 spec §13, amended 2026-12-19). A
+		// default that had turned it off used to win, and the branch or
+		// base was dropped in silence. Outside a repository there is none to
+		// make, and the refusal names the flag: a caller who never typed
+		// --worktree could not read plan.Build's "worktree creation
+		// requires a git repository" as being about this command line.
+		if !t.isGitRepo {
+			return plan.Input{}, nil, fmt.Errorf("%s asks for a worktree, and %s is not a git repository: leave %s off to start a session there", worktreeAsker, t.projectDir, worktreeAsker)
+		}
+		useWorktree = true
+		prov[defaults.FieldWorktree] = provenanceFlag
+		worktreeFrom = worktreeAsker
 	}
 
 	// A branch git cannot hold, refused as the form's submit refuses it
@@ -735,7 +757,7 @@ func buildInput(req request, t tiers, res defaults.Resolved, kinds []string, iss
 		}
 	}
 	if useWorktree {
-		if err := refuseWorktreePlacement(req, placement, prov[defaults.FieldWorktree]); err != nil {
+		if err := refuseWorktreePlacement(req, placement, worktreeFrom); err != nil {
 			return plan.Input{}, nil, err
 		}
 	}
@@ -840,10 +862,12 @@ func buildInput(req request, t tiers, res defaults.Resolved, kinds []string, iss
 // been through app.SettleBase, so the only one that can fail here is one the
 // caller named -- or HEAD itself, in a repository with no commit yet.
 //
-// --base is asked about only where a worktree will use it: in a repository,
-// with a worktree. Nothing else reads it, a session without a worktree was
-// always created whatever --base said, and a non-git --worktree has a better
-// reason to be refused, which plan.Build gives.
+// A base is asked about only where a worktree will use it: in a repository,
+// with a worktree. Nothing else reads it. An explicit --base always has one,
+// since it asks for the worktree itself (buildInput) and is refused beside
+// --no-worktree (parseArgs), so the base a session with no worktree carries
+// is a tier's, which this function leaves alone. A non-git --worktree has a
+// better reason to be refused, which plan.Build gives.
 //
 // From a lane, Linked is the primary checkout herdr will accept as the
 // source, and the commit the base names IN the linked checkout -- HEAD's when
@@ -1465,15 +1489,20 @@ func requireContext(hctx herdrc.Context, in plan.Input) error {
 // or a non-new-space --placement under a worktree, and the remedy. Where the
 // worktree came from is part of the sentence when it was not the flag,
 // because a caller who never typed --worktree cannot otherwise tell why a
-// placement they did type is being refused.
+// placement they did type is being refused. worktreeFrom is that source: a
+// tier's name, provenanceFlag for --worktree itself, or the flag that asked
+// for the worktree (--branch, --base). That flag is refused beside
+// --no-worktree too, so the remedy names it as well.
 func refuseWorktreePlacement(req request, placement plan.Placement, worktreeFrom string) error {
 	why := "a worktree session runs in the worktree's own space, which herdr groups under the repository's"
-	if worktreeFrom != provenanceFlag {
-		from := worktreeFrom
-		if from == defaults.TierBuiltin.String() {
-			from = "the built-in default"
-		}
-		why += " -- and the worktree is on here from " + from
+	switch worktreeFrom {
+	case provenanceFlag:
+	case branchFlag, baseFlag:
+		why += " -- and the worktree is on here from " + worktreeFrom + ", which does not go with --no-worktree: leave " + worktreeFrom + " off as well"
+	case defaults.TierBuiltin.String():
+		why += " -- and the worktree is on here from the built-in default"
+	default:
+		why += " -- and the worktree is on here from " + worktreeFrom
 	}
 	switch {
 	case req.set["workspace"]:

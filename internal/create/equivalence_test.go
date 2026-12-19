@@ -1210,10 +1210,10 @@ favorites = ["claude", "codex"]
 		stateDir:    stateDir,
 		contextJSON: `{"workspace_id":"wS0","tab_id":"tT0","focused_pane_id":"pP0"}`,
 		projectDir:  "/projects/thing",
-		repoConfig:  func(string) config.RepoConfig { return config.RepoConfig{DefaultBase: "release"} },
+		repoConfig:  func(string) config.RepoConfig { return config.RepoConfig{} },
 		args: []string{
 			"--title", "t", "--no-worktree", "--placement", "split-here",
-			"--agent", "codex", "--base", "main",
+			"--agent", "codex",
 		},
 	})
 
@@ -1226,22 +1226,23 @@ favorites = ["claude", "codex"]
 	if in.AgentKind != "codex" {
 		t.Errorf("AgentKind = %q, want --agent codex to win over last-used.json", in.AgentKind)
 	}
-	if in.BaseRef != "main" {
-		t.Errorf("BaseRef = %q, want --base main to win over the repo's default_base", in.BaseRef)
-	}
 
-	// --branch goes with a worktree alone (--no-worktree beside it is
-	// refused), so its half runs as a second command, with --worktree.
+	// --branch and --base go with a worktree alone (--no-worktree beside
+	// either is refused), so their half runs as a second command, with
+	// --worktree, over the same repository default_base.
 	withWorktree := commandPlanInput(t, commandCase{
 		configDir:   configDir,
 		stateDir:    stateDir,
 		contextJSON: `{"workspace_id":"wS0","tab_id":"tT0","focused_pane_id":"pP0"}`,
 		projectDir:  "/projects/thing",
-		repoConfig:  func(string) config.RepoConfig { return config.RepoConfig{} },
-		args:        []string{"--title", "t", "--worktree", "--branch", "explicit-branch"},
+		repoConfig:  func(string) config.RepoConfig { return config.RepoConfig{DefaultBase: "release"} },
+		args:        []string{"--title", "t", "--worktree", "--branch", "explicit-branch", "--base", "main"},
 	})
 	if withWorktree.Branch != "explicit-branch" {
 		t.Errorf("Branch = %q, want --branch to win over the title derivation", withWorktree.Branch)
+	}
+	if withWorktree.BaseRef != "main" {
+		t.Errorf("BaseRef = %q, want --base main to win over the repo's default_base", withWorktree.BaseRef)
 	}
 }
 

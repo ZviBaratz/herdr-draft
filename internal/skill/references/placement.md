@@ -37,9 +37,12 @@ you are doing right now.
 - `--branch NAME` names the branch. Left off, it is derived from the title.
   Where the repository has its own rule for branch names (its `CLAUDE.md`
   or contributing guide says), pass a name that follows it.
-  With a worktree, a name git cannot use as a branch, or one with
+  A name git cannot use as a branch, or one with
   whitespace at either end, is refused with exit 2 and nothing created. So
   is an empty `--branch`: leave the flag off instead.
+- `--branch` and `--base` each ask for a worktree. Given with neither
+  `--worktree` nor `--no-worktree`, the session gets one whatever a default
+  says.
 - `--base REF` is what the branch is cut from. Left off it resolves like
   every other unset value — usually `HEAD`, which is *your current commit*
   on this machine (on another one it is origin's default branch: see
@@ -53,7 +56,7 @@ you are doing right now.
   A local base that is behind the branch it tracks, as of the last
   fetch, gets a `herdr-draft create:` line on stderr saying how far behind,
   and is used anyway. `--base HEAD` is your current commit whatever a
-  default says, on this machine. With a worktree, a `--base` that names no commit is
+  default says, on this machine. A `--base` that names no commit is
   refused with exit 2 and nothing created. A remembered or configured one
   that names no commit is dropped for `HEAD`, with a `herdr-draft create:`
   line on stderr saying so. A branch cut from a remote's (`origin/main`)
@@ -86,6 +89,8 @@ branch that is already there. No flag of `create` checks one out:
   here or on a remote as of the last fetch.
 - `--no-worktree --branch NAME` is refused with exit 2 whatever NAME is:
   without a worktree there is no branch for `--branch` to name.
+- `--branch NAME` with neither worktree flag asks for a worktree, so it is
+  refused as `--worktree --branch NAME` is when the branch exists.
 - `--worktree --base NAME` cuts a new branch from it. That is right for work
   stacked on top of the branch, and wrong for work on the branch itself.
 

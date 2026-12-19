@@ -72,6 +72,14 @@ func dryRunReport(t *testing.T, h *harness, args ...string) jsonReport {
 	return decodeReport(t, h.stdout.String())
 }
 
+// refusalLine is the line a refused create says why on: the first of stderr.
+// A malformed command line gets the whole usage after it, which names every
+// flag, so a test of what a refusal names reads this line and no further.
+func refusalLine(h *harness) string {
+	line, _, _ := strings.Cut(h.stderr.String(), "\n")
+	return line
+}
+
 // TestBranchOrBaseAsksForAWorktreeOverEveryDefault: under each default that
 // turns the worktree off, --branch alone and --base alone still get the
 // worktree they describe, and --json says a flag decided it.
@@ -209,8 +217,8 @@ func TestExitTwo_BaseWithoutAWorktree(t *testing.T) {
 				t.Errorf("the refused pair reached herdr: %v", h.runner.calls)
 			}
 			for _, flagName := range []string{"--base", "--no-worktree"} {
-				if !strings.Contains(h.stderr.String(), flagName) {
-					t.Errorf("stderr = %q, want it to name %s", h.stderr, flagName)
+				if !strings.Contains(refusalLine(h), flagName) {
+					t.Errorf("the refusal is %q, want it to name %s", refusalLine(h), flagName)
 				}
 			}
 		})

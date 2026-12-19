@@ -3328,15 +3328,27 @@ func TestCreateRefusesAWorktreeOnAnExistingBranch(t *testing.T) {
 
 // The branch only matters when a worktree would create it: without one no
 // branch is made at all, which is the same condition the form's check has.
-// The worktree is off by config.toml's default here, since an explicit
-// --no-worktree beside --branch is refused before any of this
-// (TestExitTwo_BranchWithoutAWorktree).
+// The name is the one derived from the title. A --branch cannot be the
+// subject any more: it asks for a worktree itself
+// (TestBranchAloneOnABranchThatExistsIsRefused), and beside --no-worktree
+// it is refused before any of this (TestExitTwo_BranchWithoutAWorktree).
 func TestCreateIgnoresAnExistingBranchWithoutAWorktree(t *testing.T) {
-	h := newHarness(t)
-	writeConfig(t, h.env.ConfigDir, worktreeOffByDefault)
-	h.git.branches = map[string]bool{"feature/login": true}
+	const derivedBranch = "zvi/fix-login"
+	harnessWhereTheDerivedBranchExists := func() *harness {
+		h := newHarness(t)
+		writeConfig(t, h.env.ConfigDir, "branch_prefix = \"zvi/\"\n")
+		h.git.branches = map[string]bool{derivedBranch: true}
+		return h
+	}
 
-	if code := h.run("--title", "fix login", "--branch", "feature/login"); code != ExitOK {
+	// The guard on the premise: with a worktree, this very name is refused.
+	h := harnessWhereTheDerivedBranchExists()
+	if code := h.run("--title", "fix login", "--worktree"); code != ExitUsage || !strings.Contains(h.stderr.String(), derivedBranch) {
+		t.Fatalf("test setup: with a worktree, exit = %d, want %d naming %s\nstderr: %s", code, ExitUsage, derivedBranch, h.stderr)
+	}
+
+	h = harnessWhereTheDerivedBranchExists()
+	if code := h.run("--title", "fix login", "--no-worktree"); code != ExitOK {
 		t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitOK, h.stderr)
 	}
 }
@@ -3441,13 +3453,17 @@ func TestCreateRefusesAnIssueBranchGitCannotHold(t *testing.T) {
 }
 
 // Without a worktree no branch is made, so there is nothing to refuse: the
-// condition the duplicate check has, and the form's (#199). Off by default,
-// for TestCreateIgnoresAnExistingBranchWithoutAWorktree's reason.
+// condition the duplicate check has, and the form's (#199). The name is the
+// issue's, the one TestCreateRefusesAnIssueBranchGitCannotHold shows refused
+// with a worktree: a --branch asks for a worktree itself, for
+// TestCreateIgnoresAnExistingBranchWithoutAWorktree's reason.
 func TestCreateIgnoresAnInvalidBranchWithoutAWorktree(t *testing.T) {
 	h := newHarness(t)
-	writeConfig(t, h.env.ConfigDir, worktreeOffByDefault)
+	h.deps.Linear = &fakeLinear{issues: []linear.Issue{{
+		Identifier: "LIN-42", Title: "Fix login redirect loop", BranchName: "zvi/old ",
+	}}}
 
-	if code := h.run("--title", "fix login", "--branch", "zvi/a b"); code != ExitOK {
+	if code := h.run("--issue", "lin-42", "--no-worktree"); code != ExitOK {
 		t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitOK, h.stderr)
 	}
 }
@@ -3516,15 +3532,22 @@ func TestCreateRefusesAnEmptyBranch(t *testing.T) {
 	}
 }
 
-// Without a worktree an empty --branch names nothing that would be made, so
-// it is not refused -- the rule every other branch refusal follows. Off by
-// default, for TestCreateIgnoresAnExistingBranchWithoutAWorktree's reason.
-func TestCreateIgnoresAnEmptyBranchWithoutAWorktree(t *testing.T) {
+// An empty --branch asks for a worktree as any --branch does, so a default
+// that turns the worktree off does not excuse it: it is refused as it is
+// beside --worktree. It used to pass here, dropped along with the worktree
+// it should have named a branch for.
+func TestCreateRefusesAnEmptyBranchWhereADefaultTurnsTheWorktreeOff(t *testing.T) {
 	h := newHarness(t)
 	writeConfig(t, h.env.ConfigDir, worktreeOffByDefault)
 
-	if code := h.run("--title", "fix login", "--branch", ""); code != ExitOK {
-		t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitOK, h.stderr)
+	if code := h.run("--title", "fix login", "--branch", ""); code != ExitUsage {
+		t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitUsage, h.stderr)
+	}
+	if !strings.Contains(h.stderr.String(), "--branch is empty") {
+		t.Errorf("stderr should say the branch is empty:\n%s", h.stderr)
+	}
+	if h.createdAnything() {
+		t.Fatalf("a refused create must create nothing, got %v", h.runner.calls)
 	}
 }
 
