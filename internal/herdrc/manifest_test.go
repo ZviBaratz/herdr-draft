@@ -37,16 +37,14 @@ func readManifest(t *testing.T) manifest {
 // TestPluginIDMatchesManifest makes PluginID's "keep it byte-identical to
 // herdr-plugin.toml's id" a check rather than a request.
 //
-// The drift it guards is silent in the worst way. usablePluginEnv compares
-// $HERDR_PLUGIN_ID -- which herdr sets from the MANIFEST -- against this
-// constant, and treats a mismatch as "this environment belongs to some
-// other plugin". So renaming the plugin in the manifest without renaming
-// the constant makes `create`, running inside its own plugin's pane,
-// decide the environment is a stranger's: it drops the config dir, the
-// state dir and the invocation context, prints a line about a foreign
-// plugin naming itself on both sides, and resolves from built-in defaults.
-// The session still gets created, just not the one the form would have
-// built -- which is precisely the equivalence v2 spec §13 exists to hold.
+// The drift it guards breaks every create at once.
+// refuseUnusablePluginEnv compares $HERDR_PLUGIN_ID -- which herdr sets
+// from the MANIFEST -- against this constant, and treats a mismatch as
+// "this environment belongs to some other plugin". So renaming the plugin
+// in the manifest without renaming the constant makes `create`, running
+// with its own plugin's environment, decide the environment is a
+// stranger's, and refuse with a line about a foreign plugin naming itself
+// on both sides.
 func TestPluginIDMatchesManifest(t *testing.T) {
 	m := readManifest(t)
 	if m.ID == "" {
@@ -54,7 +52,7 @@ func TestPluginIDMatchesManifest(t *testing.T) {
 	}
 	if m.ID != PluginID {
 		t.Errorf("herdr-plugin.toml id = %q, PluginID = %q; they must match exactly -- "+
-			"usablePluginEnv compares $HERDR_PLUGIN_ID against PluginID, so a drift makes "+
+			"refuseUnusablePluginEnv compares $HERDR_PLUGIN_ID against PluginID, so a drift makes "+
 			"`create` mistake its own plugin environment for another plugin's", m.ID, PluginID)
 	}
 }

@@ -144,7 +144,8 @@ type Env struct {
 	// shell started inside such a plugin's pane can inherit the set --
 	// without reliably inheriting the id. So the three are used only when
 	// this MATCHES: an absent id is not a matching one (#91). See
-	// usablePluginEnv, which is why this is read at all.
+	// refuseUnusablePluginEnv, which is why this is read at all, and which
+	// refuses a create whose three are missing or another plugin's.
 	PluginID string
 	// WorkspaceID/TabID/PaneID are $HERDR_WORKSPACE_ID/$HERDR_TAB_ID/
 	// $HERDR_PANE_ID.

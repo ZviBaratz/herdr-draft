@@ -124,10 +124,11 @@ func TestWorker_RefusesARequestItCannotMark(t *testing.T) {
 			want:    "HERDR_PANE_ID",
 		},
 		// A different fault with a different remedy: the user may well have
-		// a mark_cmd, and it is the exports that are missing.
+		// a mark_cmd, and it is the exports that are missing. The create is
+		// refused for them before --worker is looked at.
 		"config.toml was never read": {
 			prepare: func(h *harness) { h.env.ConfigDir = "" },
-			want:    "config.toml was not read",
+			want:    "HERDR_PLUGIN_CONFIG_DIR is not set",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

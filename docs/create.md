@@ -51,8 +51,24 @@ herdr-draft create --title "design the cache" --dry-run --json
 
 herdr gives a plugin it launches two directories, `HERDR_PLUGIN_CONFIG_DIR`
 and `HERDR_PLUGIN_STATE_DIR`, but does not put them in ordinary panes.
-Without them, `create` cannot see your `config.toml` or your remembered
-choices, resolves from built-in defaults instead, and says so on stderr.
+Without them `create` cannot see your `config.toml` or your remembered
+choices, so it is refused, with exit 2 and nothing made, and a dry run is
+refused the same way:
+
+```text
+herdr-draft create: HERDR_PLUGIN_CONFIG_DIR and HERDR_PLUGIN_STATE_DIR are not
+set, so your config.toml and remembered defaults cannot be read; nothing was
+created. Run it with the plugin's environment in the same command:
+HERDR_PLUGIN_ID="zvibaratz.draft"
+HERDR_PLUGIN_CONFIG_DIR="$(herdr plugin config-dir zvibaratz.draft)"
+HERDR_PLUGIN_STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/herdr/plugins/zvibaratz.draft"
+(docs/create.md, "Export the plugin environment")
+```
+
+It used to go on from built-in defaults behind a warning. That started a
+pinned account through the built-in `clauth start` whatever your
+`[clauth] launcher` said, and skipped
+[the folder-trust check](#the-folder-trust-check).
 
 Set them for `herdr-draft` alone rather than exporting them from your shell's
 startup file. Other plugins read the same variable names, so a global export
@@ -79,9 +95,12 @@ An agent that runs `create` does not read this page; the
 `HERDR_PLUGIN_ID` says whose the other variables are. A shell started inside
 another plugin's pane can inherit that plugin's `HERDR_PLUGIN_*` variables,
 so `create` uses them only when the id is `zvibaratz.draft`. With a
-different id, or none, it ignores all of them, rather than read another
-plugin's configuration or write into its state, and tells you what to
-export.
+different id, or none, it is refused the same way, rather than read another
+plugin's configuration or write into its state, and the line says whose
+the environment is.
+
+All three are needed. To run on built-in defaults on purpose, point the two
+directories at empty ones, with the id.
 
 ## Flags
 

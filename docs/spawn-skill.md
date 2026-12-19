@@ -48,8 +48,8 @@ whose directory disagrees, and it says nothing when that happens.
 
 The skill is written for the agent, not for you. It covers:
 
-- the `HERDR_PLUGIN_*` exports `create` needs, and what resolving without
-  them costs (see [Export the plugin environment](create.md#export-the-plugin-environment));
+- the `HERDR_PLUGIN_*` exports `create` needs, and that a create without
+  them is refused (see [Export the plugin environment](create.md#export-the-plugin-environment));
 - whether the new session gets a worktree, and what does not travel into one;
 - naming a session: its title's first word is its workstream's tag, which
   herdr's search finds;

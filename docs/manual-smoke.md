@@ -781,6 +781,10 @@ unset HERDR_WORKSPACE_ID HERDR_TAB_ID HERDR_PANE_ID
 export HERDR_BIN_PATH=/nonexistent/herdr
 ```
 
+Keep the plugin's three variables exported for the table: without them every
+`create` probe in it is refused for those instead, before the fault the row
+is about.
+
 | Probe | Expected |
 |---|---|
 | `herdr-draft create --no-worktree` | `a title is required: pass --title, or --issue to take one from Linear` → **exit 2** |
@@ -804,14 +808,15 @@ expires first lets the create proceed, and without `--dry-run` that makes a
 real session.
 
 Also confirm, with `HERDR_PLUGIN_CONFIG_DIR` / `HERDR_PLUGIN_STATE_DIR`
-unset, that the first stderr line is the warning that `create` is resolving
-without your config and remembered defaults. A headless caller that silently
-resolved from built-in defaults would be the worst failure mode this command
-has.
+unset, that the create **exits 2** with nothing on stdout, and that its one
+stderr line says both are not set and gives the three assignments. A
+headless caller that resolved from built-in defaults, as this command did
+until 2026-12-19, would be the worst failure mode it has.
 
 Then the other half of that guard (#91), which is worth a live check because
 it is the one that used to lose data: export the two directories **without**
-`HERDR_PLUGIN_ID` and confirm the first stderr line refuses them by name —
+`HERDR_PLUGIN_ID` and confirm the create **exits 2**, that its line refuses
+them by name —
 `HERDR_PLUGIN_ID is not set, so it is not demonstrably "zvibaratz.draft"'s`
 — and that the run leaves *nothing* behind in the directory it was pointed
 at. Point it at a scratch directory rather than another plugin's, and check
@@ -821,6 +826,7 @@ it is still empty afterwards:
 scratch="$(mktemp -d)"
 env -u HERDR_PLUGIN_ID HERDR_PLUGIN_CONFIG_DIR="$scratch" HERDR_PLUGIN_STATE_DIR="$scratch" \
     herdr-draft create --title "id guard" --no-worktree --placement new-space --json
+echo "exit $?"     # must print 2
 ls -A "$scratch"   # must print nothing
 ```
 
@@ -1567,9 +1573,10 @@ prevent it.
 Exports in a separate call do not count and are the failure to look for:
 Claude Code's Bash tool keeps the working directory between calls but not
 environment variables, so an agent that exports in one call and creates in
-the next resolves from built-in defaults while looking like it did
-everything right. The tell is on `create`'s first stderr line. That window
-is the whole reason the skill's second section says "in the same command".
+the next is refused, exit 2, and has to run it again. Until 2026-12-19 such
+a create went on from built-in defaults while looking like it did everything
+right. That window is the whole reason the skill's second section says "in
+the same command".
 
 **Step 4 — the session's options (#209).** In the same kind of fresh
 session, ask for two handoffs. First, one whose shape is obvious: a

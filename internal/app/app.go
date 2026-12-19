@@ -608,10 +608,10 @@ func Bootstrap(env Env, runner herdrc.Runner, clauthSrc clauthSource, gitSrc git
 // it wanted, and does not say what to run instead. The word "plugin" is
 // the only clue.
 //
-// The headless verb already had the better instinct -- usablePluginEnv's
-// stderr lines name the variable, name the command that sets it, and say
-// what is lost without it -- so these follow its example rather than
-// inventing a style. Each names what was wrong, then what to do.
+// The headless verb already had the better instinct --
+// refuseUnusablePluginEnv's refusals name the variable, name the command
+// that sets it, and say what cannot be read without it -- so these follow
+// its example rather than inventing a style. Each names what was wrong, then what to do.
 
 // refusalContext explains an unusable $HERDR_PLUGIN_CONTEXT_JSON.
 //

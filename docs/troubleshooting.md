@@ -79,11 +79,12 @@ current binary in the same command:
 HERDR_BIN_PATH="$(command -v herdr)" herdr-draft create --title "..."
 ```
 
-### `create` ignores my configuration
+### `create` is refused: the plugin's variables are not set
 
 `create` needs the plugin's config and state directories, which herdr does
-not put in ordinary panes. Without them it resolves from built-in defaults
-and says so on stderr. Export them as shown in
+not put in ordinary panes. Without them, or with another plugin's, it exits
+2 and makes nothing. The line on stderr gives the three assignments; set
+them as shown in
 [Export the plugin environment](create.md#export-the-plugin-environment).
 
 ### A row shows a value you did not choose

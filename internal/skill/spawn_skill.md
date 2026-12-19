@@ -42,9 +42,8 @@ export HERDR_PLUGIN_STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/herdr/plugi
 ```
 
 **Run the whole block as one command, every time**, dry runs included.
-Without the exports the user's configuration is not read, and stderr says
-`resolving from built-in defaults` or `resolving without your config.toml`:
-fix it, or say so (`skill setup`).
+Without the exports the create is refused, exit 2, with nothing made: its
+line on stderr ends with these three assignments (`skill setup`).
 
 ## 3. What the session starts from
 
