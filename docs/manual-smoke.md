@@ -782,8 +782,9 @@ export HERDR_BIN_PATH=/nonexistent/herdr
 ```
 
 Keep the plugin's three variables exported for the table: without them every
-`create` probe in it is refused for those instead, before the fault the row
-is about.
+`create` probe in it past the command line's own parse is refused for those
+instead, before the fault the row is about. (The unknown `--placement` is a
+parse error, so it prints the same either way.)
 
 | Probe | Expected |
 |---|---|
