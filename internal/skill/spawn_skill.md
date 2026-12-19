@@ -160,8 +160,7 @@ path, and what it misses.
   `plan`-mode session, and your own successor. Handing over while workers
   run, name their panes and yours in the handoff, and say they are
   the successor's now. If it is refused for want of a `[worker] mark_cmd`,
-  drop the flag and carry on; if it says config.toml was not read,
-  section 2's exports are missing.
+  drop the flag and carry on.
 - `--reap` lets pane-reaper close the finished pane. Pass it when
   `herdr plugin list` shows `pane-reaper` enabled and nobody will write to
   the session again, only read its saved result; never an orchestrator, a
