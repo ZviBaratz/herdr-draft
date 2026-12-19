@@ -310,7 +310,9 @@ popup does, so the popup's next open defaults to it too.
 a worktree branch that already exists, a title an open space already
 carries, a branch name git cannot use, an empty `--branch`, a `--branch`
 or a `--base` beside `--no-worktree` or outside a git repository (no flag
-checks a branch out, and both describe a worktree), and a pinned
+checks a branch out, and both describe a worktree), either one beside
+`--workspace` or a `--placement` other than `new-space` (the worktree
+they ask for has its own space: [Placement](#placement)), and a pinned
 account whose credential clauth reports as revoked. Keys a repository's
 `.herdr-draft.toml` is not allowed to set are listed on stderr.
 

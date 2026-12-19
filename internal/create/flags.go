@@ -64,7 +64,7 @@ type request struct {
 
 	// worktree is the --worktree/--no-worktree pair as one tri-state: nil
 	// when neither was given, so v2 spec §10's resolved default stands --
-	// unless --branch or --base asks for a worktree (flagAskingForWorktree).
+	// unless --branch or --base asks for a worktree (flagsAskingForWorktree).
 	worktree *bool
 
 	// reap is --reap/--no-reap as one tri-state, the worktree pair's shape
@@ -113,20 +113,42 @@ const (
 	baseFlag   = "--base"
 )
 
-// flagAskingForWorktree names the flag that asks for a worktree where
-// neither --worktree nor --no-worktree was given, or "" when none does.
+// worktreeAskers is the flags on one command line that ask for a worktree,
+// --branch before --base however they were ordered there. A refusal names
+// every one of them: told to leave off one of two, the caller would meet
+// the other's refusal next.
+type worktreeAskers []string
+
+// flagsAskingForWorktree lists the flags that ask for a worktree where
+// neither --worktree nor --no-worktree was given; empty when none does.
 // --branch names a worktree's branch and --base the commit one is cut from,
 // so either is a request for one over every default (v2 spec §13, amended
 // 2026-12-19): the form reaches its branch input and its base list only
-// with the worktree on. --branch is named first when both were given.
-func (r request) flagAskingForWorktree() string {
-	switch {
-	case r.set["branch"]:
-		return branchFlag
-	case r.set["base"]:
-		return baseFlag
+// with the worktree on.
+func (r request) flagsAskingForWorktree() worktreeAskers {
+	var askers worktreeAskers
+	if r.set["branch"] {
+		askers = append(askers, branchFlag)
 	}
-	return ""
+	if r.set["base"] {
+		askers = append(askers, baseFlag)
+	}
+	return askers
+}
+
+// String names the flags as a sentence does: "--branch", "--base" or
+// "--branch and --base".
+func (askers worktreeAskers) String() string {
+	return strings.Join(askers, " and ")
+}
+
+// verbFor picks the form of a verb that agrees with how many flags ask:
+// "--branch asks", "--branch and --base ask".
+func (askers worktreeAskers) verbFor(oneFlag, severalFlags string) string {
+	if len(askers) > 1 {
+		return severalFlags
+	}
+	return oneFlag
 }
 
 // exceptionNames is --accept's value: the names of the spawn policy's

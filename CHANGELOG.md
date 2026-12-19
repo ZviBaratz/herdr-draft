@@ -222,8 +222,12 @@ for why a heading here may read `unreleased`.
   was enough. Outside a git repository, where no worktree can be made, the
   create is refused (exit 2), naming the flag and the directory. `--base`
   beside `--no-worktree` is refused (exit 2) as `--branch` is: it used to be
-  accepted and dropped. The form is unchanged: its branch and base can only
-  be reached with the worktree on.
+  accepted and dropped. So is either flag beside `--workspace`, or beside a
+  `--placement` other than `new-space`, which a worktree session cannot
+  have: where a default had the worktree off, that create used to go
+  through, in a tab or a split, without the branch or base. The refusal
+  names every flag to leave off. The form is unchanged: its branch and base
+  can only be reached with the worktree on.
 
 - **The `/spawn` skill asks only when a class does not decide.** An agent
   handing work off names the class of work, dry-runs `create --class` once
