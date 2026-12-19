@@ -72,21 +72,31 @@ func TestBaseBehind_ARememberedBaseSaysSo(t *testing.T) {
 // say about is asked about and prints nothing, and a run with no base or
 // no worktree does not ask at all -- main is behind in every case, so a
 // question asked where it should not be would print.
+//
+// The base of the run with no worktree is a remembered one, the base
+// TestBaseBehind_ARememberedBaseSaysSo shows asked about with a worktree:
+// --base beside --no-worktree is refused (TestExitTwo_BaseWithoutAWorktree).
 func TestBaseBehind_NothingToSayPrintsNothing(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		args []string
-		ask  bool
+		// remembered is a base projects.json holds for the project, "" for
+		// none.
+		remembered string
+		ask        bool
 	}{
-		{"a remote-tracking base", []string{"--worktree", "--base", "origin/develop"}, true},
-		{"a branch with nothing behind", []string{"--worktree", "--base", "dev"}, true},
-		{"a commit spelled from HEAD", []string{"--worktree", "--base", "HEAD~1"}, true},
-		{"no base", []string{"--worktree"}, false},
-		{"HEAD", []string{"--worktree", "--base", "HEAD"}, false},
-		{"no worktree", []string{"--no-worktree", "--base", "main"}, false},
+		{name: "a remote-tracking base", args: []string{"--worktree", "--base", "origin/develop"}, ask: true},
+		{name: "a branch with nothing behind", args: []string{"--worktree", "--base", "dev"}, ask: true},
+		{name: "a commit spelled from HEAD", args: []string{"--worktree", "--base", "HEAD~1"}, ask: true},
+		{name: "no base", args: []string{"--worktree"}},
+		{name: "HEAD", args: []string{"--worktree", "--base", "HEAD"}},
+		{name: "no worktree", args: []string{"--no-worktree"}, remembered: "main"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := behindHarness(t)
+			if tc.remembered != "" {
+				rememberBase(t, h, tc.remembered)
+			}
 			if code := h.run(append([]string{"--title", "t"}, tc.args...)...); code != ExitOK {
 				t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitOK, h.stderr)
 			}

@@ -63,7 +63,8 @@ type request struct {
 	dryRun bool
 
 	// worktree is the --worktree/--no-worktree pair as one tri-state: nil
-	// when neither was given, so v2 spec §10's resolved default stands.
+	// when neither was given, so v2 spec §10's resolved default stands --
+	// unless --branch or --base asks for a worktree (flagsAskingForWorktree).
 	worktree *bool
 
 	// reap is --reap/--no-reap as one tri-state, the worktree pair's shape
@@ -103,6 +104,51 @@ type request struct {
 	options map[string]*string
 
 	set map[string]bool
+}
+
+// The two flags that describe a worktree and nothing else, as written on
+// the command line.
+const (
+	branchFlag = "--branch"
+	baseFlag   = "--base"
+)
+
+// worktreeAskers is the flags on one command line that ask for a worktree,
+// --branch before --base however they were ordered there. A refusal names
+// every one of them: told to leave off one of two, the caller would meet
+// the other's refusal next.
+type worktreeAskers []string
+
+// flagsAskingForWorktree lists the flags that ask for a worktree where
+// neither --worktree nor --no-worktree was given; empty when none does.
+// --branch names a worktree's branch and --base the commit one is cut from,
+// so either is a request for one over every default (v2 spec §13, amended
+// 2026-12-19): the form reaches its branch input and its base list only
+// with the worktree on.
+func (r request) flagsAskingForWorktree() worktreeAskers {
+	var askers worktreeAskers
+	if r.set["branch"] {
+		askers = append(askers, branchFlag)
+	}
+	if r.set["base"] {
+		askers = append(askers, baseFlag)
+	}
+	return askers
+}
+
+// String names the flags as a sentence does: "--branch", "--base" or
+// "--branch and --base".
+func (askers worktreeAskers) String() string {
+	return strings.Join(askers, " and ")
+}
+
+// verbFor picks the form of a verb that agrees with how many flags ask:
+// "--branch asks", "--branch and --base ask".
+func (askers worktreeAskers) verbFor(oneFlag, severalFlags string) string {
+	if len(askers) > 1 {
+		return severalFlags
+	}
+	return oneFlag
 }
 
 // exceptionNames is --accept's value: the names of the spawn policy's
@@ -168,16 +214,18 @@ flags:
                      one --issue seeds, keeps tabs and line breaks (a
                      CRLF or a lone CR becomes one line break); other
                      control characters and invalid UTF-8 are dropped
-  --branch NAME      worktree branch (default: derived from the title);
-                     refused with --no-worktree
-  --base REF         worktree base ref (default: HEAD). Inside a linked
-                     worktree it is resolved there, so HEAD is the commit
-                     that worktree is on. With a worktree, a REF that
-                     names no commit is refused. A bare branch name is the
-                     LOCAL branch, wherever it was last left: pass
-                     origin/main for the remote's. One that is behind the
-                     branch it tracks, as of the last fetch, gets a line
-                     on stderr; nothing is fetched
+  --branch NAME      worktree branch (default: derived from the title). It
+                     asks for a worktree, whatever a default says: refused
+                     with --no-worktree, and outside a git repository
+  --base REF         worktree base ref (default: HEAD). It asks for a
+                     worktree as --branch does, and is refused where
+                     --branch is. Inside a linked worktree it is resolved
+                     there, so HEAD is the commit that worktree is on. A
+                     REF that names no commit is refused. A bare branch
+                     name is the LOCAL branch, wherever it was last left:
+                     pass origin/main for the remote's. One that is behind
+                     the branch it tracks, as of the last fetch, gets a
+                     line on stderr; nothing is fetched
   --worktree         create a git worktree
   --no-worktree      do not create a worktree
   --reap             end the prompt with pane-reaper's instruction, so the
@@ -402,6 +450,11 @@ func parseArgs(args []string) (request, error) {
 	isWorktreeTurnedOff := req.worktree != nil && !*req.worktree
 	if isWorktreeTurnedOff && req.set["branch"] {
 		return request{}, errors.New("--branch names a worktree's branch, so it does not go with --no-worktree: to work on a branch that exists, pass --no-worktree with --project set to a checkout already on it")
+	}
+	// --base is the commit a worktree is cut from and nothing else reads it,
+	// so it is the same contradiction, and was dropped the same way.
+	if isWorktreeTurnedOff && req.set["base"] {
+		return request{}, errors.New("--base names the commit a worktree is cut from, so it does not go with --no-worktree: leave --base off, and the session runs on whatever its checkout has")
 	}
 
 	if req.set["reap"] && req.set["no-reap"] {

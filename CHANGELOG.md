@@ -211,6 +211,23 @@ for why a heading here may read `unreleased`.
   used to be dropped in silence and the session started on whatever its
   checkout had. `--no-worktree=false`, a request for a worktree, still
   takes `--branch`. The spawn skill's placement reference says so.
+- **`create --branch NAME` and `create --base REF` ask for a worktree.**
+  Given with neither `--worktree` nor `--no-worktree`, either one now gets
+  the worktree it describes, over every default, and `--json` gives the
+  worktree's provenance as `flag`. Where a default had turned the worktree
+  off (this project's memory, a repository's `.herdr-draft.toml`, your last
+  choice anywhere, `config.toml`), both used to be dropped in silence and
+  the session started on whatever its checkout had; your last choice
+  anywhere is rewritten by every create, so one `--no-worktree` session
+  was enough. Outside a git repository, where no worktree can be made, the
+  create is refused (exit 2), naming the flag and the directory. `--base`
+  beside `--no-worktree` is refused (exit 2) as `--branch` is: it used to be
+  accepted and dropped. So is either flag beside `--workspace`, or beside a
+  `--placement` other than `new-space`, which a worktree session cannot
+  have: where a default had the worktree off, that create used to go
+  through, in a tab or a split, without the branch or base. The refusal
+  names every flag to leave off. The form is unchanged: its branch and base
+  can only be reached with the worktree on.
 
 - **The `/spawn` skill asks only when a class does not decide.** An agent
   handing work off names the class of work, dry-runs `create --class` once

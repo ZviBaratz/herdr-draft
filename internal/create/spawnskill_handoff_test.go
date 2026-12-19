@@ -14,24 +14,44 @@ const branchThatExists = "feature/login"
 // TestSkillSaysWhatCreateDoesWithABranchThatExists holds the placement
 // reference to create itself. The skill used to cover a new branch only, and
 // a session asked to rebase one that existed was cut a second branch off
-// origin/main. Its way round rests on two facts about create, so both are
-// run here: a worktree refuses a branch that exists, and without a worktree
-// --branch is refused whatever it names. It used to be dropped in silence
-// there, the trap the reference warned of.
+// origin/main. Its way round rests on three facts about create, so each is
+// run here: a worktree refuses a branch that exists, without a worktree
+// --branch is refused whatever it names, and --branch with neither worktree
+// flag asks for a worktree, so it meets the first refusal. The last two used
+// to be dropped in silence, the trap the reference warned of.
 func TestSkillSaysWhatCreateDoesWithABranchThatExists(t *testing.T) {
 	const from, to = "### Work on a branch that exists", "So start the session in a checkout"
 	for _, tc := range []struct {
-		worktreeFlag string
-		says         string
+		// worktreeFlags are the worktree flags beside --branch: one, or none.
+		worktreeFlags []string
+		// configTOML is written to config.toml first, "" for none.
+		configTOML string
+		says       string
 	}{
-		{"--worktree", fmt.Sprintf("`--worktree --branch NAME` is refused with exit %d when the branch exists, here or on a remote as of the last fetch.", ExitUsage)},
-		{"--no-worktree", fmt.Sprintf("`--no-worktree --branch NAME` is refused with exit %d whatever NAME is", ExitUsage)},
+		{
+			worktreeFlags: []string{"--worktree"},
+			says:          fmt.Sprintf("`--worktree --branch NAME` is refused with exit %d when the branch exists, here or on a remote as of the last fetch.", ExitUsage),
+		},
+		{
+			worktreeFlags: []string{"--no-worktree"},
+			says:          fmt.Sprintf("`--no-worktree --branch NAME` is refused with exit %d whatever NAME is", ExitUsage),
+		},
+		{
+			// Off by default, or the built-in default would be the reason
+			// there is a worktree to refuse the branch for.
+			configTOML: worktreeOffByDefault,
+			says:       "`--branch NAME` with neither worktree flag asks for a worktree, so it is refused as `--worktree --branch NAME` is when the branch exists.",
+		},
 	} {
 		h := newHarness(t)
+		if tc.configTOML != "" {
+			writeConfig(t, h.env.ConfigDir, tc.configTOML)
+		}
 		h.git.branches = map[string]bool{branchThatExists: true}
-		exit := h.run("--title", "rebase the login branch", tc.worktreeFlag, "--branch", branchThatExists, "--dry-run", "--json")
+		args := []string{"--title", "rebase the login branch", "--branch", branchThatExists, "--dry-run", "--json"}
+		exit := h.run(append(args, tc.worktreeFlags...)...)
 		if exit != ExitUsage {
-			t.Errorf("%s --branch on a branch that exists: exit = %d, want %d\nstderr: %s", tc.worktreeFlag, exit, ExitUsage, h.stderr)
+			t.Errorf("%v --branch on a branch that exists: exit = %d, want %d\nstderr: %s", tc.worktreeFlags, exit, ExitUsage, h.stderr)
 		}
 		if !strings.Contains(passageText(t, "placement", from, to), tc.says) {
 			t.Errorf("the placement reference no longer says %q", tc.says)

@@ -275,36 +275,35 @@ func TestFlagBase_ASpellingOfHeadIsTheHeadRow(t *testing.T) {
 }
 
 // TestFlagBase_IsCheckedOnlyWhereAWorktreeUsesIt: --base is what a worktree
-// is cut from, and nothing else reads it. Without a worktree, or outside a
-// repository, it is not asked about -- a session with no worktree used to
-// be created with any --base at all, and a non-git --worktree has a better
-// reason to be refused, which plan.Build gives.
+// is cut from, and nothing else reads it. Outside a repository there is no
+// worktree to cut, so git is never asked what the base names: the create is
+// refused for want of a repository, whether --base asked for the worktree
+// itself or --worktree did. Beside --no-worktree, --base is refused before
+// anything is read at all (TestExitTwo_BaseWithoutAWorktree); it used to be
+// accepted there, with any ref, and dropped.
 func TestFlagBase_IsCheckedOnlyWhereAWorktreeUsesIt(t *testing.T) {
-	t.Run("no worktree", func(t *testing.T) {
-		h := newHarness(t)
-		if code := h.run("--title", "t", "--no-worktree", "--base", "gone-branch"); code != ExitOK {
-			t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitOK, h.stderr)
-		}
-		if len(h.git.resolveCalls) != 0 {
-			t.Errorf("git asked %v about a base nothing uses", h.git.resolveCalls)
-		}
-	})
-	t.Run("not a repository", func(t *testing.T) {
-		// No repository, so no commits either.
-		h := newHarness(t)
-		h.git.isRepo, h.git.commits = false, nil
-		if code := h.run("--title", "t", "--no-worktree", "--base", "main"); code != ExitOK {
-			t.Fatalf("--no-worktree: exit = %d, want %d\nstderr: %s", code, ExitOK, h.stderr)
-		}
-		h = newHarness(t)
-		h.git.isRepo, h.git.commits = false, nil
-		if code := h.run("--title", "t", "--worktree", "--base", "main"); code != ExitUsage {
-			t.Fatalf("--worktree: exit = %d, want %d\nstderr: %s", code, ExitUsage, h.stderr)
-		}
-		if msg := h.stderr.String(); strings.Contains(msg, "names no commit") || !strings.Contains(msg, "git repository") {
-			t.Errorf("stderr = %q, want plan.Build's reason (a git repository) rather than the base's", msg)
-		}
-	})
+	for _, tc := range []struct {
+		name string
+		args []string
+	}{
+		{"--base alone", []string{"--title", "t", "--base", "gone-branch"}},
+		{"--worktree --base", []string{"--title", "t", "--worktree", "--base", "gone-branch"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// No repository, so no commits either.
+			h := newHarness(t)
+			h.git.isRepo, h.git.commits = false, nil
+			if code := h.run(tc.args...); code != ExitUsage {
+				t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitUsage, h.stderr)
+			}
+			if msg := h.stderr.String(); strings.Contains(msg, "names no commit") || !strings.Contains(msg, "git repository") {
+				t.Errorf("stderr = %q, want the repository as the reason rather than the base", msg)
+			}
+			if len(h.git.resolveCalls) != 0 {
+				t.Errorf("git asked %v about a base nothing uses", h.git.resolveCalls)
+			}
+		})
+	}
 }
 
 // TestTierBase_ARepositoryDefaultThatDoesNotResolveNamesTheFile: the note

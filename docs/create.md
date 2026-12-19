@@ -92,8 +92,8 @@ export.
 | `--project DIR` | project directory (default: the working directory) |
 | `--title TEXT` | session title; required unless `--issue` supplies one |
 | `--prompt TEXT` | initial prompt; `-` reads it from stdin |
-| `--branch NAME` | worktree branch (default: derived from the title); refused with `--no-worktree` |
-| `--base REF` | the commit a worktree starts from (default: `HEAD`) |
+| `--branch NAME` | worktree branch (default: derived from the title). It asks for a worktree, whatever a default says: refused with `--no-worktree`, and outside a git repository |
+| `--base REF` | the commit a worktree starts from (default: `HEAD`). It asks for a worktree as `--branch` does, and is refused where `--branch` is |
 | `--worktree` / `--no-worktree` | create a git worktree, or not |
 | `--reap` / `--no-reap` | end the prompt with pane-reaper's instruction and mark a new space as pane-reaper's to close, or neither (default: off, or `[reaper] mark_ready`) |
 | `--worker` | the session reports to the pane this command runs in, not to you: once it is up, [`[worker] mark_cmd`](configuration.md#worker) records that. Refused without a `mark_cmd`, outside a herdr pane, and on another machine |
@@ -309,7 +309,10 @@ popup does, so the popup's next open defaults to it too.
 `create` refuses what the form refuses, before anything is created (exit 2):
 a worktree branch that already exists, a title an open space already
 carries, a branch name git cannot use, an empty `--branch`, a `--branch`
-beside `--no-worktree` (no flag checks a branch out), and a pinned
+or a `--base` beside `--no-worktree` or outside a git repository (no flag
+checks a branch out, and both describe a worktree), either one beside
+`--workspace` or a `--placement` other than `new-space` (the worktree
+they ask for has its own space: [Placement](#placement)), and a pinned
 account whose credential clauth reports as revoked. Keys a repository's
 `.herdr-draft.toml` is not allowed to set are listed on stderr.
 
@@ -327,10 +330,20 @@ applies to a prompt seeded from a Linear issue.
 
 ### Worktrees and bases
 
+`--branch` and `--base` describe a worktree and nothing else, so either one
+asks for it. Given with neither `--worktree` nor `--no-worktree`, the
+session gets a worktree even where a default has turned it off (this
+project's memory, the repository's `.herdr-draft.toml`, your last choice
+anywhere, `config.toml`), and `provenance` gives the worktree as `flag`.
+That is what the form does: its branch and base can only be reached with
+the worktree on. Beside `--no-worktree`, or outside a git repository,
+either flag is refused (exit 2): the session would otherwise start on
+whatever its checkout has, with the branch or base dropped.
+
 `--base HEAD`, `--base @` and any other spelling of HEAD's own commit mean
-no base: the worktree starts from the commit the project is on. With a
-worktree, a `--base` that names no commit in the project is refused (exit 2)
-before anything is created.
+no base: the worktree starts from the commit the project is on. A `--base`
+that names no commit in the project is refused (exit 2) before anything is
+created.
 
 **Inside a linked worktree**, such as another session's, the project is that
 checkout. herdr cannot create a worktree from a linked checkout, so a new
