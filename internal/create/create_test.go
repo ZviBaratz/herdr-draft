@@ -1043,9 +1043,13 @@ func TestExitTwo_BranchWithoutAWorktree(t *testing.T) {
 			if h.runner.called("WorkspaceList") {
 				t.Errorf("the refused pair reached herdr: %v", h.runner.calls)
 			}
+			// The refusal's own line, not all of stderr: a malformed command
+			// line gets the whole usage after it, and the usage names both
+			// flags, so a search of all of it could not fail.
+			refusal := refusalLine(h)
 			for _, flagName := range []string{"--branch", "--no-worktree"} {
-				if !strings.Contains(h.stderr.String(), flagName) {
-					t.Errorf("stderr = %q, want it to name %s", h.stderr, flagName)
+				if !strings.Contains(refusal, flagName) {
+					t.Errorf("the refusal = %q, want it to name %s", refusal, flagName)
 				}
 			}
 		})
