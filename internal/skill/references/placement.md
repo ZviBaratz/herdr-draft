@@ -37,7 +37,7 @@ you are doing right now.
 - `--branch NAME` names the branch. Left off, it is derived from the title.
   Where the repository has its own rule for branch names (its `CLAUDE.md`
   or contributing guide says), pass a name that follows it.
-  A name git cannot use as a branch, or one with
+  With a worktree, a name git cannot use as a branch, or one with
   whitespace at either end, is refused with exit 2 and nothing created. So
   is an empty `--branch`: leave the flag off instead.
 - `--branch` and `--base` each ask for a worktree. Given with neither
