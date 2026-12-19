@@ -164,27 +164,47 @@ func TestBranchAloneOnABranchThatExistsIsRefused(t *testing.T) {
 }
 
 // TestExitTwo_BranchOrBaseOutsideGit: outside a repository no worktree can
-// be made, so the flag that asks for one is refused, by its own name and
+// be made, so every flag that asks for one is refused, by its own name and
 // the directory's. A caller who never typed --worktree could not otherwise
-// tell why a worktree was wanted at all.
+// tell why a worktree was wanted at all. With both flags the refusal names
+// both: told to leave one off, the caller would meet the other's refusal.
 func TestExitTwo_BranchOrBaseOutsideGit(t *testing.T) {
 	for _, tc := range []struct {
-		flagName string
-		args     []string
+		name string
+		args []string
+		// asks opens the refusal, and remedy is what it tells the caller to
+		// leave off.
+		asks, remedy string
 	}{
-		{"--branch", []string{"--title", "t", "--branch", "you/fix"}},
-		{"--base", []string{"--title", "t", "--base", "main"}},
+		{
+			name:   "--branch",
+			args:   []string{"--title", "t", "--branch", "you/fix"},
+			asks:   "--branch asks for a worktree",
+			remedy: "leave --branch off to start a session there",
+		},
+		{
+			name:   "--base",
+			args:   []string{"--title", "t", "--base", "main"},
+			asks:   "--base asks for a worktree",
+			remedy: "leave --base off to start a session there",
+		},
+		{
+			name:   "both flags",
+			args:   []string{"--title", "t", "--branch", "you/fix", "--base", "main"},
+			asks:   "--branch and --base ask for a worktree",
+			remedy: "leave --branch and --base off to start a session there",
+		},
 	} {
-		t.Run(tc.flagName, func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
 			h := newHarness(t)
 			h.git.isRepo, h.git.commits = false, nil
 
 			if code := h.run(tc.args...); code != ExitUsage {
 				t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitUsage, h.stderr)
 			}
-			for _, want := range []string{tc.flagName, harnessProjectDir, "git repository"} {
-				if !strings.Contains(h.stderr.String(), want) {
-					t.Errorf("stderr = %q, want it to name %s", h.stderr, want)
+			for _, want := range []string{tc.asks, harnessProjectDir, "git repository", tc.remedy} {
+				if !strings.Contains(refusalLine(h), want) {
+					t.Errorf("the refusal is %q, want it to say %q", refusalLine(h), want)
 				}
 			}
 			if h.createdAnything() {
@@ -236,22 +256,53 @@ func TestBaseWithAWorktreeRequestIsNotRefused(t *testing.T) {
 	}
 }
 
-// TestPlacementBesideBranchNamesTheFlagThatAsked: a placement only a session
-// without a worktree can have is refused beside --branch, and the refusal
-// says --branch is why there is a worktree. Sent to --no-worktree with no
-// more than that, the caller would meet a second refusal.
-func TestPlacementBesideBranchNamesTheFlagThatAsked(t *testing.T) {
-	h := newHarness(t)
-	writeConfig(t, h.env.ConfigDir, worktreeOffByDefault)
-	h.env.WorkspaceID, h.env.TabID, h.env.PaneID = "wS9", "tT9", "pP9"
+// TestPlacementBesideBranchOrBaseNamesEveryFlagThatAsked: a placement only a
+// session without a worktree can have, or --workspace, is refused beside
+// --branch or --base. The refusal says which flags are why there is a
+// worktree, and to leave them off as well: sent to --no-worktree with no
+// more than that, or told to drop one flag of two, the caller would meet a
+// second refusal. --branch is named first, however the two were ordered.
+func TestPlacementBesideBranchOrBaseNamesEveryFlagThatAsked(t *testing.T) {
+	const (
+		branchAsked = "the worktree is on here from --branch, which does not go with --no-worktree: leave --branch off as well"
+		baseAsked   = "the worktree is on here from --base, which does not go with --no-worktree: leave --base off as well"
+		bothAsked   = "the worktree is on here from --branch and --base, which do not go with --no-worktree: leave --branch and --base off as well"
 
-	if code := h.run("--title", "t", "--branch", "you/fix", "--placement", "tab-here"); code != ExitUsage {
-		t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitUsage, h.stderr)
-	}
-	if want := "the worktree is on here from --branch"; !strings.Contains(h.stderr.String(), want) {
-		t.Errorf("stderr = %q, want it to say %q", h.stderr, want)
-	}
-	if h.createdAnything() {
-		t.Errorf("a refused create must create nothing, got %v", h.runner.calls)
+		tabHereRefused   = "--placement tab-here needs --no-worktree"
+		workspaceRefused = "--workspace needs --no-worktree"
+	)
+	for _, tc := range []struct {
+		name string
+		args []string
+		// refused is the placement the refusal opens with, and askedBy the
+		// clause that names every flag that asked for the worktree.
+		refused, askedBy string
+	}{
+		{"--branch beside tab-here", []string{"--title", "t", "--branch", "you/fix", "--placement", "tab-here"}, tabHereRefused, branchAsked},
+		{"--base beside tab-here", []string{"--title", "t", "--base", "main", "--placement", "tab-here"}, tabHereRefused, baseAsked},
+		{"both beside tab-here", []string{"--title", "t", "--branch", "you/fix", "--base", "main", "--placement", "tab-here"}, tabHereRefused, bothAsked},
+		{"both, --base first, beside tab-here", []string{"--title", "t", "--base", "main", "--branch", "you/fix", "--placement", "tab-here"}, tabHereRefused, bothAsked},
+		{"--branch beside --workspace", []string{"--title", "t", "--branch", "you/fix", "--workspace", "wG"}, workspaceRefused, branchAsked},
+		{"--base beside --workspace", []string{"--title", "t", "--base", "main", "--workspace", "wG"}, workspaceRefused, baseAsked},
+		{"both beside --workspace", []string{"--title", "t", "--branch", "you/fix", "--base", "main", "--workspace", "wG"}, workspaceRefused, bothAsked},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t)
+			writeConfig(t, h.env.ConfigDir, worktreeOffByDefault)
+			h.env.WorkspaceID, h.env.TabID, h.env.PaneID = "wS9", "tT9", "pP9"
+			openRepoSpace(h)
+
+			if code := h.run(tc.args...); code != ExitUsage {
+				t.Fatalf("exit = %d, want %d\nstderr: %s", code, ExitUsage, h.stderr)
+			}
+			for _, want := range []string{tc.refused, tc.askedBy} {
+				if !strings.Contains(refusalLine(h), want) {
+					t.Errorf("the refusal is %q, want it to say %q", refusalLine(h), want)
+				}
+			}
+			if h.createdAnything() {
+				t.Errorf("a refused create must create nothing, got %v", h.runner.calls)
+			}
+		})
 	}
 }
