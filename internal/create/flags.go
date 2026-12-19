@@ -352,9 +352,10 @@ every pane. new-space and tab-in need none of it, and neither does a
 worktree session, which always runs in its own space.
 
 Every create needs the plugin's own environment, which herdr sets for no
-pane: HERDR_PLUGIN_ID, HERDR_PLUGIN_CONFIG_DIR and HERDR_PLUGIN_STATE_DIR
-say where your config.toml and remembered defaults are. Without all three
-the create is refused (exit 2), and the refusal gives the assignments.
+ordinary pane: HERDR_PLUGIN_ID, HERDR_PLUGIN_CONFIG_DIR and
+HERDR_PLUGIN_STATE_DIR say where your config.toml and remembered defaults
+are. Without all three the create is refused (exit 2), and the refusal
+gives the assignments.
 `
 
 // registerFlags builds create's flag set, binding every flag to the
