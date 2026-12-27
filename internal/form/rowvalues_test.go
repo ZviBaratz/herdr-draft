@@ -10,6 +10,26 @@ import (
 	"github.com/ZviBaratz/herdr-draft/internal/theme"
 )
 
+// A cut through 界 must leave room for the ellipsis and the end of
+// the path. The picker supplies any padding after it paints the match.
+func TestKeepTail_WidePath(t *testing.T) {
+	for _, tc := range []struct {
+		path  string
+		width int
+		want  string
+	}{
+		{"~/界a", 3, "…a"},
+		{"~/界a", 4, "…界a"},
+		{"~/界", 2, "…"},
+		{"~/目录a", 5, "…录a"},
+		{"\x1b[31m~/界a\x1b[0m", 3, "\x1b[31m…a\x1b[0m"},
+	} {
+		if got := keepTail(tc.path, tc.width); got != tc.want {
+			t.Errorf("keepTail(%q, %d) = %q, want %q", tc.path, tc.width, got, tc.want)
+		}
+	}
+}
+
 // TestFilterCount tables v3 spec §8.5's readout. It is worth a table
 // because the interesting answers are the boundaries -- an empty list, a
 // list of one, and a filter that keeps everything -- and each of them is

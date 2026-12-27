@@ -89,7 +89,7 @@ const rowEllipsis = widgets.Ellipsis
 // read keepHead.
 func keepHead(s string, width int) string { return widgets.KeepHead(s, width) }
 
-// keepTail clips s to exactly width cells KEEPING ITS TAIL, marking the
+// keepTail clips s to at most width cells KEEPING ITS TAIL, marking the
 // cut with a leading rowEllipsis: the rule for PATHS, where the last
 // segments are what distinguish "~/Projects/herdr" from
 // "~/Projects/herdr-draft" and the shared prefix is what everything on

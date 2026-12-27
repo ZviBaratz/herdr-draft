@@ -1122,6 +1122,32 @@ func TestHighlightCell_SpanIsHalfOpen(t *testing.T) {
 	}
 }
 
+// The first column has room for the marker, "a" and one blank. A
+// double-width rune in that blank would push the next column right.
+func TestPicker_WidePathKeepsNextColumn(t *testing.T) {
+	p := NewPicker(testPalette())
+	p.SetColumns(PickerColumn{Elide: ElideHead}, PickerColumn{})
+	lay := rowLayout{cells: []int{3, 2}}
+	item := PickerItem{Cells: []string{"~/界a", "ok"}}
+	for _, tc := range []struct {
+		match  PickerMatch
+		accent string
+	}{
+		{PickerMatch{}, ""},
+		{PickerMatch{Start: 2, End: 4}, "a"},
+		{PickerMatch{Start: 2, End: 3}, ""},
+	} {
+		item.Match = tc.match
+		row := p.renderRow(item, lay, lay.left(), false)
+		if got, want := ansi.Strip(row), "…a   ok"; got != want {
+			t.Errorf("match %+v: row = %q, want %q", tc.match, got, want)
+		}
+		if got := accentRun(p, row); got != tc.accent {
+			t.Errorf("match %+v: accent = %q, want %q", tc.match, got, tc.accent)
+		}
+	}
+}
+
 // TestHighlightCell_PadsAndTonesLikeFitCell pins the two properties that
 // make this a drop-in for fitCell rather than a second cell renderer: the
 // cell is still exactly width cells however short its text, and the pad
