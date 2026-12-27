@@ -69,6 +69,15 @@ func TestFrames_DirPanel(t *testing.T) {
 	assertFrame(t, "dir-panel-80x24", buildDirPanelForm(theme.Default()), 80, 24)
 }
 
+// At 37 columns the picker has 33 cells for the path. The leading
+// ellipsis and the 31-cell suffix leave only half the width of 界.
+func TestFrames_DirWideTail(t *testing.T) {
+	palette := theme.Default()
+	d := NewDirField(palette)
+	d.SetCandidates(1, []string{"/projects/界/apps/my-project/terminal-tools"})
+	assertFrame(t, "dir-wide-tail-37x12", fieldFrame(palette, d), 37, 12)
+}
+
 // buildDirFilteredForm is v3 spec §8.4's match highlighting, on the field
 // that has to compute its own spans. It is FRAGMENT mode ("dr" starts with
 // none of "/", "~", "."), which buildDirPanelForm's path-mode frame does

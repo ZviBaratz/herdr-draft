@@ -37,17 +37,11 @@ func KeepHead(s string, width int) string {
 	return ansi.Truncate(s, width, Ellipsis)
 }
 
-// KeepTail clips s to exactly width cells KEEPING ITS TAIL, marking the
+// KeepTail clips s to at most width cells KEEPING ITS TAIL, marking the
 // cut with a leading Ellipsis: the rule for PATHS, where the last
 // segments are what distinguish "~/Projects/herdr" from
 // "~/Projects/herdr-draft" and the shared prefix is what everything on
 // screen already has in common.
-//
-// ansi.TruncateLeft removes n cells and prepends the marker, so the n
-// that leaves exactly width cells behind is (rendered width - width + 1),
-// the +1 paying for the ellipsis itself. At width 1 that n would consume
-// the whole string and TruncateLeft would emit nothing at all, so the
-// degenerate widths short-circuit to the bare marker.
 func KeepTail(s string, width int) string {
 	if width < 1 {
 		return ""
@@ -56,8 +50,15 @@ func KeepTail(s string, width int) string {
 	if w <= width {
 		return s
 	}
-	if width == 1 {
-		return Ellipsis
+
+	// Reserve one cell for the ellipsis. TruncateLeft keeps a wide
+	// character when the cut falls between its cells, so advance to its
+	// far edge in that case. The caller pads after highlighting.
+	for cut := w - width + 1; cut < w; cut++ {
+		shown := ansi.TruncateLeft(s, cut, Ellipsis)
+		if ansi.StringWidth(shown) <= width {
+			return shown
+		}
 	}
-	return ansi.TruncateLeft(s, w-width+1, Ellipsis)
+	return Ellipsis
 }
